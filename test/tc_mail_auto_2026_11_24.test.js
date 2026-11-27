@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from '../src/db.js';
 import { recordTcMail, mailCards, TC_MAILBOX } from '../src/tcmail.js';
-import { classify, processTcMail, undoTc, tcSuggestedReply, nameFromDomain, topicOf, forgetPairs, SILENCE_DAYS, START } from '../src/tcmailauto.js';
+import { classify, processTcMail, undoTc, nameFromDomain, topicOf, SILENCE_DAYS, START } from '../src/tcmailauto.js';
 import { ROOT } from './security_helpers.js';
 
 const m = (id, thread, mine, from, at, subject, body, fromName = null) => ({ id, threadId: thread, mine, from, fromName, to: [TC_MAILBOX], subject, body, sentAt: at, attachments: [] });
@@ -200,32 +200,34 @@ test('his final answer "Back to 25.10": the first run marks 25.10 as the start; 
   assert.equal((await processTcMail(db, { at: T(9) })).processed, 0, 'once');
 });
 
-test('the suggested reply: training@\'s answer to the most similar email, cut, to copy; the late mark after one working day', async () => {
+// patch 200 (27.11.2026, HIS DECISION "Yes, remove in TC too"): the suggested reply is gone; the late mark stays
+test('no suggested reply any more; the late mark after one working day stays', async () => {
   const db = await setup();
   await recordTcMail(db, [
     m('s1', 't1', 'in', 'a@inbox.lv', T(-200), 'STCW Basic Safety', 'Cik maksā STCW Basic Safety kurss un kad nākamais?', 'A'),
     m('s2', 't1', 'out', TC_MAILBOX, T(-199), 'Re', 'Labdien!\nSTCW Basic Safety notiek katru mēnesi, nākamais 7. decembrī.\n\nAr cieņu,\nTC', 'Training Centre'),
     m('s3', 't2', 'in', 'b@inbox.lv', '2026-11-20T08:00:00.000Z', 'Basic Safety', 'Labdien, cik maksā STCW Basic Safety un kad nākamais kurss?', 'B'),
   ]);
-  forgetPairs();
-  const s = await tcSuggestedReply(db, 'm:t2');
-  assert.deepEqual(s, { text: 'STCW Basic Safety notiek katru mēnesi, nākamais 7. decembrī.', like: 1 });
-  assert.equal(await tcSuggestedReply(db, 'm:nothing'), null);
+  const mod = await import('../src/tcmailauto.js');
+  assert.equal(typeof mod.tcSuggestedReply, 'undefined');
+  assert.equal(typeof mod.forgetPairs, 'undefined');
   const cards = (await mailCards(db, { now: new Date('2026-11-24T12:00:00Z') })).cards;
   assert.equal(cards.find((c) => c.key === 'm:t2').late, true);
   const fresh = (await mailCards(db, { now: new Date('2026-11-20T09:00:00Z') })).cards;
   assert.equal(fresh.find((c) => c.key === 'm:t2').late, false);
 });
 
-test('the page and the server: Undo and the suggested reply behind the Training Centre gate; nothing sends', () => {
+test('the page and the server: Undo behind the Training Centre gate, no suggested reply; nothing sends', () => {
   const APP = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
   for (const s of ["B2B · added to <a href=\"#/tc/company/", "'Private person · the conversation stays here'", "tcInboxUndo(", 'placeholder="Find a name, email, phone or word"', "Show all</button>", "post('/api/tc/inbox/undo', { key })",
-    "api('/api/tc/inbox/suggested-reply?key=' + encodeURIComponent(key))", "cStateLine(c.late ? 'late' : 'new'"]) assert.ok(APP.includes(s), s);
+    "cStateLine(c.late ? 'late' : 'new'"]) assert.ok(APP.includes(s), s);
+  assert.ok(!/tcSuggestHtml|T_SUGG|ib-sugg|suggested-reply/.test(APP), 'no suggested reply anywhere on the screens (patch 200)');
   for (const gone of ['Private clients', 'tcPrivAddOpen', 'B2C · private person', '#/tc/private']) assert.ok(!APP.includes(gone), 'gone: ' + gone);
   const srv = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
   assert.ok(!srv.includes("'/api/tc/private'"), 'no private client routes (N3 holds private clients)');
   const gate = srv.indexOf('TRAINING CENTRE --');
-  for (const r of ["'/api/tc/inbox/undo'", "'/api/tc/inbox/suggested-reply'"]) assert.ok(srv.indexOf(r) > gate && gate > 0, r);
+  for (const r of ["'/api/tc/inbox/undo'"]) assert.ok(srv.indexOf(r) > gate && gate > 0, r);
+  assert.ok(!srv.includes('suggested-reply'), 'no suggested reply route (patch 200)');
   const mod = fs.readFileSync(path.join(ROOT, 'src', 'tcmailauto.js'), 'utf8').split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l)).join(' ');   // the code, not its comments
   assert.doesNotMatch(mod, /messages\/send|drafts|gmail\.(send|compose|modify)|fetch\(/, 'Intake never sends or drafts');
   assert.doesNotMatch(mod, /SET status|status = '(contacted|met|focus)'/, 'the level is not touched (his question on the levels)');

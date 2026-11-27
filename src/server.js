@@ -2412,7 +2412,7 @@ export const handle = async (req, res) => {
     // ACADEMY EMAIL AUTOMATION (24.11.2026, src/mailauto.js), behind sign-in like the rest:
     //   POST /api/people/<id>/undo-stage {event}  undoes one stage Intake set from an email
     //   POST /api/intake/<id>/undo-auto            the card Intake processed waits again
-    //   GET  /api/intake/<id>/suggested-reply      the answer edu@ gave to a question like it (to copy; never sent)
+    // (the suggested reply was removed 27.11.2026, HIS DECISION "noņem draftus")
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/undo-stage$/.test(p)) {
       let id = '';
       try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
@@ -2426,9 +2426,6 @@ export const handle = async (req, res) => {
       const r = await mailAuto.undoCard(db, Number(p.split('/')[3]), await actorOf(req, b));
       if (r.error) return json(res, 400, { error: r.error });
       return json(res, 200, r);
-    }
-    if (req.method === 'GET' && /^\/api\/intake\/\d+\/suggested-reply$/.test(p)) {
-      return json(res, 200, { suggestion: await mailAuto.suggestedReply(db, Number(p.split('/')[3])) });
     }
 
     // A PERSON'S COMMENTS (Admissions, 20.10.2026, src/comments.js): History notes and calls somebody wrote, the Notes
@@ -3970,11 +3967,6 @@ export const handle = async (req, res) => {
       const b = await body(req);
       const r = await tcMailAuto.undoTc(db, b.key, await actorOf(req, b));
       return json(res, r.ok ? 200 : 400, r);
-    }
-    if (p === '/api/tc/inbox/suggested-reply' && req.method === 'GET') {
-      const key = String(url.searchParams.get('key') || '');
-      if (!/^m:[A-Za-z0-9_-]{1,64}$/.test(key)) return json(res, 400, { error: 'Which conversation?' });
-      return json(res, 200, { suggestion: await tcMailAuto.tcSuggestedReply(db, key) });
     }
     // HOW OUR CLIENTS CHANGED (26.10.2026, src/tcmr.js): the Client book chapter (?all=1 every client), one company's card
     if (p === '/api/tc/trends' && req.method === 'GET') {

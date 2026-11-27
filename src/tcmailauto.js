@@ -300,36 +300,8 @@ export async function undoTc(db, key, by, at = nowIso()) {
   });
 }
 
-// ---------------------------------------------------------------------------------------- suggested reply --
-// From what is already kept: each email from outside and training@'s first answer after it in the same conversation. The answer
-// to the most similar earlier email, with the greeting, the signature and the quoted mail cut. Shown to Copy; never sent.
-let PAIRS = null, PAIRS_AT = 0;
-async function pairs(db) {
-  if (PAIRS && Date.now() - PAIRS_AT < 10 * 60000) return PAIRS;
-  const rows = await db.prepare(`SELECT i.thread_id, i.subject, i.body AS q,
-      (SELECT o.body FROM tc_mail o WHERE o.thread_id = i.thread_id AND o.direction = 'out' AND o.at > i.at ORDER BY o.at LIMIT 1) AS a
-    FROM tc_mail i WHERE i.direction = 'in' AND i.body IS NOT NULL`).all();
-  PAIRS = rows.filter((r) => r.a).map((r) => ({ thread: r.thread_id, q: words(emailShown([r.subject, r.q].join('\n'))), a: cleanReply(emailShown(r.a)) }))
-    .filter((r) => r.q.size && r.a.length >= 20);
-  PAIRS_AT = Date.now();
-  return PAIRS;
-}
-export const forgetPairs = () => { PAIRS = null; };
-const MIN_SCORE = 0.12;
-/** { text, like } for a waiting training@ card, or null when nothing earlier is close enough. */
-export async function tcSuggestedReply(db, key) {
-  const thread = String(key || '').startsWith('m:') ? String(key).slice(2) : '';
-  if (!thread) return null;
-  const last = await db.prepare(`SELECT subject, body FROM tc_mail WHERE thread_id = ? AND direction = 'in' ORDER BY at DESC LIMIT 1`).get(thread);
-  if (!last) return null;
-  const want = words(emailShown([last.subject, last.body].join('\n')));
-  if (want.size < 2) return null;
-  const scored = (await pairs(db)).filter((p) => p.thread !== thread).map((p) => {
-    let both = 0; for (const w of want) if (p.q.has(w)) both++;
-    return { s: both / (want.size + p.q.size - both), p };
-  }).filter((x) => x.s >= MIN_SCORE).sort((a, b) => b.s - a.s);
-  return scored.length ? { text: scored[0].p.a, like: scored.length } : null;
-}
+// The Training Centre's suggested reply (pairs, tcSuggestedReply) was REMOVED (patch 200, 27.11.2026, HIS DECISION "Yes, remove
+// in TC too", after "noņem draftus" for the Academy).
 
 /** Late (pick 4): an email from outside not answered one working day after it came (the Academy's email rule). */
 export const lateAt = (iso) => deadlinesFor('gmail', iso).lateAt;

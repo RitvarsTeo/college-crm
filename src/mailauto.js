@@ -209,11 +209,7 @@ export async function undoCard(db, inboundId, by, at = nowIso()) {
   });
 }
 
-// --------------------------------------------------------- suggested reply --
-// Pick 6 ("lets try it already, if you have this many samples!"): the answer edu@ gave to the most similar earlier
-// question, read from what is already kept (an email card and the first reply in its conversation; the 13-month
-// retention empties both on time, so nothing is kept twice). The greeting with the other person's name, the signature
-// and the quoted earlier mail are cut. Shown on a waiting card to copy into Gmail; never sent, never drafted.
+// ------------------------------------------------------- words and replies --
 const STOP = new Set('un vai ir es ka par uz no ar kā kas lai to tas man jūs jums labdien sveiki paldies the and is are to of for in on a an i you we my your me be it this that with can could would please hello hi dear good day thank thanks regards'.split(' '));
 export const words = (t) => new Set(String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)).map((w) => w.slice(0, 7)));
@@ -229,33 +225,6 @@ export function cleanReply(text) {
   while (lines.length && (/^\s*$/.test(lines[0]) || /^\s*(labdien|labrīt|sveik|dear|hello|hi|good (morning|day|afternoon|evening)|здравствуйте|добрый)\b/i.test(lines[0]))) lines.shift();
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-let PAIRS = null, PAIRS_AT = 0;
-async function pairs(db) {
-  if (PAIRS && Date.now() - PAIRS_AT < 10 * 60000) return PAIRS;
-  const rows = await db.prepare(`SELECT i.id, i.channel, i.body AS q, p.programme,
-      (SELECT m.body FROM mail_sent m WHERE m.inbound_id = i.id AND COALESCE(m.direction, 'out') = 'out' AND m.body IS NOT NULL
-        AND m.sent_at > i.received_at ORDER BY m.sent_at LIMIT 1) AS a
-    FROM inbound i LEFT JOIN people p ON p.id = i.person_id
-    WHERE i.channel IN ('gmail', 'email') AND i.state IN ('qualified', 'archived') AND i.body IS NOT NULL`).all();
-  PAIRS = rows.filter((r) => r.a).map((r) => ({ id: Number(r.id), programme: r.programme || null,
-    q: words(emailBodyFor(r.channel, r.q)), a: cleanReply(emailBodyFor('gmail', r.a)) })).filter((r) => r.q.size && r.a.length >= 20);
-  PAIRS_AT = Date.now();
-  return PAIRS;
-}
-export const forgetPairs = () => { PAIRS = null; };
-const MIN_SCORE = 0.12;
-/** { text, like } for a waiting email card, or null when nothing earlier is close enough. */
-export async function suggestedReply(db, inboundId) {
-  const card = await db.prepare(`SELECT id, channel, body, state FROM inbound WHERE id = ?`).get(Number(inboundId));
-  if (!card || card.state !== 'new' || !EMAIL.includes(card.channel)) return null;
-  const want = words(emailBodyFor(card.channel, card.body));
-  if (want.size < 2) return null;
-  const prog = (await db.prepare(`SELECT value FROM field_values WHERE inbound_id = ? AND field = 'interest' ORDER BY id DESC`).get(card.id) || {}).value || null;
-  const scored = (await pairs(db)).filter((p) => p.id !== card.id).map((p) => {
-    let both = 0; for (const w of want) if (p.q.has(w)) both++;
-    const s = both / (want.size + p.q.size - both) + (prog && p.programme === prog ? 0.05 : 0);
-    return { s, p };
-  }).filter((x) => x.s >= MIN_SCORE).sort((a, b) => b.s - a.s);
-  if (!scored.length) return null;
-  return { text: scored[0].p.a, like: scored.length };
-}
+// The Academy's suggested reply (pairs, suggestedReply) was REMOVED (27.11.2026, HIS DECISION "noņem draftus" on Ieva's
+// feedback: the box was long to scroll past and its answer did not fit the email). words() and cleanReply() stay: the
+// Training Centre mail uses them (src/tcmail.js, src/tcmailauto.js).

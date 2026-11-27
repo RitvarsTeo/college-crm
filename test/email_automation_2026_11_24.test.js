@@ -121,19 +121,14 @@ test('4: an email card is late one working day after arrival; a call keeps the e
   assert.equal(deadlinesFor('gmail', friday16).lateAt, '2026-11-30T14:00:00.000Z');
 });
 
-test('6: a suggested reply from the answer to the closest earlier question; greeting, signature and quote cut; nothing when nothing is close', async () => {
-  const { db, add } = await db0();
-  await db.prepare("INSERT INTO people (id,name,email,status,owner,programme,created_at) VALUES ('p1','Old Person','old@gmail.com','Contacted','Admissions','NAV',?)").run(ago(900));
-  const old = await add({ thread: 'O1', at: ago(800), state: 'qualified', person: 'p1', email: 'old@gmail.com', body: 'Kādi dokumenti vajadzīgi, lai pieteiktos navigācijas programmai?' });
-  await db.prepare(`INSERT INTO mail_sent (external_id, thread_key, sent_at, to_email, subject, body, attachments, person_id, inbound_id, stored_at)
-    VALUES ('o1','O1',?,'old@gmail.com','Re','Labdien, Pēter!\nVajadzīga pase, izglītības dokuments un medicīniskā izziņa.\n\nAr cieņu,\nIeva\n\nOn Mon, 1 Oct 2026 Old wrote:\n> jautājums',
-      '[]','p1',?,?)`).run(ago(799), old, ago(799));
-  auto.forgetPairs();
-  const id = await add({ thread: 'N1', at: ago(1), email: 'new.example@gmail.com', body: 'Labdien! Kādi dokumenti vajadzīgi pieteikties navigācijai janvārī?' });
-  const s = await auto.suggestedReply(db, id);
-  assert.deepEqual(s, { text: 'Vajadzīga pase, izglītības dokuments un medicīniskā izziņa.', like: 1 }, 'no "Pēter", no signature, no quote');
-  const other = await add({ thread: 'N2', at: ago(1), email: 'x.example@gmail.com', body: 'Vai jums ir stāvvieta automašīnai pie ēkas?' });
-  assert.equal(await auto.suggestedReply(db, other), null);
+// 6 was the suggested reply: REMOVED 27.11.2026, HIS DECISION "noņem draftus" (Ieva: long to scroll past, and the answer did
+// not fit the email). Nothing computes it any more and nothing shows it; cleanReply stays for the Training Centre mail.
+test('6 removed: no suggested reply is computed, routed or drawn on the Academy Inbox; Intake still never sends or drafts', () => {
+  assert.equal(typeof auto.suggestedReply, 'undefined');
+  assert.equal(typeof auto.forgetPairs, 'undefined');
+  assert.ok(!SERVER.includes('/api/intake/\\d+\\/suggested-reply') && !SERVER.includes('mailAuto.suggestedReply'));
+  assert.ok(!/\bcSuggestHtml|\bcSuggestCopy|\bC_SUGG\b|\/api\/intake\/\$\{Number\(id\)\}\/suggested-reply/.test(APP));
+  assert.equal(auto.cleanReply('Labdien, Pēter!\nVajadzīga pase.\n\nAr cieņu,\nIeva'), 'Vajadzīga pase.', 'cleanReply kept for the Training Centre');
   assert.ok(!/sendMail\(|messages\/send|\/drafts|fetch\(/.test(SRC), 'Intake never sends or drafts an email (no mail API, no fetch at all)');
 });
 
@@ -180,10 +175,8 @@ test('7: the mailbox bar until the own mailbox is connected; Academy accounts on
 });
 
 test('wired: routes behind sign-in, the screens as drawn', () => {
-  for (const r of ['undo-stage$/', 'undo-auto$/', 'suggested-reply$/']) assert.ok(SERVER.includes(r), r);
+  for (const r of ['undo-stage$/', 'undo-auto$/']) assert.ok(SERVER.includes(r), r);
   assert.ok(SERVER.includes("if (p === '/api/me/mailbox' && req.method === 'GET')"));
-  assert.ok(APP.includes('Suggested reply · from ${tcN(s.like)} ${s.like === 1 ? \'answer\' : \'answers\'} like this'));
-  assert.ok(APP.includes("onclick=\"event.stopPropagation();cSuggestCopy(") && !/cSuggestSend|send the suggested/i.test(APP), 'Copy only');
   assert.ok(APP.includes('<span class="ib-from">from the email</span>'));
   assert.ok(APP.includes('Made a lead by Intake · <button type="button" class="ib-undo" onclick="cUndoCard('));
   assert.ok(APP.includes('<b>Connect your mailbox</b><span>so Intake sees your replies too. Only mail with students is kept.</span>'));

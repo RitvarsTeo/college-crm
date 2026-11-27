@@ -14,6 +14,16 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 27.11.2026 - Suggested reply removed from the Academy and Training Centre Inbox - patch 200 (HIS DECISIONS 27.11: "noņem draftus", "Yes, remove in TC too")
+
+Ieva, 27.11: "Un var noņemt to suggested answer? Tur baigi gari jātin uz leju un tā atbilde arī nemaz neatbilst epasta
+saturam". HIS DECISION the same day: remove it. This reverses the suggested reply of the email automation picks (24.11).
+
+| Item | Status | Note |
+|---|---|---|
+| HIS DECISION 27.11.2026: no Suggested reply box on Academy Inbox email cards | BUILT | The box, its route (/api/intake/<id>/suggested-reply) and its computing (mailauto pairs + suggestedReply) are gone: no reads for it. Help's how-to line and question removed |
+| HIS DECISION 27.11.2026 "Yes, remove in TC too": no Suggested reply on the Training Centre Inbox either (patch 172's) | BUILT | The box, /api/tc/inbox/suggested-reply and tcmailauto pairs + tcSuggestedReply are gone; cleanReply stays (the conversation view and the History lines use it) |
+
 ## 27.11.2026 - Newsletters: our own sender inside Intake - patch 195 (PICKED 26.11: "ok, inside Intake"; look PICKED 27.11: "i like this side")
 
 Design prototype on example rows (P4): full screens, no N3 data, no sending.

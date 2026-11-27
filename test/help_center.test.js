@@ -178,9 +178,9 @@ test('Q54 -> Q56: no card grid of the menu, no "three steps" cards repeating the
 test('Q54 how to: short task links, each opens a real place', () => {
   const places = ['#/home', '#/leads', '#/due', '#/journey', '#/reports', '#/calls', '#/settings', '#/help'];
   // 06.10.2026, the standing rule "the help center must always keep up with any changes in the app"; 24.11.2026 the
-  // tutorial update (his pick B): Handled, the suggested reply and the Calls page
+  // tutorial update (his pick B): Handled and the Calls page (the suggested reply went 27.11.2026, HIS DECISION "noņem draftus")
   assert.deepEqual(HELP.howto.map((h) => h.do), ['Find a person', 'Add a lead', 'Make a lead from a message', 'Set a message aside',
-    'See what was handled', 'Use a suggested reply',
+    'See what was handled',
     'Bring a set-aside message back', 'Act on what is due', 'Move a step to another day', 'Move someone back a stage', 'See who came from a channel', 'See a Home number in depth',
     'See how the phone line is doing', 'Use the keyboard', 'Look at other years', 'See one month']);
   for (const h of HELP.howto) assert.ok(places.includes(h.href.split('?')[0]) && h.where, h.do);
@@ -294,7 +294,7 @@ test('the Help center follows the Inbox board: Make a lead and Set aside, never 
   assert.match(inbox, /column of the week it arrived: Today, Earlier this week, Last week or Before last week/, 'the columns by arrival week');
   assert.match(inbox, /Make a lead/); assert.match(inbox, /Set aside/); assert.match(inbox, /kept, and can be brought back/);   // 07.10.2026, "Keep the text" + Bring back
   assert.deepEqual(HELP.howto.filter((h) => h.href === '#/leads').map((h) => h.do), ['Make a lead from a message', 'Set a message aside',
-    'See what was handled', 'Use a suggested reply']);
+    'See what was handled']);
   // "late" says the Q50 rule, not the 23.09 one
   const late = HELP.faq.find((q) => q.id === 'late-in-new-leads').a;
   assert.match(late, /end of the working day/); assert.match(late, /09:00 to 17:00 Riga/); assert.match(late, /"answer now"/);
@@ -318,7 +318,8 @@ test('24.11 the help names no Client Hub, and the tour walks every menu place on
   const all = JSON.stringify(HELP);
   assert.doesNotMatch(all, /—/, 'no em dash');
   assert.doesNotMatch(all, /\b(AI|Claude|automation|machine learning)\b/, 'no AI wording');
-  for (const id of ['email-moves-the-stage', 'suggested-reply', 'stage-move-note', 'search-other-years', 'calls-page']) assert.ok(HELP.faq.some((f) => f.id === id), id);
+  for (const id of ['email-moves-the-stage', 'stage-move-note', 'search-other-years', 'calls-page']) assert.ok(HELP.faq.some((f) => f.id === id), id);
+  assert.ok(!HELP.faq.some((f) => f.id === 'suggested-reply'), 'the suggested reply is gone (27.11.2026, HIS DECISION "noņem draftus")');
   for (const id of ['tc-inbox', 'tc-same-company', 'tc-my-go-list']) assert.ok(HELP.tc.faq.some((f) => f.id === id), id);
 });
 
