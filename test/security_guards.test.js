@@ -33,6 +33,7 @@ const OPEN_API = {
   '/api/auth/gmail/connect': { proof: 'a signed, expiring gmail-invite flow token', answers: true },
   '/api/auth/tcmail/connect': { proof: 'a random one-time token kept only as SHA-256, 48 hours, spent by one successful connect as training@ (patch 169)', answers: true },
   '/api/auth/me': { proof: 'says only whether the caller is signed in', answers: true },
+  '/api/auth/review-link': { proof: 'the Meta reviewer link: a 32-byte token kept only as SHA-256, expiring, switchable off, failed tries rate-limited (429 after 20 in 15 min); its cookie opens only the review area (src/reviewlink.js)', answers: true },
   '/api/auth/logout': { proof: "ends only the caller's own session", answers: true },
   '/api/intake/application': { proof: 'the SIS shared secret header', answers: false },
   '/api/inbound/phone-event': { proof: 'PHONE_EVENT_SECRET (?token=, constant time) AND the TeleGroup source address 193.110.8.106', answers: false },

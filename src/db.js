@@ -1099,6 +1099,27 @@ CREATE TABLE IF NOT EXISTS tc_mail_skip (
   last_at TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- THE META REVIEWER LINK (27.11.2026, his pick "One-time reviewer link"; src/reviewlink.js): one link at a time that opens only
+-- the review Inbox. The token itself is never stored, only its SHA-256; it expires, an admin switches it off, every use is logged.
+CREATE TABLE IF NOT EXISTS review_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  off_at TEXT,
+  off_by TEXT,
+  uses INTEGER NOT NULL DEFAULT 0,
+  last_used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS review_link_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  link_id INTEGER,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,            -- create | off | open | use
+  ok INTEGER NOT NULL,
+  path TEXT
+);
 -- PRIVATE CLIENTS (23.11.2026, patch 166, src/tcprivate.js; his pick "A: Private clients list"): a Training Centre client who comes for
 -- themselves, not for a company. Their own record and history; archived, never deleted.
 CREATE TABLE IF NOT EXISTS tc_private_clients (

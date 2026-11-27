@@ -211,8 +211,9 @@ test('Add a person getting 401: the sign-in card; any other failure: the error l
 test('every request to Intake\'s own /api/ goes through the one 401 handler', () => {
   const script = APP;
   const raw = [...script.matchAll(/(?<![\w.])fetch\((['`])(\/api\/[^'`]*)\1/g)].map((m) => m[2]);
-  // the only raw ones left are the two that are open before sign-in and never answer 401
-  assert.deepEqual(raw.sort(), ['/api/auth/logout', '/api/auth/me']);
+  // the only raw ones left are open before sign-in; the reviewer link's 401 (a wrong or switched-off link, 27.11.2026)
+  // must not read as "you were signed out", so it stays out of the one handler too
+  assert.deepEqual(raw.sort(), ['/api/auth/logout', '/api/auth/me', '/api/auth/review-link']);
   assert.match(APP, /async function apiFetch\(path, opts\) \{\n  const r = await fetch\(path, cSafeHeaders\(opts\)\);\n  if \(r\.status === 401 && AUTH\.on\) \{/);   // 20.10: a Latvian name never stops a request
   assert.match(APP, /const r = await apiFetch\(path, o\);/, 'api() and post() use it');
   assert.match(APP, /apiFetch\('\/api\/calls\/events' \+ q/, 'the call poller uses it');

@@ -2730,6 +2730,13 @@ svg .m-flag-mark{transform-origin:0 100%}
   /* META REVIEW (27.11.2026): the reviewer has no menu and no Year filter; the list and the open thread use the width */
   html.ui-c[data-area="review"] .shell > nav > .cnav, html.ui-c[data-area="review"] .ctabs, html.ui-c[data-area="review"] #cScope{display:none!important}
   html.ui-c[data-area="review"] #helpBtn{display:none!important}
+  html.ui-c .rl-top{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;padding:16px 20px}
+  html.ui-c .rl-state{margin-top:6px;color:var(--t2)}
+  html.ui-c .rl-state .chstate{font-size:12.5px;padding:2px 10px;margin-right:4px}
+  html.ui-c .rl-once{margin:0 20px 16px} html.ui-c .rl-row{display:flex;gap:8px;margin:8px 0 4px}
+  html.ui-c .rl-row input{flex:1;font:13px ui-monospace,Consolas,monospace;padding:8px 10px;border:1px solid var(--control-line);border-radius:8px}
+  html.ui-c .rl-log{margin-top:14px;border-top:1px solid var(--rule2);padding-top:8px}
+  @media (max-width:760px){html.ui-c .rl-top{grid-template-columns:1fr}}
   html.ui-c .rv-grid{display:grid;grid-template-columns:minmax(280px,1fr) 2fr;gap:18px;align-items:start}
   @media (max-width:760px){html.ui-c .rv-grid{grid-template-columns:1fr}}
   html.ui-c .rv-list{padding:6px}
@@ -8162,7 +8169,17 @@ function readReturnFromGoogle() {
   return { refused: error === 'not_authorised', signedIn: ok, waiting: ok && !error };
 }
 
+// THE META REVIEWER LINK (27.11.2026, src/reviewlink.js): https://intake.novikontas.org/#/rl/<token>. The token is in the
+// #fragment, so no server log of ours ever holds it; it is posted once, the address is rewritten to #/review at once (so it
+// does not stay in the history), and the signed cookie that comes back opens only the review Inbox.
+async function cOpenReviewLink() {
+  const m = /^#\/rl\/([A-Za-z0-9_-]{40,})$/.exec(location.hash || '');
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + '#/review');
+  try { await fetch('/api/auth/review-link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: m[1] }) }); } catch {}
+}
 async function loadAuth() {
+  await cOpenReviewLink();
   // The server answers { auth, user }. This reads it into { on, user } - and the
   // two names not matching is exactly how the login screen silently never appeared
   // the first time this was opened, with CRM_AUTH=1 and the dropdown still there.
@@ -15124,11 +15141,39 @@ async function viewAccess() {
       <div class="c-what"><span class="p-stage">${u.role === 'admin' ? 'Admin' : 'User'}</span>${u.active ? '' : ' · switched off'}<small class="p-step">${u.lastLogin ? 'last signed in ' + esc(fmtDate(u.lastLogin)) : 'never signed in'}</small></div>
       <div class="tc-ticks">${D.areas.map((a) => tick(u, a)).join('')}</div></div>`;
   const label = (id) => (D.areas.find((a) => a.id === id) || {}).label || id;
+  let RL = null; try { RL = await api('/api/admin/review-link'); } catch { RL = null; }
   $('#view').innerHTML = `<p class="c-crumb"><a href="${tcIsArea(C_AREA) ? '#/tc/help' : '#/help'}">Help center</a></p>
     <div class="c-head"><div><h1>People and access</h1></div></div>
     <div class="c-sheet p-rows">${D.users.map(row).join('') || '<div class="c-empty">No accounts.</div>'}</div>
+    ${RL ? cReviewLinkCard(RL) : ''}
     <h2 class="c-set-h">Changes</h2><div class="c-sheet">${D.log.map((l) => `<div class="c-evt"><div class="c-evt-when">${cStamp(l.at)} · ${esc(l.by)}</div>
       <div class="c-evt-what">${l.action === 'grant' ? 'Gave' : 'Took away'} ${esc(label(l.area))} · ${esc(l.who)}</div></div>`).join('') || '<div class="c-empty">No change yet.</div>'}</div>`;
+}
+// THE META REVIEWER LINK, ADMIN CARD (27.11.2026, his pick "One-time reviewer link"; src/reviewlink.js). One link at a time:
+// on or off, until when, how often used, the latest log. Create shows the link ONCE (never again); Switch off is one click.
+function cReviewLinkCard(R) {
+  const l = R.link;
+  const state = R.on ? `<span class="chstate ok">On</span> until <b>${esc(fmtDate(l.expiresAt))}</b> · used ${Number(l.uses)} time${Number(l.uses) === 1 ? '' : 's'}${l.lastUsedAt ? ' · last ' + esc(fmtDateTime(l.lastUsedAt)) : ''}`
+    : `<span class="chstate">Off</span>${l ? ` · the last link ${l.offAt ? 'was switched off ' + esc(fmtDate(l.offAt)) : 'expired ' + esc(fmtDate(l.expiresAt))}` : ' · no link made yet'}`;
+  const ACT = { create: 'Link made', off: 'Switched off', open: 'Opened', use: 'Used' };
+  const logRows = (R.log || []).slice(0, 8).map((x) => `<div class="c-evt"><div class="c-evt-when">${cStamp(x.at)}</div><div class="c-evt-what">${esc(ACT[x.action] || x.action)}${x.ok ? '' : ' · refused'}${x.path ? ' · ' + esc(x.path) : ''}</div></div>`).join('');
+  return `<h2 class="c-set-h">Meta reviewer link</h2>
+    <div class="c-sheet rl-card"><div class="rl-top"><div><b>One link that opens only the Messenger, Instagram and WhatsApp Inbox, read-only.</b><div class="rl-state">${state}</div></div>
+      <div class="c-row-acts"><button class="btn" onclick="cReviewLinkMake()">${R.on ? 'Make a new link' : 'Make the link'} (30 days)</button>${R.on ? '<button class="btn ghost" onclick="cReviewLinkOff()">Switch off</button>' : ''}</div></div>
+      <div id="rlOnce"></div>${logRows ? `<div class="rl-log">${logRows}</div>` : ''}</div>`;
+}
+async function cReviewLinkMake() {
+  let r; try { r = await post('/api/admin/review-link', { action: 'create', days: 30 }); } catch (e) { alert(e.message); return; }
+  const link = location.origin + '/#/rl/' + r.token;
+  await viewAccess();
+  const box = $('#rlOnce');
+  if (box) box.innerHTML = `<div class="warn-box rl-once"><b>Copy it now. It is shown only this once.</b> Paste it into Meta's form and save it in Bitwarden.
+    <div class="rl-row"><input id="rlLink" readonly value="${esc(link)}" onclick="this.select()"><button class="btn sm" onclick="navigator.clipboard.writeText($('#rlLink').value);this.textContent='Copied'">Copy</button></div>
+    <small>Until ${esc(fmtDate(r.expiresAt))}. Making a new link switches this one off.</small></div>`;
+}
+async function cReviewLinkOff() {
+  try { await post('/api/admin/review-link', { action: 'off' }); } catch (e) { alert(e.message); }
+  await viewAccess();
 }
 async function cAccessSet(userId, area, on) {
   try { await post('/api/admin/access', { userId, area, on: on === true }); } catch (e) { alert(e.message); }

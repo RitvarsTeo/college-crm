@@ -41,5 +41,6 @@ test('sign-in off: sent percent-encoded, never refused', () => {
 test('every request of the app goes through it: apiFetch is the one fetch of the API', () => {
   assert.match(fn('async function apiFetch('), /const r = await fetch\(path, cSafeHeaders\(opts\)\);/);
   const raw = [...APP.matchAll(/[^.\w]fetch\('([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(raw.sort(), ['/api/auth/logout', '/api/auth/me'], 'the only direct fetches send no name');
+  // 27.11.2026: the Meta reviewer link's opener (open before sign-in, sends only the token, no name)
+  assert.deepEqual(raw.sort(), ['/api/auth/logout', '/api/auth/me', '/api/auth/review-link'], 'the only direct fetches send no name');
 });

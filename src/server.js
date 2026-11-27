@@ -63,6 +63,7 @@ import { commentsFor, editComment } from './comments.js';
 import { htmlEscape, inviteOrigin } from './systempages.js';
 import { DATA_DELETION_PAGE } from './datadeletion.js';
 import { reviewInbox, reviewThread } from './review.js';
+import * as rvlink from './reviewlink.js';
 import * as areas from './areas.js';
 import { clipOfPath, getClip, listClips, saveClip, byteRange, BadClip, MAX_B64, MAX_VTT } from './helpvideos.js';
 import * as tc from './tc.js';
@@ -182,7 +183,15 @@ async function currentUser(req) {
 async function resolveUser(req) {
   const token = auth.readCookie(req.headers.cookie);
   const session = auth.readSession(token, process.env.CRM_SESSION_SECRET);
-  if (!session) return null;
+  if (!session) {
+    // THE META REVIEWER LINK (27.11.2026, src/reviewlink.js): no staff session, but the signed reviewer cookie of a link that
+    // is still on = the review area and nothing else (src/areas.js lets a review-only account reach /api/review/* and sign-out).
+    const rv = rvlink.readCookie(req.headers.cookie, process.env.CRM_SESSION_SECRET);
+    if (rv && await rvlink.linkOn(db, rv.linkId)) {
+      return { id: null, email: null, name: 'Meta reviewer', role: 'user', areas: ['review'], reviewLink: rv.linkId };
+    }
+    return null;
+  }
   const row = await db.prepare(`SELECT id, email, display_name, role, active, session_version
                           FROM crm_users WHERE email = ?`).get(session.email);
   if (!row || Number(row.active) !== 1) return null;
@@ -1273,6 +1282,20 @@ export const handle = async (req, res) => {
     // route refuses every request, right or wrong, and never sets a cookie. The accounts
     // in crm_users and their roles are unchanged; Google proves who somebody is and
     // crm_users still decides what they may do.
+    // THE META REVIEWER LINK, OPENED (27.11.2026, src/reviewlink.js). The page posts the token from the link's #fragment
+    // (never in an address we log). Right token of a link that is on: a signed cookie that opens only the review Inbox.
+    // Wrong, expired or switched off: 401; too many failed tries: 429. Logged either way.
+    if (req.method === 'POST' && p === '/api/auth/review-link') {
+      if (!process.env.CRM_SESSION_SECRET) return json(res, 503, { error: 'sign-in is not set up on this copy' });
+      const b = await body(req, 1024);
+      const r = await rvlink.openWithToken(db, b.token);
+      if (!r.ok) return json(res, r.status, { error: r.error });
+      const maxAge = (Date.parse(r.expiresAt) - Date.now()) / 1000;
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+        'set-cookie': rvlink.cookieHeader(rvlink.signCookie(r.linkId, r.expiresAt, process.env.CRM_SESSION_SECRET), maxAge, { secure: !DEV_INSECURE_COOKIE }) });
+      return res.end(JSON.stringify({ ok: true, expiresAt: r.expiresAt }));
+    }
+
     if (req.method === 'POST' && p === '/api/auth/login') {
       return json(res, 410, { error: 'Password sign-in is switched off. Use Continue with Google.' });
     }
@@ -1457,11 +1480,28 @@ export const handle = async (req, res) => {
       // account already pulls, so every session of this account ends - on the shared Admissions
       // account that includes the other person's.
       const me = await currentUser(req);
-      if (me) await db.prepare('UPDATE crm_users SET session_version = session_version + 1 WHERE id = ?').run(me.id);
+      if (me && me.id) await db.prepare('UPDATE crm_users SET session_version = session_version + 1 WHERE id = ?').run(me.id);
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
-        'set-cookie': auth.clearCookie({ secure: !DEV_INSECURE_COOKIE }) });
+        'set-cookie': [auth.clearCookie({ secure: !DEV_INSECURE_COOKIE }), rvlink.clearCookie({ secure: !DEV_INSECURE_COOKIE })] });
       return res.end(JSON.stringify({ ok: true }));
+    }
+
+    // THE META REVIEWER LINK, ADMIN SIDE (27.11.2026, src/reviewlink.js). Admins only. GET: is it on, until when, how often
+    // used, the latest log (never the token). POST {action:'create', days} makes a new link (the old one goes off) and
+    // returns the token ONCE; POST {action:'off'} switches it off.
+    if (p === '/api/admin/review-link' && (req.method === 'GET' || req.method === 'POST')) {
+      const me = await adminOf(req);
+      if (!me) return refuseNotAdmin(res);
+      if (req.method === 'GET') return json(res, 200, { ok: true, ...(await rvlink.status(db)) });
+      const b = await body(req, 1024);
+      const by = await actorOf(req, b);
+      if (b.action === 'create') {
+        const r = await rvlink.createLink(db, { by, days: b.days });
+        return r.error ? json(res, 400, r) : json(res, 200, { ok: true, token: r.token, expiresAt: r.expiresAt, days: r.days });
+      }
+      if (b.action === 'off') { const r = await rvlink.switchOff(db, { by }); return r.error ? json(res, 400, r) : json(res, 200, r); }
+      return json(res, 400, { error: 'action is create or off' });
     }
 
     // ------------------------------------------------ People and access (19.10.2026) --
@@ -2959,6 +2999,8 @@ export const handle = async (req, res) => {
     // reviewer-only account nowhere else. Read-only: anything but GET is refused.
     if (p === '/api/review/inbox' || /^\/api\/review\/inbox\/\d+$/.test(p)) {
       if (req.method !== 'GET') return json(res, 405, { error: 'read-only' });
+      const rvMe = await currentUser(req);
+      if (rvMe && rvMe.reviewLink) await rvlink.logUse(db, rvMe.reviewLink, p);   // every use of the reviewer link, logged
       if (p === '/api/review/inbox') return json(res, 200, { ok: true, threads: await reviewInbox(db) });
       const t = await reviewThread(db, p.split('/')[4]);
       return t ? json(res, 200, { ok: true, thread: t }) : json(res, 404, { error: 'not found' });
