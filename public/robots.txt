@@ -1,2 +1,7 @@
+User-agent: facebookexternalhit
+User-agent: Facebot
+Allow: /data-deletion
+Disallow: /
+
 User-agent: *
 Disallow: /

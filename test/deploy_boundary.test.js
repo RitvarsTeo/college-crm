@@ -50,7 +50,10 @@ test('static files come only from public/, and public/ holds nothing but the all
   } };
   walk(path.join(ROOT, 'public'));
   assert.deepEqual(inPublic.sort(), PUBLIC_ALLOWED, 'public/ is served to anyone; add a file here only on purpose');
-  assert.equal(fs.readFileSync(path.join(ROOT, 'public', 'robots.txt'), 'utf8'), 'User-agent: *\nDisallow: /\n');
+  // patch 202 (27.11.2026): Meta's crawler (facebookexternalhit, Facebot) may read ONLY the public data deletion page, which
+  // Meta App Review checks; everything else stays closed to every robot
+  assert.equal(fs.readFileSync(path.join(ROOT, 'public', 'robots.txt'), 'utf8'),
+    'User-agent: facebookexternalhit\nUser-agent: Facebot\nAllow: /data-deletion\nDisallow: /\n\nUser-agent: *\nDisallow: /\n');
 });
 
 test('the function still carries everything it reads at run time', () => {
