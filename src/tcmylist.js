@@ -23,7 +23,8 @@ import { passState, waiverState } from './tcgopass.js';
 export class MlConflict extends Error { constructor(msg, by, at) { super(msg); this.by = by; this.at = at; } }
 
 const S2 = () => ((((TC.grandOpening || {}).stage2 || {}).senders) || []);
-export const WAYS = ['digital', 'in_person', 'post'];
+// 'printed' (his decision 27.11.2026): a printed invitation, how it reaches them decided later; in_person / post are older answers
+export const WAYS = ['digital', 'printed', 'in_person', 'post'];
 // INVITE = DIGITAL BY DEFAULT (patch 160, 20.11.2026, the owner: "visi saņem digital by default, bet tie kuri ir invited ... uzspied
 // invite, paliek kā default poga"): an Invite is a digital invitation; "Hand over in person" and "Send by post" are optional extras on
 // top. The way is kept as a comma list ("digital,post"); every Invite includes digital, a pick saved before too (23.11.2026).
@@ -36,7 +37,7 @@ export const wayNorm = (decision, w) => {
   const parts = ['digital', ...wayParts(w)];
   return WAYS.filter((x) => parts.includes(x)).join(',');
 };
-const physical = (w) => (wayHas(w, 'in_person') ? 'in_person' : wayHas(w, 'post') ? 'post' : null);
+const physical = (w) => (wayHas(w, 'in_person') ? 'in_person' : wayHas(w, 'post') ? 'post' : wayHas(w, 'printed') ? 'printed' : null);
 const nowIso = () => new Date().toISOString();
 
 /** The list the signed-in account owns: its code, or null. */
@@ -180,7 +181,7 @@ function clean(list, state) {
   for (const [k, v] of Object.entries(s.picks || {})) {
     const decision = v && v.decision ? String(v.decision) : null, way = v && v.way ? String(v.way) : null;
     if (decision && !['invite', 'no'].includes(decision)) throw new TcInputError('Invite or No?');
-    if (way && way.split(',').some((x) => !WAYS.includes(x.trim()))) throw new TcInputError('Digital, in person or by mail?');
+    if (way && way.split(',').some((x) => !WAYS.includes(x.trim()))) throw new TcInputError('Digital or printed?');
     if (keys.has(k)) picks[k] = { decision, way: wayNorm(decision, way) };
   }
   const out = [...new Set([].concat(s.out || []).map(Number))].filter((id) => ids.has(id));
@@ -250,7 +251,7 @@ export async function saveState(db, code, state, actor, base = null, editor = ''
     return { ...before, draft: null, unchanged: true, conflicts };
   }
   const was0 = new Map(before.groups.flatMap((g) => g.people.map((p) => [p.id, { key: g.key, decision: p.decision, way: p.decision === 'invite' ? g.way : null }])));
-  await db.transaction(async (tx) => {
+  const write = async (tx) => {
     // 1. the moves: on THIS list only; a person with no Intake company gets an Intake contact at the company they were dragged to
     if (moves.length) {
       const rows = new Map((await rowsOf(tx, code)).map((r) => [Number(r.id), r]));
@@ -289,10 +290,29 @@ export async function saveState(db, code, state, actor, base = null, editor = ''
     if (logRows.length) await insertMany(tx, 'INSERT INTO tc_go_decision_log (stage2_id, sender, decision, way, at, by_name)', 6, logRows);
     await tx.prepare('INSERT INTO tc_go_saves (sender, at, by_name) VALUES (?,?,?)').run(code, at, actor);
     await tx.prepare("UPDATE tc_go_drafts SET state = '', saved_at = ? WHERE sender = ? AND editor = ?").run(at, code, editorKey);
-  });
+  };
+  // a counter left behind (27.11.2026: a data fix wrote its own ids; three saves failed on "duplicate key") is moved on and the save
+  // tried again, up to three times; any other error stops the save as before (the page then shows Not saved)
+  for (let i = 0; ; i++) {
+    try { await db.transaction(write); break; } catch (e) { if (i >= 3 || !(await healIdClash(db, e))) throw e; }
+  }
   // the cards (patch 147, his pick "Automatic"): every company Invite on this list has its card; a failure never undoes the Save
   try { await linkCards(db, [code], actor); } catch (e) { console.error(`cards: linking after the save of list ${code} failed (${e.message})`); }
   return { ...(await myList(db, code, editorKey)), conflicts };
+}
+
+/** A duplicate key on a table's own id (Postgres 23505 on "<table>_pkey"): that table's id counter is moved past its highest id.
+ *  True when it moved one (the caller tries again), false for anything else. Data fixes must never write an id themselves. */
+export async function healIdClash(db, e) {
+  if (!db || db.kind !== 'pg' || !e || e.code !== '23505') return false;
+  const m = /^([a-z_][a-z0-9_]*)_pkey$/.exec(String(e.constraint || ''));
+  if (!m) return false;
+  const schema = /^[a-z_][a-z0-9_]*$/.test(String(db.schema || '')) ? db.schema + '.' : '';
+  const t = schema + m[1];
+  const r = await db.prepare(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), (SELECT COALESCE(MAX(id), 0) + 1 FROM ${t}), false) AS v`).get();
+  if (!r || r.v === null || r.v === undefined) return false;
+  console.error(`list save: the id counter of ${m[1]} was behind; moved to ${r.v} and the save is tried again`);
+  return true;
 }
 
 // THE MERGE (patch 155). `changes` = { picks: { key: { decision, way } | null (what the page saw) }, out: { id: true | false (was
@@ -645,7 +665,7 @@ export async function cardRows(db, codes) {
   const have = await cards.linked(db);
   if (!have) return null;
   const rows = [], seen = new Set();
-  const WAY = { digital: 'Digital', in_person: 'In person', post: 'By mail' };
+  const WAY = { digital: 'Digital', printed: 'Printed', in_person: 'In person', post: 'By mail' };
   for (const code of codes) {
     const L = await myList(db, code);
     for (const g of L.groups) {

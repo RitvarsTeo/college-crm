@@ -107,7 +107,7 @@ test('3. a stale draft never blocks Save: companies and people no longer on the 
   assert.equal(L.groups.find((g) => g.key === A).decision, 'invite');
   assert.deepEqual((await db.prepare('SELECT stage2_id FROM tc_go_people_out WHERE out_flag = 1').all()).map((r) => Number(r.stage2_id)), [p1], 'a DS person through the JS list is not touched');
   await assert.rejects(ml.saveState(db, 'JS', { ...E, picks: { [A]: { decision: 'maybe' } } }, 'J'), /Invite or No/);
-  await assert.rejects(ml.saveState(db, 'JS', { ...E, picks: { [A]: { decision: 'invite', way: 'pigeon' } } }, 'J'), /Digital, in person or by mail/);
+  await assert.rejects(ml.saveState(db, 'JS', { ...E, picks: { [A]: { decision: 'invite', way: 'pigeon' } } }, 'J'), /Digital or printed/);
 });
 
 test('4. (patch 160) Invite = digital for everyone; in person / by post go on top; a pick saved before gets digital too', async () => {
@@ -129,7 +129,7 @@ test('4. (patch 160) Invite = digital for everyone; in person / by post go on to
   assert.equal(L.groups.find((g) => g.key === A).way, 'digital,in_person', 'an old in-person pick gets digital too');
   assert.equal((await ml.digitalIds(db, 'JS')).size, dig);
   assert.equal((await ml.postcardRows(db, ['JS'])).length, 3);
-  await assert.rejects(ml.saveState(db, 'JS', { ...E, picks: { [A]: { decision: 'invite', way: 'digital,pigeon' } } }, 'J'), /Digital, in person or by mail/);
+  await assert.rejects(ml.saveState(db, 'JS', { ...E, picks: { [A]: { decision: 'invite', way: 'digital,pigeon' } } }, 'J'), /Digital or printed/);
 });
 
 test('5. Save with nothing changed writes nothing and stamps nothing (Ctrl+S on a saved list)', async () => {
@@ -264,7 +264,7 @@ test('the proposals he said yes to (12.11.2026): A outlined until picked, B All,
   const g = { people: [{ decision: 'invite' }] };
   assert.equal(P.mlShows(g, 'all'), true); assert.equal(P.mlShows(g, 'todo'), false);
   // C, replaced by patch 160 (the owner 20.11.2026): no "Pick a way"; Invite = digital, two optional extras
-  assert.ok(!APP.includes('Pick a way') && APP.includes('✓ Digital invitation') && APP.includes("[['in_person', 'Hand over in person'], ['post', 'Send by post']]"));
+  assert.ok(!APP.includes('Pick a way') && APP.includes('✓ Digital invitation') && APP.includes("[['printed', 'Also a printed invitation?']]"));   // the two extras became one question (his decision 27.11.2026)
   // D
   assert.ok(APP.includes("noaddr: (x) => !String(x.address || '').trim()") && APP.includes("${fig('noaddr', 'No address')}"));
   // E: no drag on a phone; since 27.11.2026 (GO list refinements, item 7) no Move to… box either: Pass on and Waiver are the one way

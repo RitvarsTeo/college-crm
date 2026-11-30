@@ -4206,7 +4206,7 @@ export const handle = async (req, res) => {
       if (!codes.length) return json(res, 403, { error: 'There is no list for this account.' });
       const rows = await tcmylist.postcardRows(db, codes);
       if (p === '/api/tc/go/postcards') return json(res, 200, { rows });
-      const WAY = { in_person: 'In person', post: 'By mail' };
+      const WAY = { printed: 'Printed (how: later)', in_person: 'In person', post: 'By mail' };
       const name = `Postcard list ${localDate()}.xlsx`;
       const file = rowsToXlsx([['Person', 'Position', 'Company', 'Country', 'How', 'Address', 'List owner'],
         ...rows.map((r) => [r.person, r.position, r.company, r.country, WAY[r.way] || '', r.address, r.owner])], { bold: [0], sheetName: 'Postcard list', title: name });

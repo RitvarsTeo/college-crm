@@ -77,6 +77,10 @@ Pictures: `_pictures/go_figures_hover_2026-11-27/index.html` (today, A, B side b
 | 8 Save is a quiet secondary button (every change saves by itself) | BUILT |
 | 9 The list's back line is always "← Home" | BUILT |
 | 10 While a director has a list, Plan (desktop menu and phone bar) opens on the Grand Opening list | BUILT |
+| Items 1-10 with the boxes, edges and hover sentences | LIVE (patch 199, release 77e84ab, 27.11.2026; live check: Plan opens the list, no tour or popup over it, back line "← Home", Save quiet) |
+| HIS DECISION 27.11 "lets just have, print physical invitation for this company! By post or hands lets decide later for now we need just send digital and do you also want physical printed for this company?": Invite = digital invitation; the two extras (Hand over in person / Send by post) become ONE question per company, "Also a printed invitation?". How it reaches them (post or by hand) is decided later, not on this card. Picks saved before as in person or by post count as printed: yes. The figure box and the filter read "Printed invitation"; the hover sentence says how it reaches them is decided later | BUILT (patch 203, branch tc/2026-11-30-tc-side, 30.11.2026) |
+| The save on the list never fails on an id counter left behind by a data fix (27.11: three saves on one list failed on "duplicate key ... _pkey"; the counter is moved on and the save tried again) and never waits forever (no answer in 20 s = Not saved, red bar, Retry, changes kept) | BUILT (patch 203, branch tc/2026-11-30-tc-side, 30.11.2026) |
+| RULE 27.11: a data fix never writes an id itself; the table's own counter gives it. A fix that copies rows leaves the id column out | DECIDED |
 
 ## 24.11.2026 - The tutorial: tour + questions up to date, and short videos (PICKED 24.11: "B) A + short videos")
 
@@ -98,6 +102,7 @@ The owner: "we need a tutorial how to use the app. is it done? updated?" The liv
 | The clips: Admissions (31 s), Training Centre (23 s, Companies frame retaken after patch 176), Your Grand Opening list (23 s), still frames of the live app cross-faded, one caption each; files kept beside the gap picture, `For review/2026-11-24 Tutorial gap/clips/` | LIVE |
 | HIS ASK 24.11: "Make sure there is a demo how to filter your contact list! It will be sent together with a reminder for open contacts. You have undecided contacts for Grand Opening 2027. If you run into problems check our tutorial video." A clip of My Grand Opening list (find a company, Invite or No, the way, Undo) with its own link the reminder can carry; opens after sign-in | LIVE: https://intake.novikontas.org/#/tc/video/go-list plays it (captions on) with Open my list |
 | Built 24.11: tour 9 steps (Home, Reports, Calls added), 16 how-to lines, 31 questions; Training Centre tour 5 steps (Inbox added), 15 how-to lines, 23 questions; the admin link reads "Review list (imported contacts)" | LIVE (release a25f7d0, with patch 172) |
+| The Training Centre help follows patch 178 (Same company? and New additions tabs gone): no how-to, question, guide or tour option names either tab or the approvers; the Clients tour step names Companies and Client book, the two tabs the menu has | BUILT (patch 203, branch tc/2026-11-30-tc-side, 30.11.2026) |
 
 ## 20.11.2026 - The whole email conversation in Intake (PICKED 20.11: "B: own Conversation box")
 

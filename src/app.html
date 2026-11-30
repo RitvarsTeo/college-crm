@@ -14155,11 +14155,16 @@ let T_GO_DEMO = false;
 // MLSTATE START - pure functions (test/tc_mylist_2026_11_12.test.js reads this block)
 // the way of an Invite (patch 160): a comma list that always includes digital ("digital", "digital,post"); the owner 23.11.2026:
 // "Digital by default is for everyone by the way!" - a pick saved before as in person or by mail gets digital too
-function mlWayParts(w) { return String(w || '').split(',').map((x) => x.trim()).filter((x) => ['digital', 'in_person', 'post'].includes(x)); }
+// HIS DECISION 27.11.2026 (a printed invitation per company; how it reaches them, post or by hand, is decided later): one "Also a
+// printed invitation?" per company. 'printed' is that answer; a pick saved before as in person or by mail
+// counts as printed: yes
+const ML_PHYSICAL = ['printed', 'in_person', 'post'];
+const mlPrinted = (w) => mlWayParts(w).some((x) => ML_PHYSICAL.includes(x));
+function mlWayParts(w) { return String(w || '').split(',').map((x) => x.trim()).filter((x) => ['digital', 'printed', 'in_person', 'post'].includes(x)); }
 function mlWayNorm(decision, w) {
   if (decision !== 'invite') return null;
   const parts = ['digital', ...mlWayParts(w)];
-  return ['digital', 'in_person', 'post'].filter((k) => parts.includes(k)).join(',');
+  return ['digital', 'printed', 'in_person', 'post'].filter((k) => parts.includes(k)).join(',');
 }
 const mlClone = (w) => JSON.parse(JSON.stringify(w));
 /** The page's view of the list: the saved groups with the working state applied (moves, picks, people tapped out). */
@@ -14192,6 +14197,8 @@ function mlApply(W, a) {
   // an extra (in person / by mail) goes on or off on top of the digital invitation (patch 160)
   if (a.type === 'way') {
     const parts = mlWayParts(mlWayNorm('invite', (n.picks[a.key] || {}).way));
+    // the printed invitation (his decision 27.11.2026): one answer; off takes away every printed way saved before (in person, by mail)
+    if (a.way === 'printed') { n.picks[a.key] = { decision: 'invite', way: mlWayNorm('invite', (parts.some((x) => ML_PHYSICAL.includes(x)) ? parts.filter((x) => !ML_PHYSICAL.includes(x)) : [...parts, 'printed']).join(',') || 'digital') }; return n; }
     n.picks[a.key] = { decision: 'invite', way: mlWayNorm('invite', (parts.includes(a.way) ? parts.filter((x) => x !== a.way) : [...parts, a.way]).join(',') || 'digital') };
   }
   if (a.type === 'out') n.out = n.out.includes(a.id) ? n.out.filter((x) => x !== a.id) : [...n.out, a.id];
@@ -14213,7 +14220,7 @@ function mlSame(a, b) {
 }
 /** Which view shows a company: Still to decide = any person not decided; Invite / No = any person with that result. */
 // an invited company whose way adds the postcard and letter (in person or by mail)
-const mlPostcard = (g) => g.decision === 'invite' && mlWayParts(g.way).some((w) => w === 'in_person' || w === 'post');
+const mlPostcard = (g) => g.decision === 'invite' && mlPrinted(g.way);
 const mlShows = (g, f) => !f || f === 'all' || (f === 'postcard' ? mlPostcard(g) && g.people.some((p) => p.decision === 'invite') : g.people.some((p) => (f === 'todo' ? !p.decision : p.decision === f)));
 /** What the page changed against what it loaded (patch 155): each change with the value the page saw before, for the server's
  * merge onto the newest list; n = how many changes are waiting. */
@@ -14240,9 +14247,9 @@ function tcMlKeep() {
     else localStorage.removeItem(tcMlKeepKey(T_ML.code));
   } catch (e) { /* a browser without storage: the red bar still shows */ }
 }
-const TCML_WAYS = [['digital', 'Digital'], ['in_person', 'In person'], ['post', 'By mail']];
+const TCML_WAYS = [['digital', 'Digital'], ['printed', 'Printed'], ['in_person', 'Printed'], ['post', 'Printed']];
 // INVITE = DIGITAL BY DEFAULT (patch 160, the owner 20.11.2026): Invite is a digital invitation; the two extras go on top
-const TCML_EXTRAS = [['in_person', 'Hand over in person'], ['post', 'Send by post']];
+const TCML_EXTRAS = [['printed', 'Also a printed invitation?']];   // his decision 27.11.2026: one question; post or by hand is decided later
 // the full date and time (his rule: a date names the full weekday)
 const tcMlTime = (iso) => {
   const o = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
@@ -14293,12 +14300,11 @@ const TCML_TIPS = {
   all: 'Shows every company on your list.',
   todo: 'Shows only the companies you have not decided yet.',
   invite: 'Shows the companies you invite; they get the invitation by email.',
-  postcard: 'Shows the companies that also get a printed postcard.',
+  postcard: 'Shows the companies that also get a printed invitation.',
   no: 'Shows the companies you do not invite.',
   doInvite: 'Invites this company; everyone still on the card gets the invitation by email.',
   doNo: 'This company is not invited.',
-  in_person: 'Besides the email invitation, you also hand them a printed postcard yourself.',
-  post: 'Besides the email invitation, a printed postcard also goes to them by post.',
+  printed: 'Besides the email invitation, this company also gets a printed invitation. How it reaches them is decided later.',
   done: 'Closes this company with your choice and opens the next one.',
   person: 'Takes this person out of the invitation; tap again to put them back.',
   passOn: 'Sends this person to a colleague who knows them better.',
@@ -14329,10 +14335,10 @@ function tcMlDraw() {
       + '';   // item 7 (27.11.2026): on a phone too, a person moves only by Pass on or Waiver (the Move to box is gone)
     const ppl = open ? `<div class="tcml-ppl">${g.people.map(person).join('')}</div>` : '';
     const wp = mlWayParts(g.way);
-    const how = g.decision === 'invite' ? `${wp.includes('digital') ? '<div class="tcml-dig">✓ Digital invitation</div>' : ''}<div class="tcml-also">Also</div><div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${wp.includes(w)}" onclick="tcMlDo({ type: 'way', key: ${esc(JSON.stringify(String(g.key)))}, way: ${esc(JSON.stringify(String(w)))} })">${wp.includes(w) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
+    const how = g.decision === 'invite' ? `${wp.includes('digital') ? '<div class="tcml-dig">✓ Digital invitation</div>' : ''}<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlDo({ type: 'way', key: ${esc(JSON.stringify(String(g.key)))}, way: ${esc(JSON.stringify(String(w)))} })">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
-      const way = mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]).join(' + ');
+      const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
       const res = g.decision === 'invite' ? `<span class="tcml-ck" aria-hidden="true">✓</span>Invited · ${esc(way)} · ${tcN(g.people.length - left)} of ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}` : `Not invited · ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`;
       return `<div class="tcml-t done ${g.decision === 'invite' ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
         <div class="tcml-res">${res}</div><button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
@@ -14353,7 +14359,7 @@ function tcMlDraw() {
       <div class="tcml-bar"><span class="tcml-st${T_ML.dirty ? ' dirty' : ''}" role="status">${esc(tcMlStatus())}</span>
       <button type="button" class="btn ghost" ${T_ML.undo.length ? '' : 'disabled'} onclick="tcMlUndo()"${tcMlTip('undo')}>Undo</button>
       <button type="button" class="btn ghost"${tcMlTip('save')} onclick="tcMlSaveNow()">${T_ML.savedFlash ? 'Saved' : 'Save'}</button></div>${tcGoDemoBtn()}</div>
-    ${note}${lists}<div class="tcml-figs">${fig('all', todoN + F.invite + F.no, 'All')}${fig('todo', todoN, 'Still to decide')}<div class="tcml-stack">${fig('invite', F.invite, 'Invite · digital')}${fig('postcard', F.postcard, 'Postcard · in person or by post')}</div>${fig('no', F.no, 'No')}</div>
+    ${note}${lists}<div class="tcml-figs">${fig('all', todoN + F.invite + F.no, 'All')}${fig('todo', todoN, 'Still to decide')}<div class="tcml-stack">${fig('invite', F.invite, 'Invite · digital')}${fig('postcard', F.postcard, 'Printed invitation')}</div>${fig('no', F.no, 'No')}</div>
     ${T_ML.filter === 'postcard' ? '<div class="tcml-pcbar"><a class="btn sm" href="/api/tc/go/postcards.xlsx" download>Download Excel</a></div>' : ''}
     ${todoN === 0 && V.groups.length ? '<div class="tcml-finished" role="status"><b>✓ Your list is done.</b> Every company is decided. Nothing more is needed.</div>' : ''}
     ${tcPoSection()}${tcWvSection()}
@@ -14361,7 +14367,7 @@ function tcMlDraw() {
     <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : (T_ML.q ? '<p class="tcml-none">No company or person on this list matches.</p>' : '')}</div>`;
 }
 // HIS PICK 27.11.2026 "A + coloured edge": a pressed box says in words what the list shows, and Show all takes it back to everything
-const TCML_FILTER_NAMES = { todo: 'Still to decide', invite: 'Invite · digital', postcard: 'Postcard · in person or by post', no: 'No' };
+const TCML_FILTER_NAMES = { todo: 'Still to decide', invite: 'Invite · digital', postcard: 'Printed invitation', no: 'No' };
 function tcMlShowing(n) {
   if (!T_ML || !TCML_FILTER_NAMES[T_ML.filter]) return '';
   return `<div class="tcml-showing" role="status">Showing: <b>${esc(TCML_FILTER_NAMES[T_ML.filter])}</b> · ${tcN(n)} ${n === 1 ? 'company' : 'companies'} · <button type="button" class="tcml-showall" onclick="T_ML.filter='all';tcMlDraw()">Show all</button></div>`;
@@ -14485,7 +14491,9 @@ async function tcMlSave() {
   T_ML.status = 'saving'; T_ML.error = ''; tcMlDraw();
   const S = T_ML, sent = JSON.stringify(S.W), ch = mlChanges(S.W, S.saved, S.base);
   try {
-    const base = await post('/api/tc/go/mylist/save', { sender: S.code, state: JSON.parse(sent), base: S.version, changes: ch.changes });
+    // SAVE NEVER HANGS (27.11.2026): no answer in 20 s counts as Not saved, with the red bar and Retry; the changes stay here
+    let slow; const noAnswer = new Promise((_, no) => { slow = setTimeout(() => no(new Error('No answer from the server in 20 seconds. Your changes are kept here: press Retry.')), TCML_SAVE_MS); });
+    const base = await Promise.race([post('/api/tc/go/mylist/save', { sender: S.code, state: JSON.parse(sent), base: S.version, changes: ch.changes }), noAnswer]).finally(() => clearTimeout(slow));
     if (T_ML !== S) return true;
     S.unsaved = false;
     // somebody else changed one of these companies meanwhile: theirs is kept, and named here (patch 155)
@@ -14610,6 +14618,7 @@ async function tcMlAutosave() {
   } catch (e) { /* the next change or tick tries again */ }
 }
 let TCML_TIMER = null, TCML_SOON = null;
+const TCML_SAVE_MS = 20000;
 function tcMlAutosaveStart() { if (!TCML_TIMER) TCML_TIMER = setInterval(tcMlAutosave, 90 * 1000); }
 // EVERY CHANGE SAVES (patch 152, his pick A, 16.11.2026: "LETS NOT ALLOW TO ANYONE FINISH THEIR TASK WITHOUT SAVING"): a real
 // Save a moment after each change, an Undo included; no draft is left behind
@@ -14667,7 +14676,7 @@ async function viewTcPostcards() {
 }
 function tcPcFilter(f) { T_PC.f = f; tcPcDraw(); }
 function tcPcDraw() {
-  const WAY = { in_person: 'In person', post: 'By mail' }, R = T_PC.rows;
+  const WAY = { printed: 'Printed (how: later)', in_person: 'In person', post: 'By mail' }, R = T_PC.rows;
   const test = { all: () => true, in_person: (x) => x.way === 'in_person', post: (x) => x.way === 'post', noaddr: (x) => !String(x.address || '').trim() };
   const fig = (id, label) => `<button type="button" class="tcml-fig" aria-pressed="${T_PC.f === id}" onclick="tcPcFilter(${esc(JSON.stringify(String(id)))})"><b>${tcN(R.filter(test[id]).length)}</b><span>${label}</span></button>`;
   const shown = R.filter(test[T_PC.f] || test.all);

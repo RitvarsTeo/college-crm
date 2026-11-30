@@ -28,7 +28,7 @@ test('a Showing line names the pressed box, counts the companies, and Show all g
   assert.match(todo, /Showing: <b>Still to decide<\/b> · 182 companies · /);
   assert.match(todo, /onclick="T_ML\.filter='all';tcMlDraw\(\)">Show all<\/button>/);
   assert.match(make('no')(1), /<b>No<\/b> · 1 company · /);
-  assert.match(make('postcard')(3), /Postcard · in person or by post/);
+  assert.match(make('postcard')(3), /<b>Printed invitation<\/b>/);   // his decision 27.11.2026
   assert.ok(APP.includes('${tcMlShowing(shown.length)}<div class="tcml-find">'), 'drawn right above the search');
 });
 
