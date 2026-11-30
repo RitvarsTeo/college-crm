@@ -61,3 +61,7 @@ test('Training Centre only: two Start tiles, so Start opens and Home carries "<-
   assert.match(route, /if \(!mine\.includes\('academy'\)\) \{ location\.replace\('#\/tc'\); return true; \}/);
   assert.match(APP, /brand\.setAttribute\('href', cStartTiles\(\) > 1 \? '#\/start' : home\)/);
 });
+
+test('TC Home, Trained by year: the inline legend wraps inside its own box, never under "click a year -> Clients"', () => {
+  assert.match(APP, /html\.ui-c \.ksh \.klegend\.inline\{flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;row-gap:4px;min-width:0\}/);
+});

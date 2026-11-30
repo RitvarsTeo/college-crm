@@ -1344,6 +1344,8 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .klegend i{width:10px;height:10px;border-radius:2px;flex:0 0 10px}
   html.ui-c .klegend b{margin-left:auto;font-variant-numeric:tabular-nums;padding-left:10px}
   html.ui-c .klegend.inline{flex-direction:row;gap:16px;margin-left:auto;font-size:12px;color:var(--t2)}
+  /* patch 206 (30.11.2026): a squeezed legend wraps inside its own box, never under "click a year -> Clients" (TC Home, Trained by year) */
+  html.ui-c .ksh .klegend.inline{flex:1 1 auto;flex-wrap:wrap;justify-content:flex-end;row-gap:4px;min-width:0}
   html.ui-c .klegend .ln{width:14px;height:2px;border-radius:1px;flex-basis:14px}
   html.ui-c .kbars{display:flex;flex-direction:column;gap:2px}
   html.ui-c .kbar{display:grid;grid-template-columns:minmax(0,9.5em) minmax(40px,1fr) 28px;align-items:center;gap:10px;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px;outline:none}
