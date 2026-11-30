@@ -320,7 +320,7 @@ test('24.11 the help names no Client Hub, and the tour walks every menu place on
   assert.doesNotMatch(all, /\b(AI|Claude|automation|machine learning)\b/, 'no AI wording');
   for (const id of ['email-moves-the-stage', 'stage-move-note', 'search-other-years', 'calls-page']) assert.ok(HELP.faq.some((f) => f.id === id), id);
   assert.ok(!HELP.faq.some((f) => f.id === 'suggested-reply'), 'the suggested reply is gone (27.11.2026, HIS DECISION "noņem draftus")');
-  for (const id of ['tc-inbox', 'tc-same-company', 'tc-my-go-list']) assert.ok(HELP.tc.faq.some((f) => f.id === id), id);
+  for (const id of ['tc-inbox', 'tc-my-go-list']) assert.ok(HELP.tc.faq.some((f) => f.id === id), id);
 });
 
 // Patch 172 (24.11.2026): the Private clients tab and the client statuses are gone, so the help names neither
@@ -343,4 +343,14 @@ test('pick B: short tour steps with direct actions and options; the details live
   const TOUR = fs.readFileSync(path.join(ROOT, 'src', 'assets', 'help-tour.js'), 'utf8');
   assert.match(TOUR, /'<li><b>' \+ esc\(d\.act\) \+ '<\/b> - ' \+ esc\(d\.what\) \+ '<\/li>'/, 'escaped');
   assert.match(TOUR, /esc\(s\.optionsLabel \|\| 'Options'\)/);
+});
+
+// Patch 178 (his words 24.11.2026 "delete the tab!", "also remove the tab new additions"): the Same company? and New additions tabs,
+// their routes and the approvals are gone, so the help names none of them (found 30.11.2026: the help still pointed at both)
+test('178: no help line names Same company?, New additions or the approvers', () => {
+  const tcText = JSON.stringify(HELP.tc);
+  assert.doesNotMatch(tcText, /Same company\?|New additions|#\/tc\/same|#\/tc\/additions|approver/i);
+  assert.ok(!HELP.tc.faq.some((f) => f.id === 'tc-same-company'), 'no Same company? question');
+  const clients = HELP.tc.tour.find((t) => t.title === 'Clients');
+  assert.deepEqual(clients.options, ['Companies', 'Client book'], 'the tour names the two Clients tabs the menu has');
 });

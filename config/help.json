@@ -473,11 +473,6 @@
         "href": "#/tc/companies"
       },
       {
-        "do": "Join two records of one company (admins)",
-        "where": "Clients, Same company?",
-        "href": "#/tc/same"
-      },
-      {
         "do": "Plan and log your contacts",
         "where": "Plan, My week",
         "href": "#/tc/week"
@@ -506,11 +501,6 @@
         "do": "The biggest clients and who to call back",
         "where": "Clients, Client book",
         "href": "#/tc/book"
-      },
-      {
-        "do": "Approve or flag new additions (approvers)",
-        "where": "Clients, New additions",
-        "href": "#/tc/additions"
       },
       {
         "do": "Place imported contacts (admins)",
@@ -600,11 +590,6 @@
         "a": "No, a company or a contact is archived, which takes it off every list and keeps its history."
       },
       {
-        "id": "tc-same-company",
-        "q": "What is Same company?",
-        "a": "A list for admins of records that may be one company written twice, where Same company joins them under the name you keep (people, courses and history move with it) and Not the same takes the pair off the list."
-      },
-      {
         "id": "tc-back-to-academy",
         "q": "How do I get to Academy from here?",
         "a": "Click the logo at the top of the menu to go back to the two tiles and open Academy, if your account opens it."
@@ -640,17 +625,7 @@
         "steps": [
           "A person you met: Home, + Someone I met. Pick the company, or type a new one.",
           "A company: Clients, Companies, Add company.",
-          "What you add is yours: you become the person in charge.",
-          "The approvers (Ritvars, Aleksejs Bogdaņecs, Jānis Sticenko) get a note and approve it."
-        ]
-      },
-      {
-        "title": "Approve or flag a new addition (approvers)",
-        "steps": [
-          "The email says who added what. Its link opens Clients, New additions.",
-          "Approve: it stays in every list.",
-          "Flag: it is hidden from the lists until an approver approves it. Nothing is deleted.",
-          "Flagged and Approved are folded below, to look back."
+          "What you add is yours: you become the person in charge."
         ]
       },
       {
@@ -749,9 +724,7 @@
         ],
         "options": [
           "Companies",
-          "Client book",
-          "New additions",
-          "Same company?"
+          "Client book"
         ]
       },
       {
