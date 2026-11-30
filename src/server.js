@@ -3744,6 +3744,8 @@ export const handle = async (req, res) => {
     // consent for read-only Gmail (nothing is read before that); an admin sees every answer.
     if (p === '/api/me/update-popup' && req.method === 'GET') {
       const me = await currentUser(req);
+      // patch 208 (his words 30.11.2026 "no traps for Maris"): a Grand Opening list owner never gets the Academy mailbox popup
+      if (me && tcmylist.ownCode(me)) return json(res, 200, { show: false });
       return json(res, 200, me ? await staffMail.popupFor(db, me) : { show: false });
     }
     if (p === '/api/me/update-popup' && req.method === 'POST') {
