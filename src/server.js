@@ -77,7 +77,7 @@ import * as tcweek from './tcweek.js';
 import * as tcgoogle from './tcgoogle.js';
 import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
-import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse } from './tcmail.js';
+import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
 import * as tcseason from './tcseason.js';
@@ -92,7 +92,7 @@ import * as tcrsvp from './tcrsvp.js';
 import * as tcmr from './tcmr.js';
 import * as tcfam from './tcfam.js';
 import * as tcMailAuto from './tcmailauto.js';
-import { whatsappForwardGate, receiveTcWhatsApp, tcInbox, tcInboxDone } from './tcwhatsapp.js';
+import { whatsappForwardGate, receiveTcWhatsApp, tcInbox, tcInboxDone, tcInboxWaitingCount } from './tcwhatsapp.js';
 import * as tcpeople from './tcpeople.js';
 import * as tcpic from './tcpic.js';
 import * as tchome from './tchome.js';
@@ -3968,6 +3968,13 @@ export const handle = async (req, res) => {
     // number, Waiting or Handled (?handled=1); Done hands a number's waiting messages. Signed in, Training Centre area (above).
     if (p === '/api/tc/inbox' && req.method === 'GET') {
       return json(res, 200, await tcInbox(db, { handled: url.searchParams.get('handled') === '1', q: String(url.searchParams.get('q') || '').slice(0, 80) }));
+    }
+    // LESS DATABASE TRAFFIC (patch 205, his pick 30.11.2026 Supabase B): the menu's number is a count, never the whole list, and an
+    // email card's whole conversation is read only when the card opens. Same area as the Inbox (above).
+    if (p === '/api/tc/inbox/count' && req.method === 'GET') return json(res, 200, { n: await tcInboxWaitingCount(db) });
+    if (p === '/api/tc/inbox/thread' && req.method === 'GET') {
+      const t = await tcMailThread(db, String(url.searchParams.get('key') || '').slice(0, 200));
+      return t ? json(res, 200, t) : json(res, 404, { error: 'No such conversation.' });
     }
     // THE TRAINING CENTRE EMAIL (patch 167, src/tcmail.js): is training@ connected (never a token), and an admin's one-time
     // "Connect training@": Google's own read-only consent; the callback keeps it only when the account is training@ itself.

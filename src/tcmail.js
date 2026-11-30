@@ -44,13 +44,21 @@ export async function recordTcMail(db, items, at = new Date().toISOString()) {
 // hub"): every card carries its conversation, theirs and training@'s replies (newest first; the page shows the oldest on top), and
 // any card, waiting or handled, is found by a name, an address or a word (q).
 export const searchText = (q) => String(q || '').trim().toLowerCase().slice(0, 80);
+// LESS DATABASE TRAFFIC (patch 205, HIS PICK 30.11.2026 Supabase "B: stay Free, cut traffic"): the list reads the mails WITHOUT their
+// bodies (it was the newest 1500 with bodies, about 4.3 MB a load). A closed card shows its newest CARD_MSGS messages, three lines
+// each, so only those get a body, cut to PREVIEW characters in the database; the whole conversation is read when a card is opened
+// (mailThread). The menu's number is a COUNT (waitingCount), never the list.
+export const CARD_MSGS = 5;
+export const PREVIEW = 600;
+const META = 'id, thread_id, direction, from_addr, from_name, subject, at, seen_at, seen_by';
+const shown = (r) => (r.direction === 'out' ? cleanReply(emailShown(r.body || '')) || emailShown(r.body || '') : emailShown(r.body || ''));
 export async function mailCards(db, { handled = false, now = new Date(), q = '' } = {}) {
   const want = searchText(q);
   const rows = want
-    ? await db.prepare(`SELECT id, thread_id, direction, from_addr, from_name, subject, body, at, seen_at, seen_by FROM tc_mail WHERE thread_id IN (
+    ? await db.prepare(`SELECT ${META} FROM tc_mail WHERE thread_id IN (
         SELECT thread_id FROM tc_mail WHERE LOWER(COALESCE(from_addr, '') || ' ' || COALESCE(from_name, '') || ' ' || COALESCE(subject, '') || ' ' || COALESCE(body, '')) LIKE ?)
         ORDER BY at DESC LIMIT 3000`).all('%' + want + '%')
-    : await db.prepare('SELECT id, thread_id, direction, from_addr, from_name, subject, body, at, seen_at, seen_by FROM tc_mail ORDER BY at DESC LIMIT 1500').all();
+    : await db.prepare(`SELECT ${META} FROM tc_mail ORDER BY at DESC LIMIT 1500`).all();
   const threads = new Map();
   for (const r of rows) { if (!threads.has(r.thread_id)) threads.set(r.thread_id, []); threads.get(r.thread_id).push(r); }
   const contacts = await db.prepare(`SELECT k.name, k.email, c.id AS company_id, c.name AS company FROM tc_company_contacts k
@@ -75,11 +83,37 @@ export async function mailCards(db, { handled = false, now = new Date(), q = '' 
     cards.push({ key: 'm:' + thread, kind: 'email', email, name: lastIn.from_name || '', subject: lastIn.subject || '', at: lastIn.at,
       seenAt: lastIn.seen_at || null, seenBy: lastIn.seen_by || null, answered, late,
       ...(au && !au.undone_at && lastIn.seen_by === 'Intake' ? { auto: { segment: au.segment, companyId: au.company_id ? Number(au.company_id) : null, company: au.company || '' } } : {}),
-      // training@'s replies without the greeting and the signature (src/mailauto.js cleanReply), so the conversation reads as one
-      messages: list.map((r) => ({ id: Number(r.id), dir: r.direction, subject: r.subject || '', body: r.direction === 'out' ? cleanReply(emailShown(r.body || '')) || emailShown(r.body || '') : emailShown(r.body || ''), at: r.at })),
+      // training@'s replies without the greeting and the signature (src/mailauto.js cleanReply), so the conversation reads as one.
+      // only the newest CARD_MSGS carry a body (cut); the page reads the whole conversation when the card opens (mailThread)
+      messages: list.map((r) => ({ id: Number(r.id), dir: r.direction, subject: r.subject || '', body: '', at: r.at })),
       ...(k ? { person: k.name || '', companyId: Number(k.company_id), company: k.company } : {}) });
   }
+  // the bodies of what a closed card shows: its newest CARD_MSGS messages, the first PREVIEW characters each
+  const want5 = cards.flatMap((c) => c.messages.slice(0, CARD_MSGS).map((m) => m.id));
+  const bodies = new Map();
+  for (let i = 0; i < want5.length; i += 400) {
+    const ids = want5.slice(i, i + 400);
+    for (const r of await db.prepare(`SELECT id, direction, SUBSTR(body, 1, ${PREVIEW}) AS body FROM tc_mail WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids)) bodies.set(Number(r.id), shown(r));
+  }
+  for (const c of cards) for (const m of c.messages.slice(0, CARD_MSGS)) m.body = bodies.get(m.id) || '';
   return { cards, waiting };
+}
+
+/** One conversation whole (patch 205): read when its card opens ("Show all") or makes a lead. Newest first, the card's shape. */
+export async function mailThread(db, key) {
+  const thread = String(key || '').startsWith('m:') ? String(key).slice(2) : '';
+  if (!thread) return null;
+  const rows = await db.prepare('SELECT id, direction, subject, body, at FROM tc_mail WHERE thread_id = ? ORDER BY at DESC LIMIT 200').all(thread);
+  if (!rows.length) return null;
+  return { key: 'm:' + thread, messages: rows.map((r) => ({ id: Number(r.id), dir: r.direction, subject: r.subject || '', body: shown(r), at: r.at })) };
+}
+
+/** The menu's number without reading the list (patch 205): the conversations among the newest 1500 mails with an unread mail
+ *  from outside, as the Waiting list counts its email cards. */
+export async function mailWaitingCount(db) {
+  const r = await db.prepare(`SELECT COUNT(DISTINCT thread_id) AS n FROM (SELECT thread_id, direction, seen_at FROM tc_mail ORDER BY at DESC LIMIT 1500) w
+    WHERE direction = 'in' AND seen_at IS NULL`).get();
+  return Number((r && r.n) || 0);
 }
 
 /** Done: every unread message from outside in this conversation is handled, by whom and when. */

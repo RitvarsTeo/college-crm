@@ -24,6 +24,14 @@ saturam". HIS DECISION the same day: remove it. This reverses the suggested repl
 | HIS DECISION 27.11.2026: no Suggested reply box on Academy Inbox email cards | BUILT | The box, its route (/api/intake/<id>/suggested-reply) and its computing (mailauto pairs + suggestedReply) are gone: no reads for it. Help's how-to line and question removed |
 | HIS DECISION 27.11.2026 "Yes, remove in TC too": no Suggested reply on the Training Centre Inbox either (patch 172's) | BUILT | The box, /api/tc/inbox/suggested-reply and tcmailauto pairs + tcSuggestedReply are gone; cleanReply stays (the conversation view and the History lines use it) |
 
+## 30.11.2026 - Less database traffic on the Training Centre Inbox - patch 205 (PICKED 30.11: Supabase "B: stay Free, cut traffic")
+
+| Item | Status |
+|---|---|
+| The Training Centre menu's Inbox number is a count (/api/tc/inbox/count), never the whole list; it was the newest 1500 training@ mails with their bodies on every Training Centre page load (about 4.3 MB) | BUILT (patch 205, branch tc/2026-11-30-tc-side) |
+| The Inbox list reads the mails without bodies; only the newest 5 messages of each card shown get a body, its first 600 characters (a closed card shows 3 lines of each). The screen does not change | BUILT (patch 205) |
+| "Show all" on an email card and Make a lead read that one conversation whole (/api/tc/inbox/thread); a reload of the list closes an opened email card | BUILT (patch 205) |
+
 ## 27.11.2026 - Newsletters: our own sender inside Intake - patch 195 (PICKED 26.11: "ok, inside Intake"; look PICKED 27.11: "i like this side")
 
 Design prototype on example rows (P4): full screens, no N3 data, no sending.

@@ -15,7 +15,7 @@
 import { adaptAll } from './adapters.js';
 import { phoneEventGate } from './phoneevent.js';
 
-import { mailCards, mailDone, searchText } from './tcmail.js';
+import { mailCards, mailDone, mailWaitingCount, searchText } from './tcmail.js';
 export const WHATSAPP_FORWARD_SECRET_ENV = 'WHATSAPP_FORWARD_SECRET';
 export const TC_PHONE_ID = '654184684448536';
 
@@ -64,6 +64,13 @@ export async function tcInbox(db, { handled = false, q = '' } = {}) {
   const mail = await mailCards(db, { handled, q });
   const all = [...[...cards.values()].map((c) => ({ kind: 'whatsapp', ...c })), ...mail.cards].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return { cards: all, waiting: waWaiting + mail.waiting };
+}
+/** The menu's number (patch 205, less database traffic): the cards the Waiting list would show, counted without reading the list.
+ *  WhatsApp: one per number among the newest 600 waiting messages (only the numbers are read); email: src/tcmail.js mailWaitingCount. */
+export async function tcInboxWaitingCount(db) {
+  const nums = await db.prepare('SELECT id, from_num FROM tc_whatsapp_in WHERE seen_at IS NULL ORDER BY at DESC LIMIT 600').all();
+  const wa = new Set(nums.map((r) => last8(r.from_num) || String(r.from_num || r.id))).size;
+  return wa + await mailWaitingCount(db);
 }
 /** Done: every waiting message of this number (last 8 digits) is handled, by whom and when. */
 export async function tcInboxDone(db, key, actor, at = new Date().toISOString()) {
