@@ -8534,7 +8534,7 @@ function cBackLink() {
   // the owner 29.10.2026: "we dont need the home with arrow there. We can have back to start. but on both sides!" -
   // the two Home pages (Academy and Training Centre) carry "<- Start" for an account that opens both halves
   const path = String(location.hash || '').split('?')[0];
-  if ((path === '#/home' || path === '#/tc') && cAreas().length > 1) {
+  if ((path === '#/home' || path === '#/tc' || path === '#/en') && cAreas().length > 1) {   // Energy's Home too (30.11.2026)
     view.insertAdjacentHTML('afterbegin', `<p class="c-back"><a href="#/start" title="Back to the start page">← Start</a></p>`);
     return;
   }
@@ -8617,7 +8617,7 @@ const cKeysHelp = () => `<h2 class="c-set-h">Keyboard</h2><div class="c-sheet c-
 
 async function route() {
   if (typeof tcMlMayLeave === 'function' && !tcMlMayLeave(location.hash || '')) return;   // my Grand Opening list: unsaved changes (12.11.2026)
-  if (typeof T_ML !== 'undefined' && T_ML && String(location.hash).startsWith('#/tc/mylist')) T_ML.hash = location.hash;
+  if (typeof T_ML !== 'undefined' && T_ML && tcHashTc(location.hash).startsWith('#/tc/mylist')) T_ML.hash = location.hash;
   const full = location.hash || START();
   const [hash, qs] = full.split('?');
   if (UI === 'c') cRouteState(hash, qs);   // Q61: the view comes back exactly as it was left
@@ -11877,6 +11877,9 @@ let T_DIV = '';
 const EN_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11.5h5l-1 6 6.5-9h-5l1-6z"/></svg>';
 const tcDivName = () => (T_DIV === 'ENERGY' ? 'Energy' : 'Training Centre');
 const tcIsArea = (a) => a === 'tc' || a === 'en';
+// An Energy address read as the Training Centre page it shows (#/en/book -> #/tc/book), for every check of "which page am I on"
+// (30.11.2026: inside Energy the year picker on the Client book drew Home, and my Grand Opening list did not autosave)
+function tcHashTc(h) { return String(h || '').replace(/^#\/en(?=\/|\?|$)/, '#/tc'); }
 function cSetArea(area) {
   if (C_AREA === area) return;
   C_AREA = area;
@@ -11913,16 +11916,16 @@ async function cAreaRoute(hash) {
     if (hash !== '#/start') history.replaceState(history.state, '', location.pathname + location.search + '#/start');
     cSetArea('start'); await viewStart(); return true;
   }
-  if (hash === '#/access') {
-    cSetArea(['academy', 'tc'].includes(C_AREA) ? C_AREA : mine.includes('academy') ? 'academy' : 'tc');
+  if (hash === '#/access') {   // the half stays as it was, Energy too (30.11.2026)
+    cSetArea(['academy', 'tc', 'en'].includes(C_AREA) ? C_AREA : mine.includes('academy') ? 'academy' : 'tc');
     await viewAccess(); return true;
   }
   if (hash === '#/newsletters') {   // Newsletters, open only to its owner (27.11.2026); the half stays as it was, Energy too
     cSetArea(['academy', 'tc', 'en'].includes(C_AREA) ? C_AREA : mine.includes('academy') ? 'academy' : 'tc');
     nlInstallNav(); await viewNewsletters(); return true;
   }
-  if (hash === '#/clips') {   // the tutorial clips, admins (24.11.2026)
-    cSetArea(['academy', 'tc'].includes(C_AREA) ? C_AREA : mine.includes('academy') ? 'academy' : 'tc');
+  if (hash === '#/clips') {   // the tutorial clips, admins (24.11.2026); the half stays as it was, Energy too
+    cSetArea(['academy', 'tc', 'en'].includes(C_AREA) ? C_AREA : mine.includes('academy') ? 'academy' : 'tc');
     await viewClipsAdmin(); return true;
   }
   // inside Energy, a Training Centre address (every link the shared screens draw) is the same page in Energy
@@ -12152,7 +12155,7 @@ let T_YEAR = null;   // the year picked on TC Home or the Client book; null = th
 let T_HOME = null;
 const tcN = (n) => Number(n || 0).toLocaleString('en-US');
 const tcDay = (d) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '');
-function tcSetYear(v) { T_YEAR = Number(v) || null; if (location.hash.split('?')[0] === '#/tc/book') viewTcBook(); else viewTcHome(); }
+function tcSetYear(v) { T_YEAR = Number(v) || null; if (tcHashTc(location.hash).split('?')[0] === '#/tc/book') viewTcBook(); else viewTcHome(); }
 function tcYearSel(D) {
   const ys = [...new Set([D.year, ...(D.years || [])])].sort((a, b) => b - a);
   return `<label class="c-jf on tc-year"><span>Year</span><select aria-label="Year" onchange="tcSetYear(this.value)">
@@ -12161,7 +12164,7 @@ function tcYearSel(D) {
 // A click on a figure: the Companies list with exactly that filter, its filter boxes showing it
 function tcGoList(f, title) {
   T_F = { ...T_F_EMPTY(), ...f }; T_Q = ''; T_KEEP = true; T_MORE = true;
-  if (location.hash.split('?')[0] === '#/tc/companies') viewTcCompanies(title || 'Companies'); else location.hash = '#/tc/companies';
+  if (tcHashTc(location.hash).split('?')[0] === '#/tc/companies') viewTcCompanies(title || 'Companies'); else location.hash = '#/tc/companies';
 }
 // a chart's data-kgo "tc|year=2025&last=mid" (cChartGo)
 const tcGoYear = (y, cohort = '') => tcGoList({ year: String(Number(y)), cohort });
@@ -12233,7 +12236,7 @@ function tcWeekRows(rows) {
 // MY CLIENTS ON HOME (04.11.2026, the owner's pick: "Clients under clients, but Home should have a clear shortcut!"): an account
 // with companies in its charge sees them first on TC Home - the next contact first, the last course, Plan - and All of mine.
 async function tcMyClients() {
-  let L; try { L = await api('/api/tc/companies?pic=me&size=6&sort=next&only=1'); } catch (e) { return; }
+  let L; try { L = await api('/api/tc/companies?pic=me&size=6&sort=next&only=1' + (T_DIV ? '&div=' + encodeURIComponent(T_DIV) : '')); } catch (e) { return; }
   const k = document.querySelector('#view .khead');
   if (!L || !Number(L.total) || !k || document.querySelector('.tc-mine-card')) return;
   const row = (c) => `<a class="tc-mrow" href="#/tc/company/${Number(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(tcPlace(c) || 'country not recorded')}</small></div>
@@ -13676,7 +13679,7 @@ async function twPlanSave() {
   try {
     await post(`/api/tc/companies/${Number(T_PL.companyId)}/plan`, { due: $('#twpDay').value, kind: T_PL.kind, topic: $('#twpTopic').value });
     closeModal();
-    if (location.hash.startsWith('#/tc/week')) await viewTcWeek(); else if (location.hash.startsWith('#/tc/season/plans')) await tcRoute(location.hash);
+    if (tcHashTc(location.hash).startsWith('#/tc/week')) await viewTcWeek(); else if (tcHashTc(location.hash).startsWith('#/tc/season/plans')) await tcRoute(tcHashTc(location.hash));
     tcNavCounts();
   } catch (e) { tcErr('#twpErr', e.message); }
 }
@@ -14398,7 +14401,7 @@ function tcMlMoveTo(id, key) {
   tcMlDraw();
 }
 let TCML_WAS_NARROW = null;
-if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { const n = tcMlNarrow(); if (TCML_WAS_NARROW !== null && n !== TCML_WAS_NARROW && T_ML && String(location.hash).startsWith('#/tc/mylist')) tcMlDraw(); TCML_WAS_NARROW = n; });
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', () => { const n = tcMlNarrow(); if (TCML_WAS_NARROW !== null && n !== TCML_WAS_NARROW && T_ML && tcHashTc(location.hash).startsWith('#/tc/mylist')) tcMlDraw(); TCML_WAS_NARROW = n; });
 function tcMlFold(key) { if (T_ML.open.has(key)) T_ML.open.delete(key); else T_ML.open.add(key); tcMlDraw(); }
 // A COMPANY DONE (his words 13.11.2026: "when director chooses a company its stays opened with all buttons clicked and nothing
 // else happens ... we need a clear sign that the invitees are picked, company is picked and company goes into YES", then "Done
@@ -14623,7 +14626,7 @@ async function tcMlSaveNow() {
 }
 async function tcMlReload() { const code = T_ML.code; T_ML = null; await viewTcMyList(code); }
 async function tcMlAutosave() {
-  if (!T_ML || !T_ML.dirty || T_ML.status === 'saving' || !String(location.hash).startsWith('#/tc/mylist')) return;
+  if (!T_ML || !T_ML.dirty || T_ML.status === 'saving' || !tcHashTc(location.hash).startsWith('#/tc/mylist')) return;
   const json = JSON.stringify(T_ML.W), seq = T_ML.seq, S = T_ML;
   if (json === S.lastDraft) return;
   try {
@@ -14640,7 +14643,7 @@ function tcMlAutosaveStart() { if (!TCML_TIMER) TCML_TIMER = setInterval(tcMlAut
 function tcMlAutosaveSoon() { clearTimeout(TCML_SOON); TCML_SOON = setTimeout(() => tcMlSave(), 1200); }
 // a phone puts the page away without a beforeunload: the draft goes out as the page hides
 function tcMlAutosaveNow() {
-  if (!T_ML || !T_ML.dirty || T_ML.status === 'saving' || !String(location.hash).startsWith('#/tc/mylist')) return;
+  if (!T_ML || !T_ML.dirty || T_ML.status === 'saving' || !tcHashTc(location.hash).startsWith('#/tc/mylist')) return;
   const json = JSON.stringify(T_ML.W);
   if (json === T_ML.lastDraft) return;
   try {
@@ -14653,8 +14656,8 @@ function tcMlAutosaveNow() {
 // reloading gets the browser's own question
 function tcMlMayLeave(hash) {
   if (!T_ML || !T_ML.dirty) return true;
-  if (!String(T_ML.hash || '').startsWith('#/tc/mylist')) return true;
-  if (String(hash).split('?')[0] === String(T_ML.hash).split('?')[0]) return true;
+  if (!tcHashTc(T_ML.hash).startsWith('#/tc/mylist')) return true;
+  if (tcHashTc(hash).split('?')[0] === tcHashTc(T_ML.hash).split('?')[0]) return true;
   T_ML.pending = hash;
   history.replaceState(null, '', T_ML.hash);
   // the page stays while it saves (his ask 13.11.2026, "0 problems with interactivity"): the motion engine had already frozen a copy
@@ -14673,11 +14676,11 @@ async function tcMlLeave(how) {
   location.hash = go;
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('beforeunload', () => { if (T_ML && T_ML.dirty && String(location.hash).startsWith('#/tc/mylist')) tcMlAutosaveNow(); });
+  window.addEventListener('beforeunload', () => { if (T_ML && T_ML.dirty && tcHashTc(location.hash).startsWith('#/tc/mylist')) tcMlAutosaveNow(); });
   window.addEventListener('pagehide', tcMlAutosaveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') tcMlAutosaveNow(); });
   document.addEventListener('keydown', (e) => {
-    if (!T_ML || !String(location.hash).startsWith('#/tc/mylist') || (e.target && e.target.closest && e.target.closest('input,textarea,select'))) return;
+    if (!T_ML || !tcHashTc(location.hash).startsWith('#/tc/mylist') || (e.target && e.target.closest && e.target.closest('input,textarea,select'))) return;
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && String(e.key).toLowerCase() === 'z') { e.preventDefault(); tcMlUndo(); }
     if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 's') { e.preventDefault(); tcMlSave(); }
   });

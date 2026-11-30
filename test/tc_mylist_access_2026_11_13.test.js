@@ -11,7 +11,9 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const app = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
 
 test('leaving with a change on its way: the frozen copy goes, the real list shows, the change saves, no question (patch 152)', () => {
-  const i = app.indexOf('function tcMlMayLeave('), fn = app.slice(i, app.indexOf('\n}\n', i) + 2);
+  const i = app.indexOf('function tcMlMayLeave('), j = app.indexOf('function tcHashTc(');
+  // with the Energy address helper it calls (30.11.2026)
+  const fn = app.slice(j, app.indexOf('\n', j)) + '\n' + app.slice(i, app.indexOf('\n}\n', i) + 2);
   const removed = [], view = { style: { opacity: '0' } }, shown = [];
   const ctx = {
     T_ML: { dirty: true, hash: '#/tc/mylist' },
