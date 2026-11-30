@@ -30,8 +30,11 @@ test('an Energy address reads as its Training Centre page; nothing else changes'
 
 test('no page check looks for #/tc/... alone any more', () => {
   // every startsWith / equality on a #/tc address goes through tcHashTc
-  const raw = APP.match(/(?:String\(location\.hash\)|location\.hash|String\(T_ML\.hash[^)]*\))(?:\.split\('\?'\)\[0\])?(?:\.startsWith\('#\/tc|\s*===\s*'#\/tc)/g) || [];
+  const raw = APP.match(/(?:String\(location\.hash(?: \|\| '')?\)|location\.hash|String\(T_ML\.hash[^)]*\)|\bpath)(?:\.split\('\?'\)\[0\])?(?:\.startsWith\('#\/tc|\s*===\s*'#\/tc\/)/g) || [];
   assert.deepEqual(raw, []);
+  // the update popup stays off Energy pages too, and my Grand Opening list in Energy keeps its one "<- Home" line
+  assert.match(APP, /if \(force === null && tcHashTc\(location\.hash\)\.startsWith\('#\/tc'\)\) return;/);
+  assert.match(APP, /if \(tcHashTc\(path\)\.startsWith\('#\/tc\/mylist'\)\)/);
   assert.match(fnSource('tcSetYear'), /tcHashTc\(location\.hash\)\.split\('\?'\)\[0\] === '#\/tc\/book'/);
   const leave = APP.slice(APP.indexOf('function tcMlMayLeave('), APP.indexOf('async function tcMlLeave('));
   assert.match(leave, /tcHashTc\(hash\)\.split\('\?'\)\[0\] === tcHashTc\(T_ML\.hash\)\.split\('\?'\)\[0\]/,

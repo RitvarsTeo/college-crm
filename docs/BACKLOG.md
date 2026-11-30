@@ -61,8 +61,12 @@ Pictures: `_pictures/EN_C1_live_start_energy_next_to_tc.jpg` (live Start with a 
 | HIS PICK 27.11.2026 "The calendar unified for TC and Energy": Plan stays ONE shared calendar for Training Centre and Energy, never split | DECIDED |
 | Inbox inside Energy: stays as it is today (the Training Centre's Inbox) | SAID |
 | HIS PICK 27.11.2026 "Same people as TC": Energy opens for the accounts that open Training Centre (area tc); no own Energy area | DECIDED |
-| Energy opens on its latest year with courses (2025), never "Trained 0" for a year the counts have not reached (his rule "no figure that makes us look bad"); the year picker still offers 2026; moving between Training Centre and Energy forgets the other's year | BUILT (patch 196) |
-| Energy Client book: the cards (Trained, client companies, countries) and Welcome back count Energy companies only, like its ranking | BUILT (patch 196) |
+| Energy opens on its latest year with courses (2025), never "Trained 0" for a year the counts have not reached (his rule "no figure that makes us look bad"); the year picker still offers 2026; moving between Training Centre and Energy forgets the other's year | LIVE (patch 196: its code is in the live page, production 53adcbf, checked 30.11.2026; signed-in screen check to do) |
+| Energy Client book: the cards (Trained, client companies, countries) and Welcome back count Energy companies only, like its ranking | LIVE (patch 196: its code is in the live page, production 53adcbf, checked 30.11.2026; signed-in screen check to do) |
+| Inside Energy every "which page am I on" check reads #/en as its Training Centre page (30.11.2026): the year picked on the Client book keeps the Client book (it drew Home), my Grand Opening list autosaves and keeps its "<- Home" line, a plan saved on My week or Season redraws it, the update popup stays off Energy pages | BUILT (branch fix/2026-11-27-energy-open-year) |
+| Energy Home: My clients counts Energy companies only, the same list its "All of mine" opens; "<- Start" on Energy Home like the other two Homes; People and access and the clips opened from Energy keep the Energy menu | BUILT (same branch) |
+| An account that opens Training Centre only (not Academy) never sees Start, so it has no way into Energy. A: it lands on Start (Training Centre and Energy tiles). B: it lands on Training Centre Home as today, with "<- Start" at the top. Pictures `_pictures/EN_E_A_tc_only_lands_on_start.png`, `EN_E_B_tc_only_lands_on_tc_home_start_link.png` | SAID - pictures made, his pick |
+| Energy Client book: "How our clients changed" (the yearly management review) shows Training Centre-wide figures. Keep, hide in Energy, or Energy companies only | SAID - his pick |
 
 ## 27.11.2026 - My Grand Opening list: number boxes that look pressable, and hover help
 

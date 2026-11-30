@@ -8216,7 +8216,7 @@ async function loadAuth() {
 // overlay, nothing behind it clickable. Allow opens Google's own read-only consent (/api/me/mailbox/allow, which records
 // the answer); Not now records it and closes. Either way it is never shown again (src/staffmail.js).
 async function cUpdatePopup(force = null) {
-  if (force === null && String(location.hash || '').startsWith('#/tc')) return;   // GO list item 2 (27.11.2026): never over a Training Centre page
+  if (force === null && tcHashTc(location.hash).startsWith('#/tc')) return;   // GO list item 2 (27.11.2026): never over a Training Centre page (nor Energy's)
   let show = false;
   try { show = force !== null ? force : Boolean((await (await apiFetch('/api/me/update-popup')).json()).show); } catch { show = false; }
   if (!show || document.getElementById('c-upd')) return;
@@ -8539,7 +8539,7 @@ function cBackLink() {
     return;
   }
   // GO list item 9 (27.11.2026): the list's back line is always the same, whichever way it was opened
-  if (path.startsWith('#/tc/mylist')) { view.insertAdjacentHTML('afterbegin', `<p class="c-back"><a href="#/tc" title="Training Centre Home">← Home</a></p>`); return; }
+  if (tcHashTc(path).startsWith('#/tc/mylist')) { view.insertAdjacentHTML('afterbegin', `<p class="c-back"><a href="#/tc" title="${tcDivName()} Home">← Home</a></p>`); return; }   // in Energy #/tc goes to Energy Home
   const from = history.state && history.state.from;
   // the owner 29.10.2026 ("just 1, not two"): a page with its own way back (a linked crumb) gets no second Back link
   if (!from || view.querySelector('.c-crumb a')) return;

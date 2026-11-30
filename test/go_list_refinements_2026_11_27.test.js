@@ -18,7 +18,7 @@ test('2: no popup over the list - the Home tour opens only on Home, an open tour
   assert.equal(onHome({ hash: '#/tc/week' })(), false);
   assert.match(fn('tcTourFirst'), /setTimeout\(\(\) => \{ if \(tcOnHome\(\)\) t\.open\(\); \}, 600\)/);
   assert.match(fn('viewTcMyList'), /const tour = document\.getElementById\('helpTour'\); if \(tour\) \{ tour\.remove\(\); document\.querySelectorAll\('\.ht-spot'\)\.forEach\(\(e\) => e\.classList\.remove\('ht-spot'\)\); \}/);
-  assert.match(fn('cUpdatePopup'), /if \(force === null && String\(location\.hash \|\| ''\)\.startsWith\('#\/tc'\)\) return;/);
+  assert.match(fn('cUpdatePopup'), /if \(force === null && (String\(location\.hash \|\| ''\)|tcHashTc\(location\.hash\))\.startsWith\('#\/tc'\)\) return;/);   // tcHashTc: Energy's pages too (30.11.2026)
 });
 
 test('3: people passed to you count in Still to decide (and All), so a list never reads 0 while they wait', () => {
@@ -55,7 +55,8 @@ test('8: Save is a quiet secondary button (everything saves by itself)', () => {
 });
 
 test('9: the list has one back line, "← Home", whichever way it was opened', () => {
-  assert.ok(fn('cBackLink').includes("if (path.startsWith('#/tc/mylist')) { view.insertAdjacentHTML('afterbegin', `<p class=\"c-back\"><a href=\"#/tc\" title=\"Training Centre Home\">← Home</a></p>`); return; }"));
+  // Energy's list too (30.11.2026): tcHashTc reads #/en/mylist as the list, and #/tc goes to Energy Home from inside Energy
+  assert.ok(fn('cBackLink').includes("if (tcHashTc(path).startsWith('#/tc/mylist')) { view.insertAdjacentHTML('afterbegin', `<p class=\"c-back\"><a href=\"#/tc\" title=\"${tcDivName()} Home\">← Home</a></p>`); return; }"));
 });
 
 test('10: while a director has a list, Plan opens on it (desktop menu and phone bar)', () => {
