@@ -48,7 +48,7 @@ test('Energy Home: My clients counts Energy companies only, like the list its "A
 });
 
 test('Energy keeps its own shell: Home carries "<- Start", People and access and the clips stay in Energy', () => {
-  assert.match(APP, /path === '#\/home' \|\| path === '#\/tc' \|\| path === '#\/en'\) && cAreas\(\)\.length > 1/);
+  assert.match(APP, /path === '#\/home' \|\| path === '#\/tc' \|\| path === '#\/en'\) && cStartTiles\(\) > 1/);   // patch 206: counted in Start tiles
   for (const h of ['#/access', '#/clips']) {
     const at = APP.indexOf(`if (hash === '${h}')`);
     assert.ok(at > 0, h);

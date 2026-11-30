@@ -16,7 +16,7 @@ test('the start page owns #/start and a tile click always moves', () => {
 
 test('both Home pages carry "<- Start" for an account with both halves', () => {
   const back = app.slice(app.indexOf('function cBackLink('), app.indexOf('function installCViewState('));
-  assert.match(back, /\(path === '#\/home' \|\| path === '#\/tc'( \|\| path === '#\/en')?\) && cAreas\(\)\.length > 1/);   // Energy's Home too, 30.11.2026
+  assert.match(back, /\(path === '#\/home' \|\| path === '#\/tc'( \|\| path === '#\/en')?\) && (cAreas\(\)\.length|cStartTiles\(\)) > 1/);   // Energy's Home too; Start tiles (patch 206), 30.11.2026
   assert.match(back, /<a href="#\/start"[^>]*>← Start<\/a>/);
   assert.match(back, /if \(!from \|\| view\.querySelector\('\.c-crumb a'\)\) return;/, 'one way back, never two');
 });

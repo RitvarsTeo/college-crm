@@ -46,3 +46,18 @@ test('the route and the page ask for the division; the server takes only a known
   assert.match(load, /if \(T_DIV\) q\.set\('area', T_DIV\)/);
   assert.match(APP, /next to the TC Excel\$\{T_DIV \? ': Energy companies only' : ''\}\./);
 });
+
+test('Training Centre only: two Start tiles, so Start opens and Home carries "<- Start"; signing in still lands on Training Centre Home', () => {
+  const line = APP.match(/const cStartTiles = [^\n]+/)[0];
+  const tiles = (areas) => new Function('cAreas', line + '\nreturn cStartTiles();')(() => areas);
+  assert.equal(tiles(['tc']), 2, 'Training Centre and Energy');
+  assert.equal(tiles(['academy']), 1);
+  assert.equal(tiles(['academy', 'tc']), 3);
+  assert.equal(tiles(['academy', 'review']), 1, 'review is no tile');
+  const route = APP.slice(APP.indexOf('async function cAreaRoute('), APP.indexOf('async function viewStart('));
+  assert.match(route, /if \(cStartTiles\(\) < 2\) \{ location\.replace\(mine\.includes\('academy'\) \? '#\/home' : '#\/tc'\); return true; \}/);
+  // landing (an empty address) still asks for two AREAS, so a Training Centre account lands on its Home
+  assert.match(route, /if \(hash === '#\/start' \|\| \(!location\.hash && mine\.length > 1\)\) \{/);
+  assert.match(route, /if \(!mine\.includes\('academy'\)\) \{ location\.replace\('#\/tc'\); return true; \}/);
+  assert.match(APP, /brand\.setAttribute\('href', cStartTiles\(\) > 1 \? '#\/start' : home\)/);
+});

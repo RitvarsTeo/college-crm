@@ -26,7 +26,7 @@ function door({ areas, hash, on = true }) {
     viewStart: async () => { seen.drawn = 'start'; }, viewAccess: async () => { seen.drawn = 'access'; },
     tcRoute: async (h) => { seen.drawn = 'tc ' + h; },
   };
-  vm.runInNewContext([line('const cAreas = '), 'var C_AREA = "";', fn('function cSetArea('), fn('async function cAreaRoute('),
+  vm.runInNewContext([line('const cAreas = '), line('const cStartTiles = '), 'var C_AREA = "";', fn('function cSetArea('), fn('async function cAreaRoute('),
     'this.go = cAreaRoute; this.area = () => C_AREA;'].join('\n').replace(/^const /gm, 'var '), ctx);
   return { ctx, seen, run: async () => { const r = await ctx.go(hash); seen.area = ctx.area(); return r; } };
 }
@@ -39,8 +39,12 @@ test('the door: one area lands in it, two areas open on the tiles, a half you ma
   assert.equal(await d.run(), false, 'Academy only: straight into Academy, no extra click'); assert.equal(d.seen.area, 'academy');
   d = door({ areas: ['tc'], hash: '' });
   await d.run(); assert.equal(d.seen.replaced, '#/tc', 'Training Centre only: straight into it');
+  // patch 206 (30.11.2026, option B): Training Centre only has two Start tiles (Training Centre, Energy), so #/start opens
   d = door({ areas: ['tc'], hash: '#/start' });
-  await d.run(); assert.equal(d.seen.replaced, '#/tc', 'one area has no start page');
+  await d.run(); assert.equal(d.seen.drawn, 'start', 'Training Centre only: Start with Training Centre and Energy');
+  assert.equal(d.seen.replaced, null);
+  d = door({ areas: ['academy'], hash: '#/start' });
+  await d.run(); assert.equal(d.seen.replaced, '#/home', 'Academy only: one tile, no start page');
   d = door({ areas: ['academy'], hash: '#/tc/companies' });
   await d.run(); assert.equal(d.seen.replaced, '#/home', 'a Training Centre link for an Academy account goes to Academy');
   assert.equal(d.seen.drawn, null);
@@ -81,7 +85,7 @@ test('the Training Centre menu: Home, Companies (no sub-items since 26.10.2026),
   assert.doesNotMatch(nav, /data-c="tc-next"|data-c="tc-clients"|data-c="tc-prospects"|data-c="tc-review"/, 'the owner 26.10: "too much tabs"');
   assert.match(nav, /<div class="cnav tcnav"/, 'the Academy menu\'s own look');
   assert.match(nav, /<div class="ctabs tctabs"/, 'and its phone tabs');
-  assert.match(fn('function cSetArea('), /brand\.setAttribute\('href', cAreas\(\)\.length > 1 \? '#\/start'/);
+  assert.match(fn('function cSetArea('), /brand\.setAttribute\('href', (cAreas\(\)\.length|cStartTiles\(\)) > 1 \? '#\/start'/);   // Start tiles: patch 206
   assert.match(APP, /html\.ui-c\[data-area="tc"\] \.shell > nav > \.cnav:not\(\.tcnav\), html\.ui-c:not\(\[data-area="tc"\]\) \.shell > nav > \.tcnav\{display:none!important\}/);
   assert.match(APP, /html\.ui-c\[data-area="tc"\] #cScope/, 'the Year filter is Academy\'s');
 });
