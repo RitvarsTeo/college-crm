@@ -14356,7 +14356,8 @@ function tcMlDraw() {
     const person = (p) => `<button type="button" class="tcml-p${p.out ? ' out' : ''}${p.from || p.moved ? ' moved' : ''}"${tcMlTip('person')}${narrow ? '' : ` draggable="true" ondragstart="event.dataTransfer.setData('text/plain', String(${Number(p.id)}))"`} onclick="tcMlDo({ type: 'out', id: ${Number(p.id)} })"><b>${esc(p.label)}${p.postcard ? ' <em class="tcml-pc">Postcard only</em>' : ''}</b>${p.position ? `<span>${esc(p.position)}</span>` : ''}</button>`
       // PASS ON (patch 152): a person this owner does not know goes to another list owner
       // WAIVER (patch 160): or onto the shared list, where a colleague who knows the person takes him
-      + (T_ML.po === p.id ? tcPoPick(p) : `<span class="tcpo-links"><button type="button" class="tcpo-link"${tcMlTip('passOn')} onclick="T_ML.po=${Number(p.id)};tcMlDraw()">Pass on</button><button type="button" class="tcpo-link"${tcMlTip('waiver')} onclick="tcWvPut(${Number(p.id)})">Waiver</button></span>`)
+      // patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first, the way Pass on does
+      + (T_ML.po === p.id ? tcPoPick(p) : T_ML.wv === p.id ? tcWvAsk(p) : `<span class="tcpo-links"><button type="button" class="tcpo-link"${tcMlTip('passOn')} onclick="T_ML.po=${Number(p.id)};T_ML.wv=null;tcMlDraw()">Pass on</button><button type="button" class="tcpo-link"${tcMlTip('waiver')} onclick="T_ML.wv=${Number(p.id)};T_ML.po=null;tcMlDraw()">Waiver</button></span>`)
       // no email (patch 149): Postcard only until somebody adds the email here
       + (p.postcard ? `<form class="tcml-addmail" onsubmit="tcMlAddEmail(event, ${Number(p.id)})"><input type="email" required placeholder="Add email" aria-label="Add email for ${esc(p.label)}" autocomplete="off"><button type="submit" class="btn sm ghost">Save email</button></form>` : '')
       + '';   // item 7 (27.11.2026): on a phone too, a person moves only by Pass on or Waiver (the Move to box is gone)
@@ -14366,8 +14367,10 @@ function tcMlDraw() {
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
       const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
-      const res = g.decision === 'invite' ? `<span class="tcml-ck" aria-hidden="true">✓</span>Invited · ${esc(way)} · ${tcN(g.people.length - left)} of ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}` : `Not invited · ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`;
-      return `<div class="tcml-t done ${g.decision === 'invite' ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
+      // patch 207 (his pick 30.11.2026 "Yes, fix all three"): an Invite with every person taken out invites nobody, so it reads Not invited
+      const inv = g.decision === 'invite' && left < g.people.length;
+      const res = inv ? `<span class="tcml-ck" aria-hidden="true">✓</span>Invited · ${esc(way)} · ${tcN(g.people.length - left)} of ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}` : `Not invited · ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`;
+      return `<div class="tcml-t done ${inv ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
         <div class="tcml-res">${res}</div><button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
     }
     return `<div class="tcml-t${g.decision === 'invite' ? ' inv' : g.decision === 'no' ? ' no' : ''}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b><small>${count}${g.country ? ' · ' + esc(g.country) : ''}</small>
@@ -14587,13 +14590,19 @@ function tcWvSection() {
   const sorted = [...L.filter((x) => x.likelyYou), ...L.filter((x) => !x.likelyYou)];
   const card = (x) => `<div class="tcpo-c${x.likelyYou ? ' likely' : ''}"><b>${esc(x.label)}${x.likelyYou ? ' <em class="tcpo-likely">You most likely know</em>' : ''}</b><span>${esc([x.position, x.company].filter(Boolean).join(' · '))}</span>
     <div class="tcpo-from">${x.mine ? 'You put on the shared list' : `From ${esc(x.fromName)}'s list`} · ${esc(x.when)}</div>
-    ${x.mine ? '' : `<div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcWvTake(${Number(x.id)})">Take onto my list</button></div>`}</div>`;
+    <div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button></div></div>`;   // patch 207: the one who put him there takes him back
   return `<section class="tcpo tcwv" aria-label="Shared list"><h2>Shared list · ${tcN(L.length)}</h2><div class="tcpo-grid">${sorted.map(card).join('')}</div></section>`;
+}
+// patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first; the shared list keeps a Take back for the one who put him there
+function tcWvAsk(p) {
+  const name = esc(p.label || 'this person');
+  return `<fieldset class="tcpo-pick tcwv-ask"><legend>Put ${name} on the shared list?</legend><label>${name} leaves your list. A colleague who knows ${name} can take them; you can take ${name} back.</label>
+    <div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcWvPut(${Number(p.id)})">Put on shared list</button><button type="button" class="btn sm ghost" onclick="T_ML.wv=null;tcMlDraw()">Cancel</button></div></fieldset>`;
 }
 async function tcWvPut(id) {
   try {
     await post('/api/tc/go/mylist/waiver', { sender: T_ML.code, id });
-    T_ML.po = null; T_ML.error = '';
+    T_ML.po = null; T_ML.wv = null; T_ML.error = '';
     if (T_ML.dirty) await tcMlAutosave();
     await tcMlReload();
   } catch (e) { T_ML.error = e.message; tcMlDraw(); }
@@ -14819,7 +14828,7 @@ function tcS2PacksHtml(S, state) {
   const card = (x) => {
     const y = xs.get(x.code);
     if (!y) return `<div class="tcgo-pack"><b>${esc(x.label)}</b><span>${Number(x.n)}</span>${state(x.code) ? `<small>✓ ${esc(state(x.code))}</small>` : ''}</div>`;
-    const busy = T_S2X_BUSY === x.code, all = y.sent + y.refused >= y.n - y.noCode && y.n > 0;
+    const busy = T_S2X_BUSY === x.code, all = y.sent + y.refused + (y.same || 0) >= y.n - y.noCode && y.n > 0;   // patch 207: a person listed twice counts once
     const line = all ? `<small class="tcs2x-ok">✓ Sent ${Number(y.sent)} of ${Number(y.n)}</small>`
       : y.sent ? `<small class="tcs2x-ok">Sent ${Number(y.sent)} of ${Number(y.n)}</small>` : `<small class="tcs2x-ok">${tcN(y.n)} Digital ${Number(y.n) === 1 ? 'invitation' : 'invitations'}</small>`;   // the full flow (12.11.2026): only the owner's saved Invite + Digital people
     if (y.confirmed === false) return `<div class="tcgo-pack"><b>${esc(x.label)}</b><span>${Number(x.n)}</span>${y.sent ? line : ''}</div>`;

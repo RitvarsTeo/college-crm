@@ -47,7 +47,7 @@ test('6: on a phone the figure boxes are one compact row', () => {
 
 test('7: on a phone a person moves only by Pass on or Waiver (no Move to box)', () => {
   assert.ok(!APP.includes('<option value="">Move to…</option>'));
-  assert.ok(fn('tcMlDraw').includes('tcWvPut(${Number(p.id)})">Waiver</button>'));
+  assert.ok(fn('tcMlDraw').includes('T_ML.wv=${Number(p.id)};T_ML.po=null;tcMlDraw()">Waiver</button>'));   // patch 207: Waiver asks first
 });
 
 test('8: Save is a quiet secondary button (everything saves by itself)', () => {

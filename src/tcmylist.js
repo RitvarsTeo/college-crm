@@ -358,14 +358,23 @@ export async function digitalIds(db, code) {
 }
 
 /** The postcard list: one row per invited person whose company goes in person or by mail, from the lists given. */
+// ONE PER PERSON (patch 207, his pick 30.11.2026 "Yes, fix all three"): a person listed twice (the same email, on one list or on
+// two) is one printed invitation; a person with no email is told apart by name and company
+export const printKey = (p, company) => (p.email ? 'e:' + String(p.email).trim().toLowerCase() : 'n:' + String(p.label || '').trim().toLowerCase() + '|' + String(company || '').trim().toLowerCase());
 export async function postcardRows(db, codes) {
-  const rows = [];
+  const rows = [], seen = new Set();
   for (const code of codes) {
     const L = await myList(db, code);
     for (const g of L.groups) {
       if (g.decision !== 'invite' || !g.way) continue;
       // a digital company's people with no email are Postcard only (patch 149): by mail, until somebody adds their email
-      for (const p of g.people) if (p.decision === 'invite' && (physical(g.way) || p.postcard)) rows.push({ person: p.label, position: p.position, company: g.name, country: g.country, address: g.address, way: physical(g.way) || 'post', owner: L.name });
+      for (const p of g.people) {
+        if (!(p.decision === 'invite' && (physical(g.way) || p.postcard))) continue;
+        const k = printKey(p, g.name);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        rows.push({ person: p.label, position: p.position, company: g.name, country: g.country, address: g.address, way: physical(g.way) || 'post', owner: L.name });
+      }
     }
   }
   return rows;
@@ -650,6 +659,7 @@ export async function linkCards(db, codes, by) {
     const L = await myList(db, code);
     for (const g of L.groups) {
       if (g.decision !== 'invite' || seen.has(g.key)) continue;
+      if (g.people.every((p) => p.out)) continue;   // patch 207: an Invite with every person taken out invites nobody, so no card
       seen.add(g.key); out.invited += 1;
       if (before.has(g.key)) { out.had += 1; continue; }
       try { (await cards.link(db, g.key, g.name, by)) ? out.linked += 1 : out.failed += 1; }
@@ -673,6 +683,7 @@ export async function cardRows(db, codes) {
       seen.add(g.key);
       const c = have.get(g.key) || null;
       const people = g.people.filter((p) => (g.way ? p.decision === 'invite' : !p.out));
+      if (!people.length) continue;   // patch 207: nobody invited, no row for the print run
       const named = people.map((p) => p.label).filter((n) => n && !n.includes('@'));
       rows.push({ company: g.name, place: c ? c.place : '', code: c ? c.code : '', qr: c ? cards.qrUrl(c.code) : '', way: wayParts(g.way).map((x) => WAY[x]).join(' + '),
         owner: L.name, dear: named[0] || '', names: named.join('; '), country: g.country || '' });

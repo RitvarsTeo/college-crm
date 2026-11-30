@@ -898,7 +898,7 @@ CREATE TABLE IF NOT EXISTS tc_go_s2_sent (
   stage2_id INTEGER NOT NULL UNIQUE REFERENCES tc_go_stage2(id),
   sender TEXT NOT NULL,
   mail_kind TEXT,
-  result TEXT NOT NULL,            -- sent | refused
+  result TEXT NOT NULL,            -- sent | refused | same_email (patch 207: listed twice, the invitation went once)
   detail TEXT,
   sent_at TEXT NOT NULL,
   sent_by TEXT

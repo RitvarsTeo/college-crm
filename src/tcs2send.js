@@ -47,7 +47,7 @@ async function aliases(env, fetchImpl, tok) {
   if (!r.ok) return null;
   return new Set(((await r.json()).sendAs || []).filter((a) => a.isPrimary || a.verificationStatus === 'accepted').map((a) => low(a.sendAsEmail)));
 }
-export const todaySent = async (db) => Number((await db.prepare(`SELECT COUNT(*) AS n FROM tc_go_s2_sent WHERE sent_at >= ?`).get(new Date(Date.now() - 864e5).toISOString())).n) || 0;
+export const todaySent = async (db) => Number((await db.prepare(`SELECT COUNT(*) AS n FROM tc_go_s2_sent WHERE sent_at >= ? AND result <> 'same_email'`).get(new Date(Date.now() - 864e5).toISOString())).n) || 0;
 
 /** The cards and the log: per sender, the list, sent, refused, left, and whether the address is confirmed. */
 export async function overview(db, { env = process.env, fetchImpl = fetch } = {}) {
@@ -61,6 +61,7 @@ export async function overview(db, { env = process.env, fetchImpl = fetch } = {}
     const ids = await digitalIds(db, sd.code);
     const mine = all.filter((r) => r.sender === sd.code && ids.has(Number(r.id)));
     by.set(sd.code, { n: mine.length, sent: mine.filter((r) => r.result === 'sent').length, refused: mine.filter((r) => r.result === 'refused').length,
+      same: mine.filter((r) => r.result === 'same_email').length,   // patch 207: listed twice, the invitation went once
       // no email or no link code: they cannot get the email, so they are their own figure on the card, never "left" (the audit, 12.11.2026)
       nocode: mine.filter((r) => (!r.link_code || !String(r.email || '').trim()) && !r.result).map((r) => ({ name: r.name || '', company: r.company || '', why: !String(r.email || '').trim() ? 'No email' : 'No link code' })) });
   }
@@ -69,8 +70,8 @@ export async function overview(db, { env = process.env, fetchImpl = fetch } = {}
   const log = (await db.prepare('SELECT * FROM tc_go_s2_log ORDER BY started_at DESC, id DESC LIMIT 200').all())
     .map((l) => ({ at: l.started_at, sender: l.sender, what: l.what, sent: Number(l.sent), refused: Number(l.refused), by: l.started_by || '' }));
   return { needsConnect: why === 'connect', today: await todaySent(db), dayCap: DAY_CAP, batch: BATCH, log,
-    senders: S2.map((s) => { const r = by.get(s.code) || {}; const n = Number(r.n) || 0, sent = Number(r.sent) || 0, refused = Number(r.refused) || 0;
-      return { code: s.code, label: s.label, name: s.name || s.label, email: s.email, n, sent, refused, left: n - sent - refused - (r.nocode || []).length, noCode: (r.nocode || []).length, noCodeRows: r.nocode || [],
+    senders: S2.map((s) => { const r = by.get(s.code) || {}; const n = Number(r.n) || 0, sent = Number(r.sent) || 0, refused = Number(r.refused) || 0, same = Number(r.same) || 0;
+      return { code: s.code, label: s.label, name: s.name || s.label, email: s.email, n, sent, refused, same, left: n - sent - refused - same - (r.nocode || []).length, noCode: (r.nocode || []).length, noCodeRows: r.nocode || [],
         confirmed: ok ? ok.has(low(s.email)) : null }; }) };
 }
 
@@ -127,8 +128,18 @@ export async function sendNext(db, code, batch, me, { env = process.env, fetchIm
   // each person's company card for the link (patch 146): their company on the owner's list -> its card, when it has one
   const groupOf = new Map((await myList(db, code)).groups.flatMap((g) => g.people.map((x) => [x.id, g.key])));
   const cardOf = (await linked(db)) || new Map();
-  let sent = 0, refused = 0;
+  let sent = 0, refused = 0, same = 0;
+  // ONE EMAIL PER ADDRESS (patch 207, his pick 30.11.2026 "Yes, fix all three"): a person listed twice (on one list or on two) gets
+  // the invitation once; the second row is marked 'same_email' (never sent, never picked again)
+  const already = async (email) => Boolean(await db.prepare(`SELECT x.id FROM tc_go_s2_sent x JOIN tc_go_stage2 s ON s.id = x.stage2_id
+    WHERE LOWER(TRIM(s.email)) = ? AND x.result = 'sent' LIMIT 1`).get(low(email)));
   for (const p of people) {
+    if (await already(p.email)) {
+      await db.prepare(`INSERT INTO tc_go_s2_sent (stage2_id, sender, mail_kind, result, sent_at, sent_by) VALUES (?,?,?,?,?,?)
+        ON CONFLICT (stage2_id) DO NOTHING`).run(p.id, code, p.mail_kind || 'invite', 'same_email', nowIso(), me && me.name);
+      same++;
+      continue;
+    }
     // the mark first, so a crash between the two can never send the same person twice
     const mark = await db.prepare(`INSERT INTO tc_go_s2_sent (stage2_id, sender, mail_kind, result, sent_at, sent_by) VALUES (?,?,?,?,?,?)
       ON CONFLICT (stage2_id) DO NOTHING`).run(p.id, code, p.mail_kind || 'invite', 'sent', nowIso(), me && me.name);
@@ -143,5 +154,5 @@ export async function sendNext(db, code, batch, me, { env = process.env, fetchIm
   await db.prepare('UPDATE tc_go_s2_log SET sent = sent + ?, refused = refused + ? WHERE batch = ?').run(sent, refused, batch);
   const left = (await db.prepare(`SELECT s.id FROM tc_go_stage2 s LEFT JOIN tc_go_s2_sent x ON x.stage2_id = s.id
     WHERE s.gone = 0 AND s.sender = ? AND x.id IS NULL AND s.link_code IS NOT NULL AND s.email IS NOT NULL AND s.email <> ''`).all(code)).filter((p) => ids.has(Number(p.id))).length;
-  return { ok: true, sent, refused, left, done: !people.length || done + people.length >= BATCH || !left };
+  return { ok: true, sent, refused, same, left, done: !people.length || done + people.length >= BATCH || !left };
 }
