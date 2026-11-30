@@ -12369,7 +12369,9 @@ let T_TR = null, T_TR_ALL = false, T_CO_MR = null;
 async function tcTrendsLoad() {
   const box = $('#tcTrends');
   if (!box) return;
-  try { T_TR = await api('/api/tc/trends' + (T_TR_ALL ? '?all=1' : '')); } catch (e) { return; }
+  // Energy (his pick 30.11.2026, "Energy only"): the same section over Energy's companies only
+  const q = new URLSearchParams(); if (T_TR_ALL) q.set('all', '1'); if (T_DIV) q.set('area', T_DIV);
+  try { T_TR = await api('/api/tc/trends' + (q.toString() ? '?' + q.toString() : '')); } catch (e) { return; }
   if (!T_TR || !T_TR.years || !T_TR.years.length) return;
   box.outerHTML = tcTrendsHtml();
   tctMotion();
@@ -12392,7 +12394,7 @@ function tcTrendsHtml() {
   return `<section class="tct" id="tcTrends">
     <h2 class="tct-h">How our clients changed</h2>
     <h3 class="tct-q">How many people did our business clients send us each year?</h3>
-    <p class="tct-a">From the yearly management review, next to the TC Excel.</p>
+    <p class="tct-a">From the yearly management review, next to the TC Excel${T_DIV ? ': Energy companies only' : ''}.</p>
     <div class="c-sheet tct-sheet tct-mv"><div class="tct-bars" style="grid-template-columns:repeat(${ys.length},minmax(0,1fr))">${cols}</div>
       <div class="tct-legend"><span><i class="a"></i>Management review (business clients)</span><span><i class="b"></i>TC Excel trained</span></div>
       ${gaps || repNote ? `<div class="tct-flags">${gaps}${repNote}</div>` : ''}</div>

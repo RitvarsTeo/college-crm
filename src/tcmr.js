@@ -77,11 +77,15 @@ const trendOf = (s, last) => {
 /**
  * The Client book chapter: { years, review: {y: n}, excel: {y: n}, repeats: [y], rows: [{ name, companyId, years: {y: n},
  * trend }], ratingAvg: {y: x} }. rows = the biggest business clients by their latest year (all with all=true).
+ * area (his pick 30.11.2026, "Energy only"): one division (ENERGY). Only the review names matched to a company of that
+ * division count, in every figure: the yearly totals, the ratings, the rows. A name matched to no company is left out.
  */
-export async function trends(db, { all = false, limit = 12, excelByYear = {} } = {}) {
-  const mr = await db.prepare('SELECT review_name, year, trainees, rating FROM tc_mr').all();
-  if (!mr.length) return { years: [], rows: [] };
+export async function trends(db, { all = false, limit = 12, excelByYear = {}, area = '' } = {}) {
   const names = new Map((await db.prepare('SELECT review_name, company_id FROM tc_mr_names').all()).map((r) => [r.review_name, r.company_id ? Number(r.company_id) : null]));
+  const inArea = area ? new Set((await db.prepare('SELECT company_id FROM tc_company_areas WHERE area = ?').all(area)).map((r) => Number(r.company_id))) : null;
+  const mr = (await db.prepare('SELECT review_name, year, trainees, rating FROM tc_mr').all())
+    .filter((r) => !inArea || inArea.has(names.get(r.review_name)));
+  if (!mr.length) return { years: [], rows: [] };
   const coNames = new Map((await db.prepare('SELECT id, name FROM tc_companies WHERE archived_at IS NULL').all()).map((c) => [Number(c.id), c.name]));
   const ys = [...new Set(mr.map((r) => Number(r.year)))].filter((y) => y >= FIRST).sort();
   const last = ys[ys.length - 1];

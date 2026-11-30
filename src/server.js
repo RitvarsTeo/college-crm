@@ -4024,9 +4024,11 @@ export const handle = async (req, res) => {
         if (!/^\d{1,9}$/.test(company)) return json(res, 400, { error: 'Which company?' });
         return json(res, 200, await tcmr.companyMr(db, Number(company)));
       }
-      const h = await tchome.homeYear(db, { me: await tcMe(req, url) });
+      // Energy (his pick 30.11.2026, "Energy only"): the review and the Excel figures both over that division's companies
+      const area = tc.AREA_IDS.includes(String(url.searchParams.get('area') || '')) ? String(url.searchParams.get('area')) : '';
+      const h = await tchome.homeYear(db, { me: await tcMe(req, url), area });
       const excelByYear = Object.fromEntries((h.byYear || []).map((r) => [r.year, r.excel ?? r.n]));   // the Excel's own figure, also for a review year
-      return json(res, 200, await tcmr.trends(db, { all: url.searchParams.get('all') === '1', excelByYear }));
+      return json(res, 200, await tcmr.trends(db, { all: url.searchParams.get('all') === '1', excelByYear, area }));
     }
     // FIX AN ADDRESS THAT BOUNCED (the owner's pick A, 26.10.2026; src/tcgo.js): the list, one fix, the waiting fixes as a file
     if (p === '/api/tc/go/bounced' && req.method === 'GET') return json(res, 200, await tcgo.bounceList(db, await tcMe(req, url)));
