@@ -131,6 +131,7 @@ Pictures: `_pictures/go_figures_hover_2026-11-27/index.html` (today, A, B side b
 | HIS WORDS 01.12: "directors need to see specifically that the invite button means digital invitation ... confusion might arise, what happens if i click invite?" A/B pictures `_pictures/invite_says_digital_AB_2026-12-01/`: A the button says "Invite by email"; B Invite asks first like the other four | SAID - pictures made |
 | HIS PICK 01.12 "write just Digital Invitation": the Invite button reads "Digital Invitation" (not A, not B: the label only) | BUILT (patch 210) |
 | HIS PICK 01.12 "Yes, remove it": the "✓ Digital invitation" line under the button is gone (the button says it) | BUILT (patch 210) |
+| HIS WORDS 01.12 on the clips: "passed on needs the real director names, so its not confusing! rest is good." The demo's colleagues (Pass on, Passed to you, the shared list) are the six real list owners by name; the demo still sends nothing | BUILT (patch 217, branch tc/2026-12-01-demo-real-names) |
 | RULE 27.11: a data fix never writes an id itself; the table's own counter gives it. A fix that copies rows leaves the id column out | DECIDED |
 
 ## 24.11.2026 - The tutorial: tour + questions up to date, and short videos (PICKED 24.11: "B) A + short videos")

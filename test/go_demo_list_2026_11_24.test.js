@@ -36,3 +36,11 @@ test('a question before Pass on and before Waiver, on every list and the demo (h
   assert.match(APP, /onclick="T_ML\.po=\$\{Number\(p\.id\)\};tcMlDraw\(\)">Pass on<\/button>/, 'Pass on opens the picker first');
   assert.match(APP, /onclick="tcWvAsk\(\$\{Number\(p\.id\)\}\)">Waiver<\/button>/, 'Waiver opens its question first');
 });
+
+// his words 01.12.2026 "passed on needs the real director names, so its not confusing!"
+test('the demo colleagues are the six real list owners by name, no "(demo)" names', () => {
+  const owners = APP.match(/const TCML_DEMO_OWNERS = \[[\s\S]*?\];/)[0];
+  for (const n of ['Mārcis Žabovs', 'Dmitrijs Semjonovs', 'Māris Cīrulis', 'Aleksejs Bogdaņecs', 'Aleksejs Maļinovskis', 'Jānis Sticenko']) assert.ok(owners.includes(`name: '${n}'`), n);
+  assert.doesNotMatch(APP, /\(demo\)'/);
+  assert.match(fn('function tcMlDemoBase('), /chain: \['Aleksejs Bogdaņecs'\]/);
+});

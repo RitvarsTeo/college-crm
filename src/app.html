@@ -14325,21 +14325,24 @@ const tcMlTime = (iso) => {
 // invented companies and people (example.com addresses). Every button works as on a real list, but every change stays in this
 // browser tab: no save, draft, email, pass, accept, waiver or take reaches the server, so nothing can touch a real list, a figure,
 // a card, a code or an email. Reset puts the demo back as it started.
-const TCML_DEMO_OWNERS = [{ code: 'demo', name: 'Demo Director' }, { code: 'demo-anna', name: 'Anna (demo)' }, { code: 'demo-janis', name: 'Jānis (demo)' }, { code: 'demo-peteris', name: 'Pēteris (demo)' }];
+// his words 01.12.2026 "passed on needs the real director names, so its not confusing!": the colleagues are the six real list owners
+// (names only; the demo still sends nothing anywhere)
+const TCML_DEMO_OWNERS = [{ code: 'demo', name: 'Demo Director' }, { code: 'demo-marcis', name: 'Mārcis Žabovs' }, { code: 'demo-ds', name: 'Dmitrijs Semjonovs' }, { code: 'demo-mc', name: 'Māris Cīrulis' },
+  { code: 'demo-ab', name: 'Aleksejs Bogdaņecs' }, { code: 'demo-alma', name: 'Aleksejs Maļinovskis' }, { code: 'demo-js', name: 'Jānis Sticenko' }];
 function tcMlDemoBase() {
   const P = (id, label, position, email, extra) => ({ id, label, position, email, out: false, postcard: !email, moved: false, fresh: false, likely: [], ...(extra || {}) });
   const G = (id, name, country, people, pick) => ({ key: 'id:' + id, name, country, address: '', intake: true, decision: (pick || {}).decision || null, way: (pick || {}).way || null, people });
   const groups = [
-    G(9001, 'Baltic Harbour Services', 'Latvia', [P(9201, 'Marta Liepa', 'HR Manager', 'marta.liepa@example.com'), P(9202, 'Edgars Kalns', 'Technical Superintendent', 'edgars.kalns@example.com'), P(9203, 'Laura Upe', 'Crewing Officer', 'laura.upe@example.com', { likely: ['demo-anna'] })]),
+    G(9001, 'Baltic Harbour Services', 'Latvia', [P(9201, 'Marta Liepa', 'HR Manager', 'marta.liepa@example.com'), P(9202, 'Edgars Kalns', 'Technical Superintendent', 'edgars.kalns@example.com'), P(9203, 'Laura Upe', 'Crewing Officer', 'laura.upe@example.com', { likely: ['demo-ab'] })]),
     G(9002, 'Nordwind Offshore AS', 'Norway', [P(9204, 'Erik Haugen', 'Fleet Manager', 'erik.haugen@example.com'), P(9205, 'Ingrid Lie', 'Training Coordinator', 'ingrid.lie@example.com')]),
     G(9003, 'Amber Crewing SIA', 'Latvia', [P(9206, 'Roberts Egle', 'Director', 'roberts.egle@example.com'), P(9207, 'Sanita Ozola', 'Office Manager', '')]),
-    G(9004, 'Kurzeme Marine Training', 'Latvia', [P(9208, 'Valters Priede', 'Head of Training', 'valters.priede@example.com', { likely: ['demo-janis'] })]),
+    G(9004, 'Kurzeme Marine Training', 'Latvia', [P(9208, 'Valters Priede', 'Head of Training', 'valters.priede@example.com', { likely: ['demo-js'] })]),
     G(9005, 'Riga Bay Shipping', 'Latvia', [P(9209, 'Dace Kļava', 'CEO', 'dace.klava@example.com'), P(9210, 'Artis Bērzs', 'HSE Manager', 'artis.berzs@example.com')], { decision: 'invite', way: 'digital' }),
     G(9006, 'Seawise Logistics UAB', 'Lithuania', [P(9211, 'Tomas Petraitis', 'Operations Manager', 'tomas.petraitis@example.com')], { decision: 'no' }),
   ];
   return { code: 'demo', name: 'Demo Director', people: groups.reduce((n, g) => n + g.people.length, 0), companies: groups.length, owners: TCML_DEMO_OWNERS, version: { id: 0 }, draft: null, groups,
-    passedToYou: [{ id: 9212, label: 'Oskars Vītols', position: 'Marine Superintendent', company: 'Nordwind Offshore AS', email: 'oskars.vitols@example.com', chain: ['Anna (demo)'], when: 'Monday 23 November, 10:15', holder: 'demo-anna', involved: ['demo-anna'], likely: [] }],
-    shared: [{ id: 9213, label: 'Ilze Krūmiņa', position: 'Training Coordinator', company: 'Amber Crewing SIA', email: 'ilze.krumina@example.com', from: 'demo-janis', fromName: 'Jānis (demo)', when: 'Sunday 22 November, 18:40', mine: false, likelyYou: true }] };
+    passedToYou: [{ id: 9212, label: 'Oskars Vītols', position: 'Marine Superintendent', company: 'Nordwind Offshore AS', email: 'oskars.vitols@example.com', chain: ['Aleksejs Bogdaņecs'], when: 'Monday 23 November, 10:15', holder: 'demo-ab', involved: ['demo-ab'], likely: [] }],
+    shared: [{ id: 9213, label: 'Ilze Krūmiņa', position: 'Training Coordinator', company: 'Amber Crewing SIA', email: 'ilze.krumina@example.com', from: 'demo-js', fromName: 'Jānis Sticenko', when: 'Sunday 22 November, 18:40', mine: false, likelyYou: true }] };
 }
 function viewTcMyListDemo() {
   const base = tcMlDemoBase();
