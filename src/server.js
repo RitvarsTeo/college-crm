@@ -97,7 +97,7 @@ import { whatsappForwardGate, receiveTcWhatsApp, tcInbox, tcInboxDone, tcInboxWa
 import * as tcpeople from './tcpeople.js';
 import * as tcpic from './tcpic.js';
 import * as tchome from './tchome.js';
-import { meterFlush, withSource, sourceOf } from './meter.js';
+import { meterFlush, withSource, sourceOf, requestBytes } from './meter.js';
 
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -1158,10 +1158,15 @@ async function openTask(id) {
 // THE BYTE METER (patch 214, 01.12.2026; src/meter.js): every request's reads are counted under its route group, and what is
 // counted is written at most once a minute per running copy, before the request is answered (never after: a finished
 // function on Vercel may be frozen).
+// CRM_METER_ECHO=1 (patch 215, the byte budget test only; never on Vercel): each answer says what it read, in x-db-bytes.
+const METER_ECHO = process.env.CRM_METER_ECHO === '1' && !process.env.VERCEL;
 export const handle = async (req, res) => {
   await meterFlush(db);
   let at = '/'; try { at = new URL(req.url, 'http://localhost').pathname; } catch { at = '/'; }
-  return withSource(sourceOf(at), () => handleRequest(req, res));
+  return withSource(sourceOf(at), () => {
+    if (METER_ECHO) { const w = res.writeHead.bind(res); res.writeHead = (s, ...r) => { res.setHeader('x-db-bytes', String(Math.round(requestBytes()))); return w(s, ...r); }; }
+    return handleRequest(req, res);
+  });
 };
 
 const handleRequest = async (req, res) => {

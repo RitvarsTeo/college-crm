@@ -117,7 +117,9 @@ test('the email says the figure, the sources and that it reads low; neutral word
 
 test('wired: every request and every cron is counted; the cron is daily; the recipient is a name, not an address', () => {
   const server = read('src', 'server.js');
-  assert.match(server, /export const handle = async \(req, res\) => \{\s*await meterFlush\(db\);[\s\S]{0,200}withSource\(sourceOf\(at\), \(\) => handleRequest\(req, res\)\)/);
+  const entry = server.slice(server.indexOf('export const handle = async (req, res) => {'), server.indexOf('export const handle = async (req, res) => {') + 600);
+  assert.match(entry, /^export const handle = async \(req, res\) => \{\s*await meterFlush\(db\);/);
+  assert.match(entry, /return withSource\(sourceOf\(at\), \(\) => \{[\s\S]*return handleRequest\(req, res\);/);
   for (const f of fs.readdirSync(path.join(ROOT, 'api', 'cron'))) {
     const src = read('api', 'cron', f);
     assert.match(src, new RegExp(`cronDb\\(process\\.env, 'cron:${f.replace(/\.js$/, '')}'\\)`), f);
