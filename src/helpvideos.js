@@ -9,6 +9,8 @@ export const CLIPS = {
   admissions: { area: 'academy', title: 'Admissions in Intake' },
   'training-centre': { area: 'tc', title: 'Training Centre in Intake' },
   'go-list': { area: 'tc', title: 'Your Grand Opening list' },
+  // his words 01.12.2026 "for them to view the videos if they need": the slower second clip of the list, Pass on and Waiver
+  'go-pass-on': { area: 'tc', title: 'Grand Opening list: Pass on and Waiver' },
 };
 export const MAX_MP4 = 3_000_000;    // bytes; a request to Vercel carries at most 4.5 MB, base64 adds a third
 export const MAX_VTT = 20_000;       // characters

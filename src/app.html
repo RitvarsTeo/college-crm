@@ -15310,7 +15310,7 @@ async function viewTcVideo(name) {
   const D = await api('/api/tc/video/list');
   const c = (D.clips || []).find((x) => x.name === name && x.ready);
   $('#view').innerHTML = `<p class="c-crumb"><a href="#/tc/help">Help center</a></p>
-    ${c ? `<div class="c-head"><div><h1>${esc(c.title)}</h1></div>${name === 'go-list' ? '<a class="btn" href="#/tc/mylist">Open my list</a>' : ''}</div><div class="c-clip-one">${cClipHtml(c)}</div>`
+    ${c ? `<div class="c-head"><div><h1>${esc(c.title)}</h1></div>${name === 'go-list' || name === 'go-pass-on' ? '<a class="btn" href="#/tc/mylist">Open my list</a>' : ''}</div><div class="c-clip-one">${cClipHtml(c)}</div>`
       : '<div class="c-head"><div><h1>Video</h1></div></div><div class="c-sheet c-empty">This video is not available.</div>'}`;
   const v = document.querySelector('#view video');
   if (v) { v.autoplay = true; v.play().catch(() => {}); }

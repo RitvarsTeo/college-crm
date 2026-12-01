@@ -17,7 +17,9 @@ const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), 
 const VTT = 'WEBVTT\n\n00:00:00.000 --> 00:00:04.400\nHome: the year in four figures.\n';
 
 test('the three clips, each in its own half; an address names exactly one clip, in its own half', () => {
-  assert.deepEqual(Object.keys(CLIPS), ['admissions', 'training-centre', 'go-list']);
+  assert.deepEqual(Object.keys(CLIPS), ['admissions', 'training-centre', 'go-list', 'go-pass-on']);   // go-pass-on: his words 01.12.2026, the second Grand Opening clip
+  assert.equal(clipPath('go-pass-on'), '/api/tc/video/go-pass-on.mp4');
+  assert.equal(clipOfPath('/api/video/go-pass-on.mp4'), null, 'a Training Centre clip, never under the Academy address');
   assert.equal(clipPath('admissions'), '/api/video/admissions.mp4');
   assert.equal(clipPath('go-list', 'vtt'), '/api/tc/video/go-list.vtt');
   assert.deepEqual(clipOfPath('/api/tc/video/go-list.mp4'), { name: 'go-list', kind: 'mp4' });
@@ -38,7 +40,7 @@ test('stored and read back; replaced, never two; only an MP4 and plain-text capt
   const c = await getClip(db, 'go-list');
   assert.ok(c.mp4.equals(MP4)); assert.equal(c.vtt, VTT + '\n');
   const list = await listClips(db);
-  assert.deepEqual(list.map((x) => [x.name, x.ready]), [['admissions', false], ['training-centre', false], ['go-list', true]]);
+  assert.deepEqual(list.map((x) => [x.name, x.ready]), [['admissions', false], ['training-centre', false], ['go-list', true], ['go-pass-on', false]]);
   await assert.rejects(saveClip(db, 'other', { mp4: MP4.toString('base64'), vtt: VTT }, 'A', 'x'), BadClip);
   await assert.rejects(saveClip(db, 'admissions', { mp4: Buffer.from('<html>hello</html>').toString('base64'), vtt: VTT }, 'A', 'x'), BadClip, 'not an MP4');
   await assert.rejects(saveClip(db, 'admissions', { mp4: 'not base64!', vtt: VTT }, 'A', 'x'), BadClip);
