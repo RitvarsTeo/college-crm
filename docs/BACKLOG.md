@@ -18,7 +18,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 
 | Item | Status | Note |
 |---|---|---|
-| App Review for Messenger + Instagram: pages_messaging, pages_manage_metadata, pages_show_list, instagram_manage_messages, instagram_basic, public_profile | SUBMITTED 01.12.2026 | Meta shows "Review in progress". Until approved, Messenger and Instagram deliver only from people with a role on the app. Any change Meta asks for goes to master control |
+| App Review for Messenger + Instagram: pages_messaging, pages_manage_metadata, pages_show_list, instagram_manage_messages, instagram_basic, public_profile | SUBMITTED 01.12.2026 | Meta shows "Review in progress"; Meta says most reviews take up to 20 days. Until approved, Messenger and Instagram deliver only from people with a role on the app. Any change Meta asks for goes to master control |
 | HIS PICK 30.11.2026 "Yes, split it": the WhatsApp permissions (whatsapp_business_messaging, whatsapp_business_management, business_management) go in their own submission | DECIDED | After WhatsApp 23111114 is connected with the Academy phone (Embedded Signup v5, live), plus 2 screencasts |
 | Reviewer access: one reviewer link (patch 201), made on People and access, in the reviewer instructions | LIVE | Switched off after Meta's answer |
 | robots.txt lets Meta's crawler read /data-deletion (patch 202) | LIVE | Checked 30.11 with the facebookexternalhit user agent: 200 |
