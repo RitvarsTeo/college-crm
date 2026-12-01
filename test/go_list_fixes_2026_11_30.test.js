@@ -31,13 +31,10 @@ function fakeGmail() {
 const row = (db, ch, sender, name, email, company = 'Doubled Example') => db.prepare(`INSERT INTO tc_go_stage2 (ch_contact_id, sender, name, first_name, company, email, link_code, mail_kind, loaded_at)
   VALUES (?,?,?,?,?,?,?,?,?)`).run(ch, sender, name, name.split(' ')[0], company, email, 'code' + ch, 'invite', '2026-11-30T08:00:00Z');
 
-test('1. Waiver asks first; the shared list gives the one who put him there a Take back', () => {
-  assert.ok(APP.includes("onclick=\"T_ML.wv=${Number(p.id)};T_ML.po=null;tcMlDraw()\">Waiver</button>"), 'Waiver opens the question, nothing is sent yet');
-  assert.ok(APP.includes('T_ML.wv === p.id ? tcWvAsk(p)'));
-  assert.ok(APP.includes('<legend>Put ${name} on the shared list?</legend>'));
-  assert.ok(APP.includes('onclick="tcWvPut(${Number(p.id)})">Put on shared list</button>'), 'only the second press puts him there');
+test('1. Waiver asks first (the Are you sure dialog since patch 210); the shared list gives the one who put him there a Take back', () => {
+  assert.ok(APP.includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>'), 'Waiver opens the question, nothing is sent yet');
+  assert.ok(APP.includes("'Put on the shared list', () => tcWvPut(Number(id))"), 'only Yes puts him there');
   assert.ok(APP.includes("${x.mine ? 'Take back' : 'Take onto my list'}"));
-  assert.ok(!APP.includes("${x.mine ? '' : `<div class=\"tcpo-btns\">"), 'no own waiver without a way back');
 });
 
 test('1. the server: the owner takes his own waiver back and the person is on his list again', async () => {

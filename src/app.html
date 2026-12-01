@@ -14406,17 +14406,17 @@ function tcMlDraw() {
   const tile = (g) => {
     const open = T_ML.open.has(g.key) || (Boolean(T_ML.q) && mlPersonHit(g, T_ML.q)), left = g.people.filter((p) => p.out).length, waiting = g.people.filter((p) => p.waiting).length;
     const count = (g.decision === 'invite' && left ? `${tcN(g.people.length - left)} of ${tcN(g.people.length)} people` : `${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`);   // no "N new" (the owner, 16.11.2026: "NELIEC APPA new!")
-    const person = (p) => `<button type="button" class="tcml-p${p.out ? ' out' : ''}${p.from || p.moved ? ' moved' : ''}"${tcMlTip('person')}${narrow ? '' : ` draggable="true" ondragstart="event.dataTransfer.setData('text/plain', String(${Number(p.id)}))"`} onclick="tcMlDo({ type: 'out', id: ${Number(p.id)} })"><b>${esc(p.label)}${p.postcard ? ' <em class="tcml-pc">Postcard only</em>' : ''}</b>${p.position ? `<span>${esc(p.position)}</span>` : ''}</button>`
+    const person = (p) => `<button type="button" class="tcml-p${p.out ? ' out' : ''}${p.from || p.moved ? ' moved' : ''}"${tcMlTip('person')}${narrow ? '' : ` draggable="true" ondragstart="event.dataTransfer.setData('text/plain', String(${Number(p.id)}))"`} onclick="tcMlOutAsk(${Number(p.id)})"><b>${esc(p.label)}${p.postcard ? ' <em class="tcml-pc">Postcard only</em>' : ''}</b>${p.position ? `<span>${esc(p.position)}</span>` : ''}</button>`
       // PASS ON (patch 152): a person this owner does not know goes to another list owner
       // WAIVER (patch 160): or onto the shared list, where a colleague who knows the person takes him
       // patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first, the way Pass on does
-      + (T_ML.po === p.id ? tcPoPick(p) : T_ML.wv === p.id ? tcWvAsk(p) : `<span class="tcpo-links"><button type="button" class="tcpo-link"${tcMlTip('passOn')} onclick="T_ML.po=${Number(p.id)};T_ML.wv=null;tcMlDraw()">Pass on</button><button type="button" class="tcpo-link"${tcMlTip('waiver')} onclick="T_ML.wv=${Number(p.id)};T_ML.po=null;tcMlDraw()">Waiver</button></span>`)
+      + (T_ML.po === p.id ? tcPoPick(p) : `<span class="tcpo-links"><button type="button" class="tcpo-link"${tcMlTip('passOn')} onclick="T_ML.po=${Number(p.id)};tcMlDraw()">Pass on</button><button type="button" class="tcpo-link"${tcMlTip('waiver')} onclick="tcWvAsk(${Number(p.id)})">Waiver</button></span>`)
       // no email (patch 149): Postcard only until somebody adds the email here
       + (p.postcard ? `<form class="tcml-addmail" onsubmit="tcMlAddEmail(event, ${Number(p.id)})"><input type="email" required placeholder="Add email" aria-label="Add email for ${esc(p.label)}" autocomplete="off"><button type="submit" class="btn sm ghost">Save email</button></form>` : '')
       + '';   // item 7 (27.11.2026): on a phone too, a person moves only by Pass on or Waiver (the Move to box is gone)
     const ppl = open ? `<div class="tcml-ppl">${g.people.map(person).join('')}</div>` : '';
     const wp = mlWayParts(g.way);
-    const how = g.decision === 'invite' ? `${wp.includes('digital') ? '<div class="tcml-dig">✓ Digital invitation</div>' : ''}<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlDo({ type: 'way', key: ${esc(JSON.stringify(String(g.key)))}, way: ${esc(JSON.stringify(String(w)))} })">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
+    const how = g.decision === 'invite' ? `${wp.includes('digital') ? '<div class="tcml-dig">✓ Digital invitation</div>' : ''}<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlWayAsk(${esc(JSON.stringify(String(g.key)))}, ${esc(JSON.stringify(String(w)))})">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
       const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
@@ -14626,26 +14626,56 @@ function tcPoPick(p, holder) {
   const best = (p.likely || []).find((c) => left0.some((o) => o.code === c)) || '';
   const left = best ? [left0.find((o) => o.code === best), ...left0.filter((o) => o.code !== best)] : left0;
   const name = esc(p.label || 'this person');
-  // ARE YOU SURE (his pick 24.11.2026, patch 210): after the colleague is picked, Pass on asks once more, inline like Waiver
-  const ask = T_ML.poAsk && T_ML.poAsk.id === Number(p.id) ? T_ML.poAsk : null;
-  if (ask) {
-    const to = esc(ask.toName);
-    return `<fieldset class="tcpo-pick tcpo-ask"><legend>Pass ${name} on to ${to}?</legend><label>${name} leaves your list and goes to ${to}, who accepts or passes ${name} on.</label>
-    <div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcPoPass(${Number(p.id)})">Yes, pass on</button><button type="button" class="btn sm ghost" onclick="T_ML.poAsk=null;tcMlDraw()">Back</button></div></fieldset>`;
-  }
   const opts = left.map((o, i) => `<label${o.code === best ? ' class="likely"' : ''}><input type="radio" name="tcpo${Number(p.id)}" value="${esc(o.code)}"> ${esc(o.name)}${o.code === best ? ' <em class="tcpo-likely">Most likely</em>' : ''}</label>`).join('')
     + seen.map((o) => `<label class="off"><span>${esc(o.name)}</span><span>already had ${name}</span></label>`).join('');
   // item 4 (27.11.2026): nobody is ticked; Pass on waits until a colleague is picked
   return `<fieldset class="tcpo-pick" onchange="const b = this.querySelector('.tcpo-go'); if (b) b.disabled = false"><legend>Pass ${name} on to</legend>${left.length ? opts : `<label>Nobody else is left: ${name} goes to Dmitrijs Semjonovs</label>`}
     <div class="tcpo-btns"><button type="button" class="btn sm tcpo-go"${left.length ? ' disabled' : ''} onclick="tcPoAsk(${Number(p.id)})">Pass on</button><button type="button" class="btn sm ghost" onclick="T_ML.po=null;T_ML.poAsk=null;tcMlDraw()">Cancel</button></div></fieldset>`;
 }
-// patch 210: the picked colleague is kept, and the picker turns into the question
+// ARE YOU SURE (his pick 24.11.2026, his words 01.12.2026 "Are you sure was finalized a time ago! its for the pass and waiver (explaining
+// what those will accomplish if clicked yes). Or what will happen if a person is scratched out. or what happens if you click physical
+// invitation, marketing will prepare print files to be printed."): one question, one plain line on what Yes does, Yes / Cancel. The Pass
+// on and Waiver lines are the ones of 24.11.2026 (fc657f3), word for word. Patch 210.
+const tcMlPersonOf = (id) => { for (const g of T_ML.base.groups) { const p = g.people.find((x) => x.id === Number(id)); if (p) return { ...p, company: g.name }; } return (T_ML.base.passedToYou || []).find((x) => x.id === Number(id)) || null; };
+// the Yes and Cancel actions are kept as functions, never written into the page as code (security guard b)
+let TCML_ASK = null;
+function tcMlAsk(title, line, yes, onYes, onNo = null) {
+  TCML_ASK = { yes: onYes, no: onNo };
+  modal(title, `<p class="tcml-ask">${line}</p>
+    <div class="tcpo-btns"><button type="button" class="btn" onclick="tcMlAskDone(true)">${yes}</button><button type="button" class="btn ghost" onclick="tcMlAskDone(false)">Cancel</button></div>`);
+}
+function tcMlAskDone(yes) {
+  const a = TCML_ASK; TCML_ASK = null; closeModal();
+  if (a && yes && a.yes) a.yes(); else if (a && !yes && a.no) a.no();
+}
 function tcPoAsk(id) {
   const box = document.querySelector(`input[name="tcpo${Number(id)}"]:checked`);
   if (!box && document.querySelector(`input[name="tcpo${Number(id)}"]`)) return;   // item 4: a colleague first
   const to = box ? box.value : '', owner = (T_ML.base.owners || []).find((o) => o.code === to);
   T_ML.poAsk = { id: Number(id), to, toName: owner ? owner.name : 'Dmitrijs Semjonovs' };
-  tcMlDraw();
+  const p = tcMlPersonOf(id), who = esc((p && p.label) || 'this person'), toName = esc(T_ML.poAsk.toName);
+  tcMlAsk('Pass on?', `${who} leaves your list and goes to ${toName}, under Passed to you. ${toName} accepts or passes ${who} on.`,
+    `Pass on to ${toName}`, () => tcPoPass(Number(id)), () => { T_ML.poAsk = null; });
+}
+function tcWvAsk(id) {
+  const p = tcMlPersonOf(id), who = esc((p && p.label) || 'this person');
+  tcMlAsk('Put on the shared list?', `${who} leaves your list and goes onto the shared list. A colleague who knows ${who} can take them onto their list.`,
+    'Put on the shared list', () => tcWvPut(Number(id)));
+}
+// scratching a person out asks; bringing them back does not
+function tcMlOutAsk(id) {
+  if ((T_ML.W.out || []).includes(Number(id))) return tcMlDo({ type: 'out', id: Number(id) });
+  const p = tcMlPersonOf(id), who = esc((p && p.label) || 'this person');
+  tcMlAsk('Leave out?', `${who} gets no Grand Opening invitation from your list. Tap the name again to bring ${who} back.`,
+    'Leave out', () => tcMlDo({ type: 'out', id: Number(id) }));
+}
+// the printed invitation asks when it is turned on; turning it off does not
+function tcMlWayAsk(key, way) {
+  const pick = (T_ML.W.picks || {})[key] || {};
+  if (way !== 'printed' || mlPrinted(pick.way)) return tcMlDo({ type: 'way', key, way });
+  const g = T_ML.base.groups.find((x) => x.key === key), co = esc((g && g.name) || 'this company');
+  tcMlAsk('A printed invitation too?', `Marketing will prepare the print files to be printed for ${co}. The digital invitation goes as well.`,
+    'Yes, printed', () => tcMlDo({ type: 'way', key, way: 'printed' }));
 }
 function tcPoSection() {
   const L = (T_ML.base.passedToYou || []);
@@ -14665,12 +14695,7 @@ function tcWvSection() {
     <div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button></div></div>`;   // patch 207: the one who put him there takes him back
   return `<section class="tcpo tcwv" aria-label="Shared list"><h2>Shared list · ${tcN(L.length)}</h2><div class="tcpo-grid">${sorted.map(card).join('')}</div></section>`;
 }
-// patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first; the shared list keeps a Take back for the one who put him there
-function tcWvAsk(p) {
-  const name = esc(p.label || 'this person');
-  return `<fieldset class="tcpo-pick tcwv-ask"><legend>Put ${name} on the shared list?</legend><label>${name} leaves your list. A colleague who knows ${name} can take them; you can take ${name} back.</label>
-    <div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcWvPut(${Number(p.id)})">Put on shared list</button><button type="button" class="btn sm ghost" onclick="T_ML.wv=null;tcMlDraw()">Cancel</button></div></fieldset>`;
-}
+// patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first (tcWvAsk); the shared list keeps a Take back for the one who put him there
 async function tcWvPut(id) {
   if (T_ML.demo) {
     const p = tcMlDemoTake(id);

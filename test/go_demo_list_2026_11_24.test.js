@@ -32,9 +32,7 @@ test('in the demo nothing goes to the server: save, draft, keep, email, pass, ac
   assert.match(APP, /T_ML\.filter === 'postcard' && !T_ML\.demo \?/, 'no real postcard export from the demo');
 });
 
-test('a question before Pass on and before Waiver, on every list (his pick 24.11.2026; Waiver inline since patch 207)', () => {
-  assert.match(APP, /onclick="T_ML\.po=\$\{Number\(p\.id\)\};T_ML\.wv=null;tcMlDraw\(\)">Pass on<\/button>/, 'Pass on opens the picker first');
-  assert.match(fn('function tcPoPick('), /tcpo-go"\$\{left\.length \? ' disabled' : ''\}/, 'Pass on waits until a colleague is picked');
-  assert.match(APP, /onclick="T_ML\.wv=\$\{Number\(p\.id\)\};T_ML\.po=null;tcMlDraw\(\)">Waiver<\/button>/, 'Waiver opens its question first');
-  assert.match(fn('function tcWvAsk('), /Put \$\{name\} on the shared list\?[\s\S]*onclick="tcWvPut\(/);
+test('a question before Pass on and before Waiver, on every list and the demo (his pick 24.11.2026, patch 210)', () => {
+  assert.match(APP, /onclick="T_ML\.po=\$\{Number\(p\.id\)\};tcMlDraw\(\)">Pass on<\/button>/, 'Pass on opens the picker first');
+  assert.match(APP, /onclick="tcWvAsk\(\$\{Number\(p\.id\)\}\)">Waiver<\/button>/, 'Waiver opens its question first');
 });

@@ -38,12 +38,9 @@ test('4: Pass on - nobody pre-ticked, the button waits for a pick; with nobody l
   assert.ok(fn('tcPoPass').includes('if (!ask) return;'), 'no send without the question');
 });
 
-test('210: Pass on asks "Are you sure?" inline, like Waiver (his pick 24.11.2026)', () => {
-  const p = fn('tcPoPick');
-  assert.ok(p.includes('onclick="tcPoAsk(${Number(p.id)})">Pass on</button>'));
-  assert.ok(p.includes('<legend>Pass ${name} on to ${to}?</legend>'));
-  assert.ok(p.includes('onclick="tcPoPass(${Number(p.id)})">Yes, pass on</button>') && p.includes('onclick="T_ML.poAsk=null;tcMlDraw()">Back</button>'));
-  assert.ok(!/onclick="tcPoPass\(\$\{Number\(p\.id\)\}\)">Pass on<\/button>/.test(p), 'the picker never sends by itself');
+test('210: Pass on asks "Are you sure?" in the dialog after the colleague is picked (his pick 24.11.2026)', () => {
+  assert.ok(fn('tcPoPick').includes('onclick="tcPoAsk(${Number(p.id)})">Pass on</button>'));
+  assert.ok(!/onclick="tcPoPass\(\$\{Number\(p\.id\)\}\)">Pass on<\/button>/.test(fn('tcPoPick')), 'the picker never sends by itself');
 });
 
 test('5: a finished list says it is done', () => {
@@ -57,7 +54,7 @@ test('6: on a phone the figure boxes are one compact row', () => {
 
 test('7: on a phone a person moves only by Pass on or Waiver (no Move to box)', () => {
   assert.ok(!APP.includes('<option value="">Move to…</option>'));
-  assert.ok(fn('tcMlDraw').includes('T_ML.wv=${Number(p.id)};T_ML.po=null;tcMlDraw()">Waiver</button>'));   // patch 207: Waiver asks first
+  assert.ok(fn('tcMlDraw').includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>'));   // patch 207/210: Waiver asks first
 });
 
 test('8: Save is a quiet secondary button (everything saves by itself)', () => {
