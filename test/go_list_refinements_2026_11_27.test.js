@@ -33,7 +33,17 @@ test('4: Pass on - nobody pre-ticked, the button waits for a pick; with nobody l
   assert.ok(p.includes('<em class="tcpo-likely">Most likely</em>'), 'the Most likely tag stays, as a hint');
   assert.ok(p.includes(`class="btn sm tcpo-go"\${left.length ? ' disabled' : ''}`));
   assert.ok(p.includes("onchange=\"const b = this.querySelector('.tcpo-go'); if (b) b.disabled = false\""));
-  assert.ok(fn('tcPoPass').includes('if (!box && document.querySelector('), 'no send without a pick');
+  // patch 210 (his pick 24.11.2026 "Are you sure?"): the pick is checked when the question opens; the send comes only from the question
+  assert.ok(fn('tcPoAsk').includes('if (!box && document.querySelector('), 'no question without a pick');
+  assert.ok(fn('tcPoPass').includes('if (!ask) return;'), 'no send without the question');
+});
+
+test('210: Pass on asks "Are you sure?" inline, like Waiver (his pick 24.11.2026)', () => {
+  const p = fn('tcPoPick');
+  assert.ok(p.includes('onclick="tcPoAsk(${Number(p.id)})">Pass on</button>'));
+  assert.ok(p.includes('<legend>Pass ${name} on to ${to}?</legend>'));
+  assert.ok(p.includes('onclick="tcPoPass(${Number(p.id)})">Yes, pass on</button>') && p.includes('onclick="T_ML.poAsk=null;tcMlDraw()">Back</button>'));
+  assert.ok(!/onclick="tcPoPass\(\$\{Number\(p\.id\)\}\)">Pass on<\/button>/.test(p), 'the picker never sends by itself');
 });
 
 test('5: a finished list says it is done', () => {

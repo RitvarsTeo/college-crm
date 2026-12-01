@@ -14626,11 +14626,26 @@ function tcPoPick(p, holder) {
   const best = (p.likely || []).find((c) => left0.some((o) => o.code === c)) || '';
   const left = best ? [left0.find((o) => o.code === best), ...left0.filter((o) => o.code !== best)] : left0;
   const name = esc(p.label || 'this person');
+  // ARE YOU SURE (his pick 24.11.2026, patch 210): after the colleague is picked, Pass on asks once more, inline like Waiver
+  const ask = T_ML.poAsk && T_ML.poAsk.id === Number(p.id) ? T_ML.poAsk : null;
+  if (ask) {
+    const to = esc(ask.toName);
+    return `<fieldset class="tcpo-pick tcpo-ask"><legend>Pass ${name} on to ${to}?</legend><label>${name} leaves your list and goes to ${to}, who accepts or passes ${name} on.</label>
+    <div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcPoPass(${Number(p.id)})">Yes, pass on</button><button type="button" class="btn sm ghost" onclick="T_ML.poAsk=null;tcMlDraw()">Back</button></div></fieldset>`;
+  }
   const opts = left.map((o, i) => `<label${o.code === best ? ' class="likely"' : ''}><input type="radio" name="tcpo${Number(p.id)}" value="${esc(o.code)}"> ${esc(o.name)}${o.code === best ? ' <em class="tcpo-likely">Most likely</em>' : ''}</label>`).join('')
     + seen.map((o) => `<label class="off"><span>${esc(o.name)}</span><span>already had ${name}</span></label>`).join('');
   // item 4 (27.11.2026): nobody is ticked; Pass on waits until a colleague is picked
   return `<fieldset class="tcpo-pick" onchange="const b = this.querySelector('.tcpo-go'); if (b) b.disabled = false"><legend>Pass ${name} on to</legend>${left.length ? opts : `<label>Nobody else is left: ${name} goes to Dmitrijs Semjonovs</label>`}
-    <div class="tcpo-btns"><button type="button" class="btn sm tcpo-go"${left.length ? ' disabled' : ''} onclick="tcPoPass(${Number(p.id)})">Pass on</button><button type="button" class="btn sm ghost" onclick="T_ML.po=null;tcMlDraw()">Cancel</button></div></fieldset>`;
+    <div class="tcpo-btns"><button type="button" class="btn sm tcpo-go"${left.length ? ' disabled' : ''} onclick="tcPoAsk(${Number(p.id)})">Pass on</button><button type="button" class="btn sm ghost" onclick="T_ML.po=null;T_ML.poAsk=null;tcMlDraw()">Cancel</button></div></fieldset>`;
+}
+// patch 210: the picked colleague is kept, and the picker turns into the question
+function tcPoAsk(id) {
+  const box = document.querySelector(`input[name="tcpo${Number(id)}"]:checked`);
+  if (!box && document.querySelector(`input[name="tcpo${Number(id)}"]`)) return;   // item 4: a colleague first
+  const to = box ? box.value : '', owner = (T_ML.base.owners || []).find((o) => o.code === to);
+  T_ML.poAsk = { id: Number(id), to, toName: owner ? owner.name : 'Dmitrijs Semjonovs' };
+  tcMlDraw();
 }
 function tcPoSection() {
   const L = (T_ML.base.passedToYou || []);
@@ -14683,20 +14698,20 @@ async function tcWvTake(id) {
   } catch (e) { T_ML.error = e.message; tcMlDraw(); }
 }
 async function tcPoPass(id) {
-  const box = document.querySelector(`input[name="tcpo${Number(id)}"]:checked`);
-  if (!box && document.querySelector(`input[name="tcpo${Number(id)}"]`)) return;   // item 4: a colleague first
-  const to = box ? box.value : '';
+  // patch 210: only from the question; it carries the colleague picked
+  const ask = T_ML.poAsk && T_ML.poAsk.id === Number(id) ? T_ML.poAsk : null;
+  if (!ask) return;
+  const to = ask.to;
   if (T_ML.demo) {
-    const owner = (T_ML.base.owners || []).find((o) => o.code === to), toName = owner ? owner.name : 'Dmitrijs Semjonovs';
     const inbound = (T_ML.base.passedToYou || []).find((x) => x.id === Number(id));
     const p = inbound || tcMlDemoTake(id);
     if (inbound) T_ML.base.passedToYou = T_ML.base.passedToYou.filter((x) => x !== inbound);
-    if (p) T_ML.demoNote = `${p.label} is passed on to ${toName}.`;
-    T_ML.po = null; tcMlDraw(); return;
+    if (p) T_ML.demoNote = `${p.label} is passed on to ${ask.toName}.`;
+    T_ML.po = null; T_ML.poAsk = null; tcMlDraw(); return;
   }
   try {
     await post('/api/tc/go/mylist/pass', { sender: T_ML.code, id, to: String(to || '') });
-    T_ML.po = null; T_ML.error = '';
+    T_ML.po = null; T_ML.poAsk = null; T_ML.error = '';
     if (T_ML.dirty) await tcMlAutosave();
     await tcMlReload();
   } catch (e) { T_ML.error = e.message; tcMlDraw(); }
