@@ -15,6 +15,7 @@ import { authoriseCron, redact, sendJson } from '../../lib/pbx.js';
 import { cronDb } from '../../src/crondb.js';
 import { inWorkHours } from '../../src/bizday.js';
 import { syncPbx } from '../../src/sync.js';
+import { settleCallsWithoutEnd } from '../../src/phoneevent.js';
 
 export default async function handler(req, res) {
   const method = req.method || 'GET';
@@ -38,6 +39,10 @@ export default async function handler(req, res) {
 
   try {
     const db = await cronDb(process.env, 'cron:pbx-calls');
+    // patch 218: an answered call whose end never came is settled after 2 hours (src/phoneevent.js). First, and on its
+    // own, so the pull below failing (TeleGroup refuses it since 13.11) never stops it.
+    const noEnd = await settleCallsWithoutEnd(db).catch((err) => ({ error: redact(err && err.message ? err.message : 'failed') }));
+    if (noEnd.settled || noEnd.error) console.log(`[pbx] answered calls with no end: ${noEnd.error ? 'failed: ' + noEnd.error : noEnd.settled + ' settled (' + noEnd.history + ' history only)'}`);
     const result = await syncPbx(db);
     if (result.ran) {
       // Riga times, because that is the clock the window was built on

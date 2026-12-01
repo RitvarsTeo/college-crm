@@ -14,6 +14,17 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 01.12.2026 - An answered call with no end event is still a call - patch 218 (HIS PICK 01.12.2026 "Yes, build it")
+
+TeleGroup sometimes never sends the end event (status_hangup) of an answered call: 25.11 1795594198.1649922 (ext 206),
+30.11 1796029180.1660419 and 1796036740.1661245. A call is stored only when it ends, so these never reached Intake.
+
+| Item | Status | Note |
+|---|---|---|
+| After 2 hours an answered call with no end event is stored: answered, by whom, length not known (the call line shows no length) | BUILT (patch 218, branch fix/2026-12-01-call-no-end) | src/phoneevent.js settleCallsWithoutEnd, run first in the every-minute phone job (api/cron/pbx-calls), on its own so the failing pull never stops it. One bounded read: at most 50 rows, last 14 days |
+| A call older than 24 hours when found is history only (his rule of 16.11): a known person's History, an unknown number set aside, never a waiting Inbox card | BUILT (patch 218) | Covers the three calls above, once, on the first run |
+| A real end event that arrives late still fills the length in | BUILT (patch 218) | No made-up end event is written for such a call; no browser is knocked for it |
+
 ## 01.12.2026 - Meta App Review SUBMITTED (app "Novikontas Intake" 1078902988525876)
 
 | Item | Status | Note |

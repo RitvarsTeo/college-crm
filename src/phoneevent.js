@@ -180,7 +180,7 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
 // The call, as the daily pull would have stored it: when it started ringing, whether anybody picked up and who, how
 // long the caller waited (duration - talk, as the pull's duration/duration_talk) and talked. A call the pull already
 // stored is skipped by storeCall itself.
-async function settleCall(db, ev, mode, at) {
+async function settleCall(db, ev, mode, at, { historyOnly = false } = {}) {
   const all = await db.prepare('SELECT event, at, queue, caller_num, operator, extension, hold_sec, talk_sec FROM call_events WHERE call_id = ? ORDER BY id').all(ev.callId);
   const ring = all.find((x) => x.event === 'ringing');
   const ans = all.find((x) => x.event === 'answered');
@@ -192,6 +192,8 @@ async function settleCall(db, ev, mode, at) {
   if (ev.holdSec != null || ev.talkSec != null) duration = (ev.holdSec || 0) + (ev.talkSec || 0);
   else if (ev.tg) duration = Math.max(0, Math.round((Date.parse(ev.at) - Date.parse(start)) / 1000));
   if (talk == null && ev.tg && !pickedUp) talk = 0;
+  // patch 218: no end event ever came, so the call's length is not known (never the wait until it was answered)
+  if (ev.noEnd) { duration = null; talk = null; }
   // patch 184: an answered call on an extension with a person (Phone extensions) is that person's, not the line's
   const person = pickedUp ? await personFor(db, (ans && ans.extension) || ev.extension) : null;
   const row = {
@@ -205,6 +207,37 @@ async function settleCall(db, ev, mode, at) {
     duration_sec: duration, talk_sec: talk,
   };
   const out = { seen: 0, logged: 0, inbox: 0, again: 0, filtered: 0, noNumber: 0 };
-  await storeCall(db, row, mode, at, out);
+  await storeCall(db, row, mode, at, out, { historyOnly, events: !ev.noEnd });
   return { ...out, pickedUp: row.picked_up };
+}
+
+// AN ANSWERED CALL WITH NO END (patch 218, HIS PICK 01.12.2026 "Yes, build it"). TeleGroup sometimes never sends the
+// status_hangup of an answered call (25.11 1795594198.1649922, 30.11 1796029180.1660419 and 1796036740.1661245), and a
+// call is stored only when it ends, so such a call never reached Intake. The phone's every-minute job (api/cron/pbx-calls)
+// now settles an answered call that has had no end for NO_END_MIN minutes: answered, by whom, length not known. A call
+// older than NO_END_HISTORY_H hours when it is found (the three above, once) is history only (storeCall's historyOnly,
+// his rule of 16.11 for late calls): onto a known person's History, never a new Inbox card. A late end event still fills
+// the length in (storeCall -> fillLength). One small read: at most NO_END_BATCH rows from the last NO_END_DAYS days.
+export const NO_END_MIN = 120;
+export const NO_END_HISTORY_H = 24;
+export const NO_END_DAYS = 14;
+export const NO_END_BATCH = 50;
+export async function settleCallsWithoutEnd(db, { mode = 'live', now = new Date() } = {}) {
+  const until = new Date(now.getTime() - NO_END_MIN * 60000).toISOString();
+  const from = new Date(now.getTime() - NO_END_DAYS * 86400000).toISOString();
+  const rows = await db.prepare(`SELECT a.call_id, a.at FROM call_events a
+    WHERE a.event = 'answered' AND a.at <= ? AND a.at >= ?
+      AND NOT EXISTS (SELECT 1 FROM call_events e WHERE e.call_id = a.call_id AND e.event = 'ended')
+      AND NOT EXISTS (SELECT 1 FROM pbx_calls p WHERE p.uniqueid = a.call_id)
+    ORDER BY a.at LIMIT ${NO_END_BATCH}`).all(until, from);
+  const at = now.toISOString();
+  const out = { settled: 0, history: 0 };
+  for (const r of rows) {
+    const historyOnly = now.getTime() - Date.parse(r.at) > NO_END_HISTORY_H * 3600000;
+    const ev = { callId: String(r.call_id), event: 'ended', at: r.at, tg: true, noEnd: true, answered: true,
+      queue: null, callerNum: null, operator: null, extension: null, holdSec: null, talkSec: null };
+    const got = await settleCall(db, ev, mode, at, { historyOnly });
+    if (got && !got.ignored) { out.settled++; if (historyOnly) out.history++; }
+  }
+  return out;
 }

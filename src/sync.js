@@ -169,7 +169,9 @@ export async function closePbxOutageByPush(db, eventAt, at = new Date().toISOStr
 
 // Exported for the pushed call events (src/phoneevent.js): one function stores a call, whichever
 // path saw it first, so the two can never make two leads for one call.
-export async function storeCall(db, r, mode, at, out, { historyOnly = false } = {}) {
+// `events: false` (patch 218, a call settled with no end event): no call events are written for it, so a real end event
+// that arrives late is not taken for a repeat and still fills the length in; and no browser is knocked for a call long over.
+export async function storeCall(db, r, mode, at, out, { historyOnly = false, events = true } = {}) {
   // the pieces overlap on purpose; a call already here was handled last time
   const had = await db.prepare('SELECT uniqueid, duration_sec, talk_sec FROM pbx_calls WHERE uniqueid = ?').get(r.uniqueid);
   if (had) { await fillLength(db, had, r); out.seen++; return; }
@@ -230,7 +232,7 @@ export async function storeCall(db, r, mode, at, out, { historyOnly = false } = 
     operator_name, person_id, inbound_id, inserted_at, duration_sec, talk_sec) VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
     r.uniqueid, r.created_at, r.queue, r.caller_num, r.picked_up ? 1 : 0, r.operator_name,
     personId, inboundId, at, r.duration_sec ?? null, r.talk_sec ?? null);
-  await callEventsFromPull(db, r, mode, at);
+  if (events) await callEventsFromPull(db, r, mode, at);
 }
 
 // THE LENGTH, FILLED IN LATER (14.10.2026). Calls stored before the length was read have none; the pull, the last-hour
