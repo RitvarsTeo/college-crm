@@ -49,6 +49,8 @@ export const searchText = (q) => String(q || '').trim().toLowerCase().slice(0, 8
 // each, so only those get a body, cut to PREVIEW characters in the database; the whole conversation is read when a card is opened
 // (mailThread). The menu's number is a COUNT (waitingCount), never the list.
 export const CARD_MSGS = 5;
+/** Lists for an SQL "IN (...)", 300 at a time (patch 213). */
+const inChunks = (xs) => { const out = []; for (let i = 0; i < xs.length; i += 300) out.push(xs.slice(i, i + 300)); return out; };
 export const PREVIEW = 600;
 const META = 'id, thread_id, direction, from_addr, from_name, subject, at, seen_at, seen_by';
 const shown = (r) => (r.direction === 'out' ? cleanReply(emailShown(r.body || '')) || emailShown(r.body || '') : emailShown(r.body || ''));
@@ -61,11 +63,29 @@ export async function mailCards(db, { handled = false, now = new Date(), q = '' 
     : await db.prepare(`SELECT ${META} FROM tc_mail ORDER BY at DESC LIMIT 1500`).all();
   const threads = new Map();
   for (const r of rows) { if (!threads.has(r.thread_id)) threads.set(r.thread_id, []); threads.get(r.thread_id).push(r); }
-  const contacts = await db.prepare(`SELECT k.name, k.email, c.id AS company_id, c.name AS company FROM tc_company_contacts k
-    JOIN tc_companies c ON c.id = k.company_id WHERE k.archived_at IS NULL AND c.archived_at IS NULL AND k.email IS NOT NULL`).all();
+  // patch 213 (01.12.2026, egress): the contacts and the auto rows are read for the cards shown only, not every active contact
+  // and every tc_mail_auto row on each load. First which conversations become cards (the same rules as below), then the reads.
+  const shownThreads = [], shownEmails = new Set();
+  for (const [thread, list] of threads) {
+    const ins = list.filter((r) => r.direction === 'in');
+    if (!ins.length) continue;
+    const open = ins.filter((r) => !r.seen_at);
+    if (handled ? open.length : !open.length) continue;
+    shownThreads.push(thread);
+    if (ins[0].from_addr) shownEmails.add(low(ins[0].from_addr));
+  }
+  const contacts = [];
+  for (const part of inChunks([...shownEmails])) {
+    contacts.push(...await db.prepare(`SELECT k.name, k.email, c.id AS company_id, c.name AS company FROM tc_company_contacts k
+      JOIN tc_companies c ON c.id = k.company_id WHERE k.archived_at IS NULL AND c.archived_at IS NULL AND k.email IS NOT NULL
+      AND LOWER(TRIM(k.email)) IN (${part.map(() => '?').join(',')})`).all(...part));
+  }
   // patch 172: what Intake did with a conversation training@ answered (src/tcmailauto.js), for the Handled card and its Undo
-  const autos = new Map((await db.prepare(`SELECT a.thread_id, a.segment, a.company_id, a.undone_at, c.name AS company FROM tc_mail_auto a
-    LEFT JOIN tc_companies c ON c.id = a.company_id`).all()).map((a) => [a.thread_id, a]));
+  const autos = new Map();
+  for (const part of inChunks(shownThreads)) {
+    for (const a of await db.prepare(`SELECT a.thread_id, a.segment, a.company_id, a.undone_at, c.name AS company FROM tc_mail_auto a
+      LEFT JOIN tc_companies c ON c.id = a.company_id WHERE a.thread_id IN (${part.map(() => '?').join(',')})`).all(...part)) autos.set(a.thread_id, a);
+  }
   const cards = []; let waiting = 0;
   for (const [thread, list] of threads) {
     const ins = list.filter((r) => r.direction === 'in');
