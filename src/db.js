@@ -1012,6 +1012,17 @@ CREATE TABLE IF NOT EXISTS tc_same_log (
   by_name TEXT,
   detail TEXT                      -- JSON: what moved, what was removed, any decision that differed, the card kept and freed
 );
+-- META APP REVIEW, STEP 4 ON A META CHANNEL'S PAGE (patch 209, HIS PICK 01.12.2026, src/metareview.js). One row per change an
+-- admin makes ("Set Meta's answer"); the newest row per channel is the state. on_date = the day of that fact, typed by the person.
+CREATE TABLE IF NOT EXISTS meta_review_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel TEXT NOT NULL,
+  state TEXT NOT NULL,
+  on_date TEXT,
+  changed_at TEXT NOT NULL,
+  changed_by TEXT NOT NULL,
+  CHECK (state IN ('not_submitted', 'submitted', 'changes', 'approved', 'not_approved'))
+);
 -- THE TRAINING CENTRE WHATSAPP (23.11.2026, patch 165, src/tcwhatsapp.js): messages to +371 62444609, forwarded by TeleGroup.
 -- Training Centre business, never the Academy Inbox. Each message once (Meta's message id). Personal data: the same 13 months.
 CREATE TABLE IF NOT EXISTS tc_whatsapp_in (

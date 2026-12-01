@@ -64,6 +64,7 @@ import { htmlEscape, inviteOrigin } from './systempages.js';
 import { DATA_DELETION_PAGE } from './datadeletion.js';
 import { reviewInbox, reviewThread } from './review.js';
 import * as rvlink from './reviewlink.js';
+import * as metareview from './metareview.js';
 import * as areas from './areas.js';
 import { clipOfPath, getClip, listClips, saveClip, byteRange, BadClip, MAX_B64, MAX_VTT } from './helpvideos.js';
 import * as tc from './tc.js';
@@ -1789,9 +1790,24 @@ export const handle = async (req, res) => {
           howWeDisable: def.howWeDisable || null,
           checks: await db.prepare(`SELECT at, ok, kind, detail, by FROM channel_check
                               WHERE channel = ? ORDER BY id DESC LIMIT 10`).all(id),
+          // patch 209 (HIS PICK 01.12.2026 "A: Step 4 per channel"): Meta's App Review, on Messenger, Instagram and WhatsApp only
+          metaReview: metareview.isMetaChannel(id) ? await metareview.current(db, id) : null,
         };
         channeladmin.assertNoSecretValues(payload, process.env);
         return json(res, 200, payload);
+      }
+
+      // META APP REVIEW, STEP 4 (patch 209, HIS PICK 01.12.2026 "A: Step 4 per channel", src/metareview.js). GET = the state
+      // and its log; POST = an admin sets Meta's answer { state, on: 'YYYY-MM-DD' }. Every change is a logged row.
+      if (id && action === 'meta-review') {
+        if (!metareview.isMetaChannel(id)) return json(res, 404, { error: 'Meta review is only on Messenger, Instagram and WhatsApp' });
+        if (req.method === 'GET') return json(res, 200, { review: await metareview.current(db, id), log: await metareview.history(db, id) });
+        if (req.method !== 'POST') return json(res, 405, { error: 'GET or POST' });
+        if (!auth.canEnableChannel(me.role)) return refuseNotAdmin(res);
+        const b = await body(req);
+        const r = await metareview.setAnswer(db, { channel: id, state: String((b && b.state) || ''), on: b && b.on, by: me.name });
+        if (r.error) return json(res, 400, { error: r.error });
+        return json(res, 200, { ok: true, review: r });
       }
 
       // Run the check. Nothing goes out to a provider and nothing is stored in

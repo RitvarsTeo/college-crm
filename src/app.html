@@ -1696,6 +1696,8 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .chb-dot{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;border:2px solid var(--rule);color:var(--t3);background:var(--surface)}
   html.ui-c .chb-step.done .chb-dot{background:var(--c-ok);border-color:var(--c-ok);color:var(--surface)}
   html.ui-c .chb-step.bad .chb-dot{background:var(--c-bad);border-color:var(--c-bad);color:var(--surface)}
+  html.ui-c .chb-metaform{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+  html.ui-c .chb-metaform select,html.ui-c .chb-metaform input{width:auto;flex:0 0 auto;margin:0}
   html.ui-c .chb-txt{flex:1;min-width:0} html.ui-c .chb-txt small{display:block;font-size:12px;color:var(--t3)}
   html.ui-c .chb-txt b{display:block;font-size:17px} html.ui-c .chb-txt span{display:block;font-size:13px;color:var(--t3)}
   html.ui-c .chb-miss{font-style:normal;font-weight:700;color:var(--c-bad)}
@@ -10541,12 +10543,17 @@ async function viewChannel(id) {
       `<button class="btn sm ghost" onclick="setChannelMode(${esc(JSON.stringify(String(c.channel ?? '')))},'off')">Switch off</button>`)
     : step('3', false, false, 'Switch on', `<span id="chOnWhy">${chOnWhy(c.allSettingsPresent, checked) || 'Ready'}</span>`,
       `<button class="btn sm" id="chOnBtn" data-settings="${c.allSettingsPresent ? '1' : ''}" ${canSwitchOn ? '' : 'disabled'} onclick="setChannelMode(${esc(JSON.stringify(String(c.channel ?? '')))},'live')">Switch on</button>`);
+  // patch 209, HIS PICK 01.12.2026 "A: Step 4 per channel": Meta's App Review on Messenger, Instagram and WhatsApp
+  // (src/metareview.js); an admin sets Meta's answer here, every change logged. Approved = done, Not approved = the red mark.
+  const mr = c.metaReview || null;
+  const s4 = !mr ? '' : step('4', mr.state === 'approved', mr.state === 'not_approved', 'Meta review', esc(chMetaLine(c.channel, mr)),
+    `<button class="btn sm ghost" id="chMetaBtn" onclick="chMetaForm(${esc(JSON.stringify(String(c.channel ?? '')))}, ${esc(JSON.stringify(String(mr.state ?? '')))})">Set Meta's answer</button>`);
   const last = c.lastEventAt || (run && run.at) || null;
   const fig = (k, v) => `<div class="chb-fig"><small>${esc(k)}</small><b>${v}</b></div>`;
   $('#view').innerHTML = `<p class="c-crumb"><a href="#/help">Help center</a> › <a href="#/channels">Channels</a></p>
     <div class="c-head"><div><h1>${esc(c.label)}</h1></div><div class="act"><span class="chstate ${chWord(c).cls}">${esc(chWord(c).word)}</span></div></div>
     <div class="chb-grid">
-      <div class="c-sheet chb-steps">${s1}${s2}${s3}<div id="chResult">${c.channel === 'linkedin' ? chLinkedInLine((d.runs || {}).linkedin_subscription)
+      <div class="c-sheet chb-steps">${s1}${s2}${s3}${s4}<div id="chMetaForm"></div><div id="chResult">${c.channel === 'linkedin' ? chLinkedInLine((d.runs || {}).linkedin_subscription)
         : c.channel === 'whatsapp' ? chLinkedInLine((d.runs || {}).whatsapp_connect) : ''}</div><div id="chMode"></div></div>
       <div class="c-sheet chb-came"><h3>What came in</h3>
         ${fig('Last message', last ? esc(fmtDateTime(last)) : '<span class="c-gap">nothing yet</span>')}
@@ -10555,6 +10562,34 @@ async function viewChannel(id) {
         ${run && run.at ? `<div class="chb-run">${chActivity(c, run)}</div>` : ''}
         <a class="btn sm" href="#/leads">Open in Inbox</a></div>
     </div>`;
+}
+// META REVIEW, STEP 4 (patch 209). One line in words. HIS PICK 01.12.2026 "Yes, review first": WhatsApp's review comes BEFORE
+// the Admissions phone is connected (Meta needs the review first, error 3441107), so WhatsApp reads like the other two.
+const CH_META_WORDS = { not_submitted: 'Not submitted yet', submitted: 'Submitted', changes: 'Meta asked for changes',
+  approved: 'Approved', not_approved: 'Not approved' };
+function chMetaLine(id, mr) {
+  if (mr.state === 'not_submitted') return CH_META_WORDS.not_submitted;
+  return (CH_META_WORDS[mr.state] || mr.state) + (mr.on ? ' ' + mr.on : '');
+}
+// "Set Meta's answer": the answer and its day (the day of Meta's answer, typed by the admin), then Save. Admins only (the server
+// refuses everyone else); nothing changes until Save.
+function chMetaForm(id, now) {
+  const box = document.querySelector('#chMetaForm');
+  if (!box) return;
+  const opt = Object.entries(CH_META_WORDS).map(([k, w]) => `<option value="${esc(k)}"${k === now ? ' selected' : ''}>${esc(w)}</option>`).join('');
+  box.innerHTML = `<div class="chb-metaform"><select id="chMetaState" aria-label="Meta's answer">${opt}</select>
+    <input type="date" id="chMetaOn" aria-label="Day" value="${esc(todayStr())}">
+    <button class="btn sm" type="button" onclick="chMetaSave(${esc(JSON.stringify(String(id ?? '')))})">Save</button>
+    <button class="btn sm ghost" type="button" onclick="document.querySelector('#chMetaForm').innerHTML=''">Cancel</button>
+    <div id="chMetaErr"></div></div>`;
+}
+async function chMetaSave(id) {
+  const state = document.querySelector('#chMetaState').value;
+  const on = document.querySelector('#chMetaOn').value;
+  try {
+    await post('/api/admin/channels/' + encodeURIComponent(id) + '/meta-review', { state, on });
+    await viewChannel(id);
+  } catch (e) { document.querySelector('#chMetaErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 // a setting in words (patch 173): the screen never shows a code name such as META_APP_SECRET
 const CH_SETTING_WORDS = { META_APP_SECRET: 'App secret', META_VERIFY_TOKEN: 'Verify token', WEBSITE_FORM_SECRET: 'Website form key',
