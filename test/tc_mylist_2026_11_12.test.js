@@ -264,7 +264,7 @@ test('the proposals he said yes to (12.11.2026): A outlined until picked, B All,
   const g = { people: [{ decision: 'invite' }] };
   assert.equal(P.mlShows(g, 'all'), true); assert.equal(P.mlShows(g, 'todo'), false);
   // C, replaced by patch 160 (the owner 20.11.2026): no "Pick a way"; Invite = digital, two optional extras
-  assert.ok(!APP.includes('Pick a way') && APP.includes('✓ Digital invitation') && APP.includes("[['printed', 'Also a printed invitation?']]"));   // the two extras became one question (his decision 27.11.2026)
+  assert.ok(!APP.includes('Pick a way') && !APP.includes('<div class="tcml-dig">✓ Digital invitation</div>') && APP.includes("[['printed', 'Also a printed invitation?']]"));   // the two extras became one question (his decision 27.11.2026)
   // D
   assert.ok(APP.includes("noaddr: (x) => !String(x.address || '').trim()") && APP.includes("${fig('noaddr', 'No address')}"));
   // E: no drag on a phone; since 27.11.2026 (GO list refinements, item 7) no Move to… box either: Pass on and Waiver are the one way

@@ -14416,7 +14416,7 @@ function tcMlDraw() {
       + '';   // item 7 (27.11.2026): on a phone too, a person moves only by Pass on or Waiver (the Move to box is gone)
     const ppl = open ? `<div class="tcml-ppl">${g.people.map(person).join('')}</div>` : '';
     const wp = mlWayParts(g.way);
-    const how = g.decision === 'invite' ? `${wp.includes('digital') ? '<div class="tcml-dig">✓ Digital invitation</div>' : ''}<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlWayAsk(${esc(JSON.stringify(String(g.key)))}, ${esc(JSON.stringify(String(w)))})">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
+    const how = g.decision === 'invite' ? `<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlWayAsk(${esc(JSON.stringify(String(g.key)))}, ${esc(JSON.stringify(String(w)))})">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
       const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
