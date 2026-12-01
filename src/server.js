@@ -66,7 +66,7 @@ import { reviewInbox, reviewThread } from './review.js';
 import * as rvlink from './reviewlink.js';
 import * as metareview from './metareview.js';
 import * as areas from './areas.js';
-import { clipOfPath, getClip, listClips, saveClip, byteRange, BadClip, MAX_B64, MAX_VTT } from './helpvideos.js';
+import { clipOfPath, listClips, saveClip, BadClip, MAX_B64, MAX_VTT, clipInfo, clipVtt, clipBytes, pieceRange } from './helpvideos.js';
 import * as tc from './tc.js';
 import * as godemo from './godemo.js';
 import * as tcgomail from './tcgomail.js';
@@ -4375,18 +4375,23 @@ export const handle = async (req, res) => {
     // A name is matched exactly against the known clips; nothing is built from the request.
     if (req.method === 'GET' && clipOfPath(p)) {
       const { name, kind } = clipOfPath(p);
-      const c = await getClip(db, name);
-      if (!c) return json(res, 404, { error: 'This clip is not there yet.' });
+      // patch 212: never the whole clip from the database; the subtitles alone, or only the asked bytes, a piece at a time
+      const keep = 'private, max-age=604800';   // the link changes with every upload (?v=), so the browser may keep it a week
       if (kind === 'vtt') {
-        res.writeHead(200, { 'content-type': 'text/vtt; charset=utf-8', 'cache-control': 'private, no-store' });
-        return res.end(c.vtt);
+        const v = await clipVtt(db, name);
+        if (!v) return json(res, 404, { error: 'This clip is not there yet.' });
+        res.writeHead(200, { 'content-type': 'text/vtt; charset=utf-8', 'cache-control': keep });
+        return res.end(v.vtt);
       }
-      const size = c.mp4.length, r = byteRange(req.headers.range, size);
-      if (r === 'bad') { res.writeHead(416, { 'content-range': `bytes */${size}` }); return res.end(); }
-      const [a, b] = r || [0, size - 1];
-      res.writeHead(r ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': b - a + 1,
-        'cache-control': 'private, no-store', ...(r ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) });
-      return res.end(c.mp4.subarray(a, b + 1));
+      const c = await clipInfo(db, name);
+      if (!c) return json(res, 404, { error: 'This clip is not there yet.' });
+      const r = pieceRange(req.headers.range, c.size);
+      if (r === 'bad') { res.writeHead(416, { 'content-range': `bytes */${c.size}` }); return res.end(); }
+      const [a, b] = r || [0, c.size - 1];
+      const part = await clipBytes(db, name, a, b);
+      res.writeHead(r ? 206 : 200, { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': part.length,
+        'cache-control': keep, ...(r ? { 'content-range': `bytes ${a}-${a + part.length - 1}/${c.size}` } : {}) });
+      return res.end(part);
     }
     if (req.method === 'GET' && (p === '/api/video/list' || p === '/api/tc/video/list')) {
       const want = p.startsWith('/api/tc/') ? 'tc' : 'academy';

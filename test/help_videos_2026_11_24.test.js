@@ -62,7 +62,8 @@ test('the routes: behind the sign-in door and the area gate, never open before s
   assert.doesNotMatch(open, /video/, 'no clip opens before sign-in');
   const up = SERVER.slice(SERVER.indexOf("const upClip = "), SERVER.indexOf("const upClip = ") + 900);
   assert.match(up, /const me = await adminOf\(req\);\s*if \(!me\) return json\(res, 403/, 'the admin role, checked in the route');
-  assert.match(SERVER, /'cache-control': 'private, no-store'/, 'never kept by a shared cache');
+  // patch 212: 'private' still keeps it out of every shared cache; the link changes with each upload, so this browser may keep it a week
+  assert.match(SERVER, /const keep = 'private, max-age=604800';/, 'never kept by a shared cache');
 });
 
 test('no clip file is in the repository; the Help center plays them, an admin uploads them', () => {

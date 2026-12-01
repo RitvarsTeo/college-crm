@@ -58,11 +58,48 @@ export async function getClip(db, name) {
   return r ? { mp4: Buffer.from(r.mp4), vtt: r.vtt, updatedAt: r.updated_at } : null;
 }
 
+// IN PIECES (patch 212, 01.12.2026, Supabase egress, his pick "Yes, fix them"): a request read the WHOLE clip (~1.8 MB) from
+// the database, again for every range the player asked and for the subtitles, with no-store. Now the size comes from
+// size_bytes, the subtitles are read without the clip, and a range reads only its own bytes, at most PIECE at a time (the
+// player asks for the next piece as it plays). The answer may be kept by the browser: the link carries the clip's save time.
+export const PIECE = 1_048_576;
+
+/** The clip's size and save time, without its bytes. */
+export async function clipInfo(db, name) {
+  if (!Object.hasOwn(CLIPS, String(name))) return null;
+  const r = await db.prepare('SELECT size_bytes, updated_at FROM help_videos WHERE name = ?').get(name);
+  return r ? { size: Number(r.size_bytes), updatedAt: r.updated_at } : null;
+}
+
+/** The subtitles alone. */
+export async function clipVtt(db, name) {
+  if (!Object.hasOwn(CLIPS, String(name))) return null;
+  const r = await db.prepare('SELECT vtt, updated_at FROM help_videos WHERE name = ?').get(name);
+  return r ? { vtt: r.vtt || '', updatedAt: r.updated_at } : null;
+}
+
+/** Bytes start..end (inclusive) of the clip, read in the database (substr counts from 1 on bytea and blob alike). */
+export async function clipBytes(db, name, start, end) {
+  const r = await db.prepare('SELECT substr(mp4, ?, ?) AS part FROM help_videos WHERE name = ?').get(start + 1, end - start + 1, name);
+  return r && r.part != null ? Buffer.from(r.part) : Buffer.alloc(0);
+}
+
+/** The range to send: the asked one, cut to PIECE; null = no Range header (the whole clip; a player always asks a range). */
+export function pieceRange(header, size) {
+  const r = byteRange(header, size);
+  if (r === 'bad' || r === null) return r;
+  const [a, b] = r;
+  return [a, Math.min(b, a + PIECE - 1)];
+}
+
+/** The link the page plays: the save time makes a new upload a new link, so the browser may keep the old answer. */
+export const clipLink = (name, kind, updatedAt) => clipPath(name, kind) + (updatedAt ? '?v=' + encodeURIComponent(String(Date.parse(updatedAt) || updatedAt)) : '');
+
 /** Which clips are there: for the page (play it or not) and for the admin list. */
 export async function listClips(db) {
   const rows = await db.prepare('SELECT name, size_bytes, updated_by, updated_at FROM help_videos').all();
   const at = Object.fromEntries(rows.map((r) => [r.name, r]));
-  return Object.entries(CLIPS).map(([name, c]) => ({ name, title: c.title, area: c.area, mp4: clipPath(name), vtt: clipPath(name, 'vtt'),
+  return Object.entries(CLIPS).map(([name, c]) => ({ name, title: c.title, area: c.area, mp4: clipLink(name, 'mp4', at[name]?.updated_at), vtt: clipLink(name, 'vtt', at[name]?.updated_at),
     ready: Boolean(at[name]), bytes: at[name] ? Number(at[name].size_bytes) : 0, updatedBy: at[name]?.updated_by || null, updatedAt: at[name]?.updated_at || null }));
 }
 
