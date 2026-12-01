@@ -42,3 +42,9 @@ test('4. The printed invitation says Marketing prepares the print files; turning
   assert.ok(a.includes("if (way !== 'printed' || mlPrinted(pick.way)) return tcMlDo({ type: 'way', key, way });"));
   assert.ok(a.includes("tcMlAsk('A printed invitation too?', `Marketing will prepare the print files to be printed for ${co}. The digital invitation goes as well.`,"));
 });
+
+// HIS PICK 01.12.2026 "write just Digital Invitation": the Invite button says what it sends
+test('the Invite button reads "Digital Invitation"', () => {
+  assert.ok(APP.includes(`decision: 'invite' })">Digital Invitation</button>`));
+  assert.ok(!APP.includes(`decision: 'invite' })">Invite</button>`));
+});
