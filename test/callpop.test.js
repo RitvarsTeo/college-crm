@@ -283,7 +283,9 @@ test('the app asks every 3 s only while calls can arrive; otherwise every 5 minu
   const shell = APP.slice(APP.indexOf('async function startShell()'), APP.indexOf('async function startShell()') + 3000);
   assert.match(shell, /callPopStart\(\);/);
   const src = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
-  assert.match(src, /const enabled = \(await channelMode\(db, 'phone'\)\) !== 'off'\s*&& Boolean\(process\.env\[PHONE_EVENT_SECRET_ENV\] \|\| process\.env\.PBX_API_TOKEN\)/);
+  // patch 211: the same switch, kept a minute per running copy (phoneModeKept reads channelMode(db, 'phone'))
+  assert.match(src, /PHONE_MODE\.mode = await channelMode\(db, 'phone'\)/);
+  assert.match(src, /const enabled = \(await phoneModeKept\(\)\) !== 'off'\s*&& Boolean\(process\.env\[PHONE_EVENT_SECRET_ENV\] \|\| process\.env\.PBX_API_TOKEN\)/);
 });
 
 test('a call the PULL finds becomes call events too, so the pop-up works without the push', async () => {

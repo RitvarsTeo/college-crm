@@ -172,6 +172,14 @@ for (const row of await db.prepare('SELECT channel, mode FROM channel_mode').all
  * cookie, so removing somebody's admin rights takes effect immediately instead of
  * when their cookie happens to expire. Lifted from the Talent Acquisition hub.
  */
+// THE PHONE SWITCH, KEPT A MINUTE (patch 211, 01.12.2026, egress): the call pop-up asks every 3 seconds from every open
+// screen; the switch changes a few times a year. A change made here clears it at once (see the Channels save below).
+const PHONE_MODE = { at: 0, mode: null };
+async function phoneModeKept(now = Date.now()) {
+  if (PHONE_MODE.mode === null || now - PHONE_MODE.at > 60000) { PHONE_MODE.mode = await channelMode(db, 'phone'); PHONE_MODE.at = now; }
+  return PHONE_MODE.mode;
+}
+
 async function currentUser(req) {
   if (!AUTH_ON) return null;
   // Once per request. actorOf, viewerOf, adminOf and the gate below all ask, and
@@ -1585,13 +1593,16 @@ export const handle = async (req, res) => {
     // It reads OUR call_events, never TeleGroup, and never gets the caller's number (src/callpop.js).
     if (req.method === 'GET' && p === '/api/calls/events') {
       const viewer = await viewerOf(req, url);
+      // patch 211 (01.12.2026, egress): every open screen asks every 3 s, so a quiet tick reads only what it must. The
+      // colleagues' names are read only when there is an event to show (callFeed asks), and the phone switch is kept
+      // for up to a minute per running copy (switching the phone channel off reaches every screen within a minute).
       const users = AUTH_ON
-        ? (await db.prepare('SELECT display_name FROM crm_users WHERE active = 1').all()).map((u) => u.display_name).filter(Boolean)
+        ? async () => (await db.prepare('SELECT display_name FROM crm_users WHERE active = 1').all()).map((u) => u.display_name).filter(Boolean)
         : USER_NAMES;
       const after = url.searchParams.has('after') ? url.searchParams.get('after') : null;
       // Can a call arrive at all? The phone channel switched on, and a source: the push secret, or
       // the TeleGroup pull's token. Without one the app asks every 5 minutes, not every 3 seconds.
-      const enabled = (await channelMode(db, 'phone')) !== 'off'
+      const enabled = (await phoneModeKept()) !== 'off'
         && Boolean(process.env[PHONE_EVENT_SECRET_ENV] || process.env.PBX_API_TOKEN);
       return json(res, 200, { enabled, ...(await callpop.callFeed(db, { after, viewer, viewerUser: await currentUser(req), users })) });
     }
@@ -1908,6 +1919,7 @@ export const handle = async (req, res) => {
                       changed_at = excluded.changed_at, changed_by = excluded.changed_by`)
           .run(id, want, nowIso(), me.name);
         process.env['CHANNEL_MODE_' + id.toUpperCase()] = want;
+        if (id === 'phone') PHONE_MODE.mode = null;   // patch 211: this copy sees the new switch at once
         return json(res, 200, { ok: true, channel: id, mode: want, live: want === 'live', by: me.name });
       }
 

@@ -35,6 +35,20 @@ saturam". HIS DECISION the same day: remove it. This reverses the suggested repl
 | HIS DECISION 27.11.2026: no Suggested reply box on Academy Inbox email cards | BUILT | The box, its route (/api/intake/<id>/suggested-reply) and its computing (mailauto pairs + suggestedReply) are gone: no reads for it. Help's how-to line and question removed |
 | HIS DECISION 27.11.2026 "Yes, remove in TC too": no Suggested reply on the Training Centre Inbox either (patch 172's) | BUILT | The box, /api/tc/inbox/suggested-reply and tcmailauto pairs + tcSuggestedReply are gone; cleanReply stays (the conversation view and the History lines use it) |
 
+## 01.12.2026 - Database traffic can not run over again - patches 211-215 (HIS PICKS 01.12: top reads "Yes, fix them", guard "B: A + byte budget", alarm "A: own meter")
+
+The Supabase org went over 5 GB of outbound traffic (24-26.11) and TA's project is restricted until 20.12. Estimates
+01.12 (code + table sizes; the database's own statistics are closed to the app's login): Intake ~110-250 MB a day, top
+three below.
+
+| Item | Status | Note |
+|---|---|---|
+| 211 The call pop-up asks every 3 s from every open screen (~1 KB a tick). A quiet tick now reads one number (the newest call event); the colleagues' names only when there is an event; the phone switch is kept a minute per running copy (saving it clears it). A ring reads only the people and waiting leads whose phone holds the caller's 8 digits, not every phone in Intake | BUILT (patch 211) | The pop-up looks and times the same. test/egress_211_callpop.test.js |
+| 212 Help videos: each request read the whole clip (~1.8 MB) from the database, also for every range request and for the subtitles, with no-store | DECIDED | |
+| 213 Training Centre Inbox: every load read all active contacts with an email and every tc_mail_auto row | DECIDED | |
+| 214 Own byte meter: the database layer adds up what it receives, one row a day per source; a daily email to Ritvars at 2.5 GB and 4 GB of the org's month (cycle from the 20th) | DECIDED | |
+| 215 Guard B: a test fails a new whole-table read, a LIMIT over 500, a new or faster cron, a poll under 30 s or a binary read in a request; plus a byte budget per main route on a database seeded at 10x | DECIDED | |
+
 ## 30.11.2026 - Less database traffic on the Training Centre Inbox - patch 205 (PICKED 30.11: Supabase "B: stay Free, cut traffic")
 
 | Item | Status |

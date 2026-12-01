@@ -115,7 +115,10 @@ export function isOperator(operator, viewer) {
 export async function whoIsCalling(db, callerNum) {
   const t = tail(callerNum);
   if (t.length < 7) return { kind: 'unknown', isNew: true, last4: digits(callerNum).slice(-4) || null };
-  const people = await db.prepare('SELECT id, name, status, owner, phone FROM people WHERE phone IS NOT NULL').all();
+  // patch 211 (01.12.2026, egress): only the people whose phone holds these 8 digits in order (a superset of the exact
+  // rule below, the same LIKE as the matcher in src/identity.js), not every phone in Intake on every ring
+  const like = `%${[...t].join('%')}%`;
+  const people = await db.prepare('SELECT id, name, status, owner, phone FROM people WHERE phone IS NOT NULL AND phone LIKE ?').all(like);
   const p = people.find((x) => tail(x.phone) === t);
   if (p) {
     const note = await db.prepare(`SELECT body, occurred_at FROM events WHERE person_id = ? AND origin = 'manual'
@@ -127,7 +130,7 @@ export async function whoIsCalling(db, callerNum) {
       nextStep: task ? task.label : null, nextStepAt: task ? task.due_at : null };
   }
   const waiting = await db.prepare(`SELECT id, contact_name, contact_phone, received_at FROM inbound
-    WHERE state = 'new' AND contact_phone IS NOT NULL ORDER BY received_at DESC`).all();
+    WHERE state = 'new' AND contact_phone IS NOT NULL AND contact_phone LIKE ? ORDER BY received_at DESC`).all(like);
   const w = waiting.find((x) => tail(x.contact_phone) === t);
   if (w) return { kind: 'lead', isNew: true, inboundId: Number(w.id), name: w.contact_name || null, since: w.received_at };
   const n3 = await n3Names(db, callerNum);
@@ -149,11 +152,16 @@ export async function callFeed(db, { after = null, viewer = '', viewerUser = nul
   const top = await db.prepare('SELECT MAX(id) n FROM call_events').get();
   const last = Number((top && top.n) || 0);
   if (after === null || after === undefined || after === '' || !Number.isFinite(Number(after))) return { last, events: [] };
+  // patch 211 (01.12.2026, egress): nothing newer than what this screen has seen = nothing more to read. Most ticks end here.
+  if (last <= Number(after)) return { last: Number(after), events: [] };
   const since = new Date(now.getTime() - FEED_MINUTES * 60000).toISOString();
   const rows = await db.prepare(`SELECT id, call_id, event, at, queue, caller_num, operator, extension FROM call_events
     WHERE id > ? AND received_at >= ? ORDER BY id LIMIT 50`).all(Number(after), since);
   const events = [];
-  const admins = rows.length ? await adminNames(db) : [];
+  if (!rows.length) return { last: Math.max(last, Number(after)), events };
+  // the colleagues' names are needed only when there is an event to show (patch 211: a function is asked only then)
+  if (typeof users === 'function') users = await users();
+  const admins = await adminNames(db);
   for (const r of rows) {
     if (!popsUp(r.queue)) continue;     // button 3: no pop-up (14.10.2026)
     // patch 184: the person who answers that extension (Phone extensions), else TeleGroup's own name for the line
