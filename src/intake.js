@@ -19,7 +19,7 @@ import { localDate, localMidnight } from './bizday.js';
 import { SIS_HOLDS_SQL, SIS_DRAFT_SQL } from './lifecycle.js';
 import { REAL_PEOPLE } from './realpeople.js';
 import { rangesSql } from './yearscope.js';
-import { markFor, markedWhy, contactKeys, MARKS } from './phonefilter.js';
+import { markFor, markedWhy, contactKeys, MARKS, phoneThread, emailKey } from './phonefilter.js';
 import { emailBodyFor, isEmailChannel, cleanEmailBody, emailShown } from './emailtext.js';
 import { n3Names } from './n3dir.js';
 import { afterOurReply, afterTheirAnswer } from './mailauto.js';   // Academy email automation (24.11.2026)
@@ -514,7 +514,7 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
   // day they write. Only one strong match counts; two is a question for a person.
   const asking = rows.filter((r) => r.state === 'new' && !r.person_id).map((r) => ({ email: r.contact_email, phone: r.contact_phone }));
   const match = asking.length ? await contactMatcher(db, asking) : null;   // patch 187: only these rows' candidates
-  const before = rows.some((r) => r.state === 'new') ? await setAsideIndex(db) : null;
+  const before = rows.some((r) => r.state === 'new') ? await setAsideIndex(db, rows.filter((r) => r.state === 'new')) : null;
   for (const r of rows) {
     // ONE RULE (14.10.2026): a card can be marked when it has a number or an address; a set-aside card says its mark;
     // a waiting card from somebody set aside before says when and by whom ("comes back")
@@ -619,9 +619,17 @@ export async function callsTodayFromPeople(db, { now = new Date() } = {}) {
 // in the Inbox like anyone new, and the card says "Set aside before: dd.mm, who, reason". Matched on the same keys as a mark
 // (the number's last 8 digits, the address); only what a PERSON set aside counts (state archived), never a filter.
 // Returns a lookup for one waiting row: the newest set-aside of an EARLIER card of the same number or address.
-async function setAsideIndex(db) {
+// ONLY THE SET-ASIDE CARDS THE WAITING ONES CAN POINT AT (patch 216, 01.12.2026, Supabase egress, his pick "fix the top reads"):
+// this read every set-aside card in Intake on every Inbox load (~570 KB, growing with the inbound table). The database now
+// returns the set-aside cards whose address is one of the waiting cards' or whose number holds a waiting number's 8 digits in
+// order (the patch 187 LIKE): always a superset of what the keys below match, so every "Set aside before" stays the same.
+async function setAsideIndex(db, waiting = []) {
+  const emails = [...new Set(waiting.map((r) => emailKey(r.contact_email)).filter(Boolean).map((k) => k.slice('email:'.length)))];
+  const phones = [...new Set(waiting.map((r) => phoneThread(r.contact_phone)).filter(Boolean).map((k) => `%${[...k.slice('phone:'.length)].join('%')}%`))];
+  if (!emails.length && !phones.length) return () => null;
+  const ors = [...(emails.length ? [`LOWER(TRIM(contact_email)) IN (${emails.map(() => '?').join(',')})`] : []), ...phones.map(() => 'contact_phone LIKE ?')];
   const aside = await db.prepare(`SELECT id, contact_phone, contact_email, processed_at, processed_by, archive_reason FROM inbound
-    WHERE state = 'archived' ORDER BY processed_at DESC, id DESC`).all();
+    WHERE state = 'archived' AND (${ors.join(' OR ')}) ORDER BY processed_at DESC, id DESC`).all(...emails, ...phones);
   const byKey = new Map();
   for (const a of aside) {
     for (const k of contactKeys({ phone: a.contact_phone, email: a.contact_email })) {
