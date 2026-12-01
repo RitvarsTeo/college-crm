@@ -10,14 +10,20 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, pgUrl } from './db.js';
+import { meterFlush, setDefaultSource } from './meter.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let opened = null;
 
-export function cronDb(env = process.env) {
+// patch 214: `source` names the cron for the byte meter (src/meter.js); each cron is its own function, so it is the
+// running copy's default. What earlier runs of this copy counted is written when the next run opens (at most once a minute).
+export async function cronDb(env = process.env, source = null) {
   if (pgUrl() && !env.CRM_PG_SCHEMA) {
-    return Promise.reject(new Error('Missing required environment variable CRM_PG_SCHEMA'));
+    throw new Error('Missing required environment variable CRM_PG_SCHEMA');
   }
+  if (source) setDefaultSource(source);
   opened ||= openDb(env.CRM_DB || path.join(ROOT, 'data', 'crm.db'));
-  return opened;
+  const db = await opened;
+  await meterFlush(db);
+  return db;
 }

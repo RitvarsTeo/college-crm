@@ -401,6 +401,12 @@
     "Ritvars",
     "Marina"
   ],
+  "egressAlarm": {
+    "to": [
+      "Ritvars"
+    ],
+    "_note": "Patch 214 (01.12.2026, his pick 'A: own meter'): who gets the email when the Supabase organisation's database traffic passes 2.5 GB and 4 GB in a billing month (from the 20th). Display names of active accounts; the address is read from the account, never written here. src/egressreport.js"
+  },
   "_admins": "The three admins are Aigars, Ritvars and Marina. Admin is a LEVEL OF ACCESS, and the prototype has no login, so picking a name in the sidebar is a setting and not an identity check. Being an admin is not the same as being able to read the feedback inbox - see feedbackReaders, which is deliberately a shorter list.",
   "historyHonesty": "There is no login in this prototype. Who you are is a setting in the sidebar, not a check. The admin rule is shown so it can be judged, not enforced - that waits for authentication.",
   "editPolicy": {

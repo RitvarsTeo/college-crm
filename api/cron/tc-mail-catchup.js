@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   // in the working day gmail-poll reads training@ itself
   if (inWorkHours()) { sendJson(res, 200, { ok: true, ran: false, job: 'tc-mail-catchup', why: 'inside 08:00-17:00: gmail-poll reads it' }); return; }
   try {
-    const db = await cronDb();
+    const db = await cronDb(process.env, 'cron:tc-mail-catchup');
     if (!(await tcMailCatchingUp(db))) { sendJson(res, 200, { ok: true, ran: false, job: 'tc-mail-catchup', why: 'caught up' }); return; }
     const out = await syncTcMail(db);
     sendJson(res, out.ok ? 200 : 502, { job: 'tc-mail-catchup', ...out });

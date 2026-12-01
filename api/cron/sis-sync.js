@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const db = await cronDb();
+    const db = await cronDb(process.env, 'cron:sis-sync');
     const result = await syncSis(db);
     if (result.ran) {
       console.log(`[sis] since ${result.since || 'the start'}: fetched ${result.fetched}, stored ${result.stored}, `

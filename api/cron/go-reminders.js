@@ -15,7 +15,7 @@ export default async function handler(req, res) {
   const auth = authoriseCron(req.headers && req.headers.authorization);
   if (!auth.ok) { sendJson(res, auth.status, { error: auth.error }); return; }
   try {
-    const db = await cronDb();
+    const db = await cronDb(process.env, 'cron:go-reminders');
     const out = await sendReminders(db, (code) => openCounts(db, code), (mail) => sendMail(db, mail));
     sendJson(res, 200, { job: 'go-reminders', ...out });
   } catch (err) {

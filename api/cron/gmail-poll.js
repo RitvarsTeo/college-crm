@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     // syncGmail, not runPoll: runPoll only reads; syncGmail puts every message through the gmail
     // adapter into New Leads, keeps the since-last-run bookmark, and reads the channel switch
     // (Channels screen first, CHANNEL_MODE_GMAIL second). Fixed 30.09.2026 (Session C, C3).
-    const result = await syncGmail(await cronDb());
+    const result = await syncGmail(await cronDb(process.env, 'cron:gmail-poll'));
     sendJson(res, result.ok || result.ran === false ? 200 : 502, { channel: 'gmail', mailbox: MAILBOX, ...result });
   } catch (err) {
     // Never echo the message: a Google error can quote the request.

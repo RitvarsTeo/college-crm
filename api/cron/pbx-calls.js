@@ -37,7 +37,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const db = await cronDb();
+    const db = await cronDb(process.env, 'cron:pbx-calls');
     const result = await syncPbx(db);
     if (result.ran) {
       // Riga times, because that is the clock the window was built on

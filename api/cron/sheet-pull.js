@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   const auth = authoriseCron(req.headers && req.headers.authorization);
   if (!auth.ok) { sendJson(res, auth.status, { error: auth.error }); return; }
   try {
-    const db = await cronDb();
+    const db = await cronDb(process.env, 'cron:sheet-pull');
     const result = await pullSheet(db, { cfg: CFG, edu });
     if (result.ran) console.log(`[sheet] rows ${result.rows}: created ${result.created}, linked ${result.linked}, fields ${result.fields}, moved ${result.moved}, kept ${result.keptIntake}`);
     sendJson(res, 200, result);

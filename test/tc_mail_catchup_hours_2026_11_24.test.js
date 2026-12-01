@@ -17,7 +17,7 @@ test('scheduled every 10 minutes round the clock, five minutes off gmail-poll; t
 });
 
 test('the route: cron secret first, nothing in the working day, nothing once caught up, then training@ only', () => {
-  const auth = SRC.indexOf('authoriseCron('), day = SRC.indexOf('if (inWorkHours())'), db = SRC.indexOf('cronDb()');
+  const auth = SRC.indexOf('authoriseCron('), day = SRC.indexOf('if (inWorkHours())'), db = SRC.indexOf('cronDb(');
   const caught = SRC.indexOf('tcMailCatchingUp(db)'), read = SRC.indexOf('syncTcMail(db)');
   assert.ok(auth > 0 && auth < day && day < db && db < caught && caught < read, 'secret, hours, database, caught up?, read');
   assert.doesNotMatch(SRC, /syncGmail|syncSent|syncOwn|readMailbox/, 'nothing but training@');

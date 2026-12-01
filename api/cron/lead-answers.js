@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     return;
   }
   try {
-    const result = await retryLeadAnswers(await cronDb());
+    const result = await retryLeadAnswers(await cronDb(process.env, 'cron:lead-answers'));
     console.log(`[lead-answers] tried ${result.tried}, filled ${result.filled}, still pending ${result.pending}`);
     sendJson(res, 200, result);
   } catch {

@@ -35,7 +35,7 @@ for (const [file, channel] of [['pbx-calls', 'phone'], ['gmail-poll', 'gmail']])
     const src = fs.readFileSync(new URL(`../api/cron/${file}.js`, import.meta.url), 'utf8');
     const gate = src.indexOf('if (!inWorkHours())');
     assert.ok(gate > 0, 'the cron checks the working day');
-    assert.ok(gate < src.indexOf('cronDb()'), 'before the database is opened');
+    assert.ok(gate < src.indexOf('cronDb('), 'before the database is opened');
     assert.ok(gate > src.indexOf('authoriseCron('), 'after the cron secret is checked');
     assert.ok(src.includes(`channel: '${channel}', why: 'outside 08:00-17:00 Latvian time'`));
   });

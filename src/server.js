@@ -97,6 +97,7 @@ import { whatsappForwardGate, receiveTcWhatsApp, tcInbox, tcInboxDone, tcInboxWa
 import * as tcpeople from './tcpeople.js';
 import * as tcpic from './tcpic.js';
 import * as tchome from './tchome.js';
+import { meterFlush, withSource, sourceOf } from './meter.js';
 
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -1154,7 +1155,16 @@ async function openTask(id) {
   return await db.prepare('SELECT * FROM tasks WHERE person_id = ? AND done_at IS NULL ORDER BY due_at ASC').get(id);
 }
 
+// THE BYTE METER (patch 214, 01.12.2026; src/meter.js): every request's reads are counted under its route group, and what is
+// counted is written at most once a minute per running copy, before the request is answered (never after: a finished
+// function on Vercel may be frozen).
 export const handle = async (req, res) => {
+  await meterFlush(db);
+  let at = '/'; try { at = new URL(req.url, 'http://localhost').pathname; } catch { at = '/'; }
+  return withSource(sourceOf(at), () => handleRequest(req, res));
+};
+
+const handleRequest = async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   // ONE TRAILING SLASH ON AN API PATH IS THE SAME PATH (14.10.2026): /api/inbound/phone-event/ answered "not signed in"
   // because only the exact path is open before sign-in, and a provider that adds the slash was locked out. Read the

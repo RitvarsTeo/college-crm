@@ -1,3 +1,4 @@
+import { meterRows } from './meter.js';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -1313,6 +1314,16 @@ CREATE TABLE IF NOT EXISTS tc_go_stage2 (
   loaded_at TEXT NOT NULL,
   loaded_by TEXT
 );
+
+-- THE BYTE METER (patch 214, 01.12.2026, his pick "A: own meter"; src/meter.js): what the database sent, estimated, one row a
+-- day per source (route group, cron, or what the PC adds: backups, ta). Added to at most once a minute per running copy.
+CREATE TABLE IF NOT EXISTS egress_meter (
+  day TEXT NOT NULL,               -- Riga date, YYYY-MM-DD
+  source TEXT NOT NULL,
+  bytes BIGINT NOT NULL DEFAULT 0,
+  calls INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, source)
+);
 `;
 
 // A test opens this in memory. The server opens a file, because a prototype that
@@ -1386,8 +1397,8 @@ class Statement {
 
   // These are async because the interface must be, not because SQLite is. Under
   // SQLite the work is done by the time the promise is returned.
-  async get(...params) { return this.compiled().get(...params); }
-  async all(...params) { return this.compiled().all(...params); }
+  async get(...params) { const r = this.compiled().get(...params); meterRows(r); return r; }
+  async all(...params) { const r = this.compiled().all(...params); meterRows(r); return r; }
   async run(...params) { return this.compiled().run(...params); }
 }
 
@@ -1584,8 +1595,8 @@ class PgStatement {
     return this.text;
   }
   async query(params) { return this.db.query(this.translated(), params.map(pgParam)); }
-  async get(...params) { return (await this.query(params)).rows[0]; }
-  async all(...params) { return (await this.query(params)).rows; }
+  async get(...params) { const r = (await this.query(params)).rows; meterRows(r); return r[0]; }   // patch 214: counted
+  async all(...params) { const r = (await this.query(params)).rows; meterRows(r); return r; }
   async run(...params) {
     const r = await this.query(params);
     if (this.explicitId && IDENTITY_TABLES.has(this.insertTable)) {

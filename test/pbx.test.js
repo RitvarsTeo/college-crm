@@ -407,7 +407,8 @@ test('both poller routes exist and bundle what they need; the schedule waits for
     { path: '/api/cron/tc-mail-catchup', schedule: '5,15,25,35,45,55 * * * *' },
     { path: '/api/cron/lead-answers', schedule: '45 5 * * *' },   // C2 + C7, 30.09.2026
     { path: '/api/cron/sheet-pull', schedule: '0 * * * *' },     // Q89: the admissions sheet, every hour (Pro team since 13.10.2026)
-    { path: '/api/cron/go-reminders', schedule: '*/10 6-15 * * *' }]);   // patch 152: the two deadline reminders
+    { path: '/api/cron/go-reminders', schedule: '*/10 6-15 * * *' },   // patch 152: the two deadline reminders
+    { path: '/api/cron/egress-report', schedule: '30 6 * * *' }]);   // patch 214: the database traffic alarm, once a day
   for (const f of ['pbx-calls.js', 'sis-sync.js', 'gmail-poll.js']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'api', 'cron', f)), f + ' must exist');
   }
