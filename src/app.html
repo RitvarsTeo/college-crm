@@ -12072,7 +12072,7 @@ function tcInstallNav() {
   const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function';
   after.insertAdjacentHTML('afterend', `<div class="cnav tcnav" role="navigation" aria-label="Training Centre">
     <a href="#/tc" data-c="tc-home" title="The year in figures, and your week">${C_ICON.home}<span>Home</span></a>
-    <a href="#/tc/inbox" data-c="tc-inbox" title="WhatsApp to the Training Centre, +371 6244 4609">${C_ICON.inbox || C_ICON.home}<span>Inbox</span><span class="pill" id="tcInboxN" hidden></span></a>
+    <a href="#/tc/inbox" data-c="tc-inbox" title="WhatsApp to the Training Centre, +371 6244 4609 and +371 6739 9999">${C_ICON.inbox || C_ICON.home}<span>Inbox</span><span class="pill" id="tcInboxN" hidden></span></a>
     <a href="${week ? '#/tc/week' : '#/tc/next'}" data-c="tc-plan" title="My week, the Season and the Grand Opening">${C_ICON.next}<span>Plan</span></a>
     <a href="#/tc/companies" data-c="tc-companies" title="The companies and the Client book">${T_ICON.co}<span>Clients</span></a>
     <a href="#/tc/help" data-c="tc-help" class="c-navfoot">${C_ICON.help}<span>Help center</span></a></div>`);
@@ -13204,7 +13204,7 @@ function tcInboxDraw() {
     : cStateLine(c.late ? 'late' : 'new', cAgo(c.at), '', fmtDateTime(c.at));
   const card = (c) => { const mail = c.kind === 'email'; return `<div class="c-jp row ib-card c-rail c-rail-${live ? 'due' : 'due'}${T_INOPEN.has(c.key) ? ' is-open' : ''}" data-k="${esc(c.key)}">
       <div class="ib-top"><b class="c-reach">${mail ? mailWho(c) : who(c)}</b></div>
-      <small class="ib-ch" style="--src:${mail ? C_SRC_COLOUR.email : C_SRC_COLOUR.whatsapp}"><i></i>${mail ? 'Email' : 'WhatsApp'}</small>
+      <small class="ib-ch" style="--src:${mail ? C_SRC_COLOUR.email : C_SRC_COLOUR.whatsapp}"><i></i>${mail ? 'Email' : `WhatsApp${c.to ? ` to ${esc(c.to)}` : ''}`}</small>
       ${convo(c, mail)}
       ${mail ? (c.person || c.name ? `<div class="ib-tags"><span class="ib-kind">${esc(c.email)}</span></div>` : '')
         : c.person || c.name ? `<div class="ib-tags"><span class="ib-kind">${cTelLink({ phone: tcWaNum(c.number) }) || esc(c.number)}</span></div>` : ''}
@@ -13218,7 +13218,7 @@ function tcInboxDraw() {
   const M = D.mail || {};
   // patch 169: or a one-time link for the person who holds training@'s password ("one click and done"), shown once here
   const connect = M.mailbox && !M.connected && isAdmin() ? `<button type="button" class="btn ghost" onclick="location.href='/api/tc/mail/connect'">Connect training@</button><button type="button" class="btn ghost" onclick="tcMailLink(this)">Make a link for training@</button>` : '';
-  $('#view').innerHTML = `<p class="c-crumb">Training Centre · WhatsApp +371 6244 4609 · training@novikontas.org</p><div class="c-head"><div><h1>Inbox</h1></div>${connect}
+  $('#view').innerHTML = `<p class="c-crumb">Training Centre · WhatsApp +371 6244 4609 and +371 6739 9999 · training@novikontas.org</p><div class="c-head"><div><h1>Inbox</h1></div>${connect}
     <input type="search" class="ib-search" id="tcInSearch" placeholder="Find a name, email, phone or word" aria-label="Find a conversation" value="${esc(T_INQ)}"
       onkeydown="if(event.key==='Enter'){T_INQ=this.value.trim();viewTcInbox(T_IN.handled)}" onsearch="T_INQ=this.value.trim();viewTcInbox(T_IN.handled)">
     <div class="c-seg p-view" role="group" aria-label="Show"><button aria-pressed="${live}" onclick="location.hash='#/tc/inbox'">Waiting</button><button aria-pressed="${!live}" onclick="location.hash='#/tc/inbox/handled'">Handled</button></div></div>${T_IN.link ? tcMailLinkBox(T_IN.link) : ''}${T_INQ ? `<p class="c-crumb">${tcN(D.cards.length)} ${D.cards.length === 1 ? 'conversation' : 'conversations'} with "${esc(T_INQ)}" · <button type="button" class="ib-more" onclick="T_INQ='';viewTcInbox(T_IN.handled)">Clear</button></p>` : ''}${board}`;
