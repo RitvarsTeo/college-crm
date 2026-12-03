@@ -85,3 +85,23 @@ test('the every-minute phone job runs it first, on its own, so the failing pull 
   const src = fs.readFileSync(path.join(ROOT, 'src', 'phoneevent.js'), 'utf8');
   assert.match(src, /ORDER BY a\.at LIMIT \$\{NO_END_BATCH\}/, 'a bounded read');
 });
+
+// THE 48 HISTORY CALLS FROM TELEGROUP'S EXPORT (loaded 02.12.2026, uniqueid xls:<time>:<caller>) live in pbx_calls only, with no
+// call events: the 2-hour rule reads only answered call events, so it never touches, counts or settles them again (MASTER 03.12).
+test('history rows from the TeleGroup export (xls:%) are never touched or counted by the 2-hour rule', async () => {
+  const db = await openDb(':memory:');
+  const note = 'History from the TeleGroup export (13.11-23.11), loaded 02.12.2026';
+  await db.prepare(`INSERT INTO pbx_calls (uniqueid, called_at, queue, caller_num, picked_up, operator_name, person_id, inbound_id, inserted_at, duration_sec, talk_sec, note)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run('xls:2026-11-30T10:00:00:20000021', ago(48 * 60), Q, '20000021', 1, 'Laura Šķirmante', null, null, ago(10), 90, 60, note);
+  await db.prepare(`INSERT INTO pbx_calls (uniqueid, called_at, queue, caller_num, picked_up, operator_name, person_id, inbound_id, inserted_at, duration_sec, talk_sec, note)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run('xls:2026-11-30T11:00:00:20000022', ago(47 * 60), Q, '20000022', 0, null, null, null, ago(10), 30, 0, note);
+  await answered(db, 'c.live', ago(150), ago(149), '+37120000031');   // one live answered call with no end, beside them
+  const before = await db.prepare("SELECT uniqueid, picked_up, operator_name, duration_sec, talk_sec, inbound_id, note FROM pbx_calls WHERE uniqueid LIKE 'xls:%' ORDER BY uniqueid").all();
+  const r = await settleCallsWithoutEnd(db, { now: NOW });
+  assert.deepEqual(r, { settled: 1, history: 0 }, 'only the live call is settled');
+  const after = await db.prepare("SELECT uniqueid, picked_up, operator_name, duration_sec, talk_sec, inbound_id, note FROM pbx_calls WHERE uniqueid LIKE 'xls:%' ORDER BY uniqueid").all();
+  assert.deepEqual(after, before, 'the history rows are unchanged');
+  assert.equal(Number((await db.prepare("SELECT COUNT(*) n FROM call_events WHERE call_id LIKE 'xls:%'").get()).n), 0, 'no call events made up for them');
+  assert.deepEqual(await settleCallsWithoutEnd(db, { now: NOW }), { settled: 0, history: 0 }, 'a second run settles nothing again');
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM pbx_calls').get()).n), 3);
+});
