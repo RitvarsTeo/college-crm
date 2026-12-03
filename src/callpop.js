@@ -13,7 +13,7 @@
 // Intake user); the others are told only that it was taken, so their card can close. Answered by
 // a name Intake does not know, it stays with everybody.
 
-import { personFor } from './phoneext.js';
+import { personFor, shownName } from './phoneext.js';
 import fs from 'node:fs';
 import { markFor } from './phonefilter.js';
 import { n3Names } from './n3dir.js';
@@ -165,7 +165,7 @@ export async function callFeed(db, { after = null, viewer = '', viewerUser = nul
   for (const r of rows) {
     if (!popsUp(r.queue)) continue;     // button 3: no pop-up (14.10.2026)
     // patch 184: the person who answers that extension (Phone extensions), else TeleGroup's own name for the line
-    const op = (await personFor(db, r.extension)) || r.operator || null;
+    const op = (await personFor(db, r.extension)) || (r.operator ? await shownName(db, r.operator) : null);   // patch 220: corrected spelling
     const mine = op ? isOperator(op, viewer) : false;
     // Q94: that line's people only (signed in: by email), never an admin
     if (!mine && !seesLine(viewerUser && viewerUser.email ? { name: viewer, email: viewerUser.email, isAdmin: viewerUser.role === 'admin' } : viewer, r.queue, admins)) continue;

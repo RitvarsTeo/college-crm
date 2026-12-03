@@ -45,6 +45,38 @@ export async function setExtension(db, { extension, person, by, at = new Date().
   return { changed: true };
 }
 
+// NAME CORRECTIONS (patch 220, his pick 03.12.2026 "Fix in Intake": her name is "Tetiana Maksimoviča", TeleGroup sends "Tetjana
+// Maksimoviča"). An admin sets the name Intake shows for a name the phone system sends (Help center > For admins > Phone extensions);
+// every change is kept with who and when. Applied where a call's answerer is stored and shown.
+const nameKey = (s) => clean(s).slice(0, 80);
+/** The name Intake shows for a name the phone system sent (itself when there is no correction). */
+export async function shownName(db, name) {
+  const k = nameKey(name);
+  if (!k) return name ?? null;
+  const r = await db.prepare('SELECT shown_name FROM pbx_names WHERE phone_name = ?').get(k);
+  return (r && r.shown_name) || name;
+}
+/** Every correction with its last changes. */
+export async function listNames(db) {
+  const set = await db.prepare('SELECT phone_name, shown_name, set_by, set_at FROM pbx_names ORDER BY phone_name').all();
+  const hist = await db.prepare('SELECT phone_name, old_name, new_name, by_name, at FROM pbx_name_history ORDER BY id DESC').all();
+  return set.map((r) => ({ phoneName: r.phone_name, shownName: r.shown_name || null, setBy: r.set_by, setAt: r.set_at,
+    history: hist.filter((h) => h.phone_name === r.phone_name).map((h) => ({ from: h.old_name || null, to: h.new_name || null, by: h.by_name, at: h.at })) }));
+}
+/** Set (or clear with '') the name shown for a phone-system name. One history line per real change. */
+export async function setName(db, { phoneName, shown, by, at = new Date().toISOString() }) {
+  const k = nameKey(phoneName);
+  if (!k) throw new Error('Which name does the phone system send?');
+  const name = nameKey(shown) || null;
+  const was = await db.prepare('SELECT shown_name FROM pbx_names WHERE phone_name = ?').get(k);
+  const before = (was && was.shown_name) || null;
+  if (was ? before === name : !name) return { changed: false };
+  if (was) await db.prepare('UPDATE pbx_names SET shown_name = ?, set_by = ?, set_at = ? WHERE phone_name = ?').run(name, by, at, k);
+  else await db.prepare('INSERT INTO pbx_names (phone_name, shown_name, set_by, set_at) VALUES (?,?,?,?)').run(k, name, by, at);
+  await db.prepare('INSERT INTO pbx_name_history (phone_name, old_name, new_name, by_name, at) VALUES (?,?,?,?,?)').run(k, before, name, by, at);
+  return { changed: true };
+}
+
 /** Stored answered calls whose answering extension has a person and whose operator is not that person yet (the back-fill). */
 export async function backfillPlan(db) {
   const rows = await db.prepare(`SELECT c.uniqueid, c.called_at, c.operator_name, e.extension, x.person_name

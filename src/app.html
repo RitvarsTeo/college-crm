@@ -15471,7 +15471,26 @@ async function viewPhoneExt() {
       <tbody>${PX.extensions.map(row).join('')}</tbody></table>`
     : '<div class="c-empty">No extension has come in from the phone system yet.</div>'}
     <datalist id="pxPeople">${PX.people.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    <p class="c-hint" id="pxErr"></p></div>`;
+    <p class="c-hint" id="pxErr"></p></div>${pxNamesSheet()}`;
+}
+// NAME CORRECTIONS (patch 220, his pick 03.12.2026 "Fix in Intake"): the phone system's spelling of a name -> the name Intake shows
+function pxNamesSheet() {
+  const L = (PX && PX.names) || [];
+  const row = (x, i) => `<tr><td>${esc(x.phoneName)}</td>
+    <td><input id="pxn${i}" value="${esc(x.shownName || '')}" placeholder="No correction" aria-label="Name shown for ${esc(x.phoneName)}"><button class="btn ghost" onclick="pxNameSave(${i}, this)">Save</button></td>
+    <td class="c-line2">${x.history.slice(0, 3).map((h) => `${esc(h.to || 'no correction')} · ${esc(h.by)} · ${esc(fmtDate(h.at))}`).join('<br>')}</td></tr>`;
+  return `<div class="c-sheet c-pad"><h2>Names from the phone system</h2>
+    <table class="ktable"><thead><tr><th>Phone system sends</th><th>Intake shows</th><th>Changes</th></tr></thead>
+    <tbody>${L.map(row).join('')}<tr><td><input id="pxnNewFrom" placeholder="Name as the phone system sends it" aria-label="Name as the phone system sends it"></td>
+      <td><input id="pxnNewTo" placeholder="Name Intake shows" aria-label="Name Intake shows"><button class="btn ghost" onclick="pxNameSave(-1, this)">Add</button></td><td></td></tr></tbody></table>
+    <p class="c-hint" id="pxnErr"></p></div>`;
+}
+async function pxNameSave(i, btn) {
+  const x = i >= 0 ? (PX.names || [])[i] : null;
+  const phoneName = x ? x.phoneName : ($('#pxnNewFrom') || {}).value, shown = (x ? $('#pxn' + i) : $('#pxnNewTo') || {}).value;
+  btn.disabled = true;
+  try { await post('/api/admin/phone-names', { phoneName, shown }); await viewPhoneExt(); }
+  catch (e) { btn.disabled = false; const er = $('#pxnErr'); if (er) er.textContent = e.message; }
 }
 async function pxSave(i, btn) {
   const x = PX && PX.extensions[i]; const el = $('#px' + i);

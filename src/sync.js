@@ -20,6 +20,7 @@ import { processTcMail } from './tcmailauto.js';
 import { onePersonFor, normEmail, normPhone, isOwnAddress } from './identity.js';
 import { knock } from './webpush.js';
 import { phoneThread } from './phonefilter.js';
+import { shownName } from './phoneext.js';
 import { logEvent, applyEdit, AUTOMATIC, MANUAL } from './history.js';
 import { fetchCalls, rowsFrom, WINDOW_MINUTES, toRigaStamp, ZONE } from '../lib/pbx.js';
 import { fetchChanged, toSisRow } from '../lib/sis.js';
@@ -176,6 +177,8 @@ export async function storeCall(db, r, mode, at, out, { historyOnly = false, eve
   const had = await db.prepare('SELECT uniqueid, duration_sec, talk_sec FROM pbx_calls WHERE uniqueid = ?').get(r.uniqueid);
   if (had) { await fillLength(db, had, r); out.seen++; return; }
   if (historyOnly) out.history = (out.history || 0) + 1;
+  // patch 220: the answerer as Intake spells them (Phone extensions > name corrections), on the call and its History line
+  if (r.operator_name) r = { ...r, operator_name: await shownName(db, r.operator_name) };
 
   let personId = null;
   let inboundId = null;

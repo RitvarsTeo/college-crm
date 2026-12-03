@@ -1572,6 +1572,18 @@ const handleRequest = async (req, res) => {
       } catch (e) { return json(res, 400, { error: e.message }); }
     }
 
+    // ------------------------------------------- name corrections (patch 220) --
+    // Admins only. POST { phoneName, shown }: the name Intake shows for a name the phone system sends ('' = no correction).
+    if (p === '/api/admin/phone-names' && req.method === 'POST') {
+      const me = await adminOf(req);
+      if (!me) return json(res, 403, { error: 'Name corrections are for admins only.' });
+      const b = await body(req, 16 * 1024);
+      try {
+        const r = await phoneExt.setName(db, { phoneName: b.phoneName, shown: b.shown, by: me.name || me.email || 'admin' });
+        return json(res, 200, { ok: true, changed: r.changed, names: await phoneExt.listNames(db) });
+      } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+
     // ------------------------------------------- phone extensions -> people (patch 184) --
     // Admins only. GET: every extension TeleGroup has sent (line name, calls, who answers it, its history) and the colleagues'
     // names to pick from. POST { extension, person }: who answers it ('' = several people / not known: the line name shows).
@@ -1579,7 +1591,7 @@ const handleRequest = async (req, res) => {
       const me = await adminOf(req);
       if (!me) return json(res, 403, { error: 'Phone extensions are for admins only.' });
       const names = async () => (await db.prepare("SELECT display_name FROM crm_users WHERE active = 1 AND display_name IS NOT NULL AND display_name <> '' ORDER BY display_name").all()).map((r) => r.display_name);
-      if (req.method === 'GET') return json(res, 200, { extensions: await phoneExt.listExtensions(db), people: await names() });
+      if (req.method === 'GET') return json(res, 200, { extensions: await phoneExt.listExtensions(db), people: await names(), names: await phoneExt.listNames(db) });
       const b = await body(req, 16 * 1024);
       try {
         const r = await phoneExt.setExtension(db, { extension: b.extension, person: b.person, by: me.name || me.email || 'admin' });

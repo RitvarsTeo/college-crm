@@ -1102,6 +1102,23 @@ CREATE TABLE IF NOT EXISTS pbx_extension_history (
   by_name TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- NAME CORRECTIONS (patch 220, his pick 03.12.2026 "Fix in Intake"): the phone system spells a colleague's name its own way
+-- ("Tetjana Maksimoviča"); an admin says the name Intake shows instead ("Tetiana Maksimoviča"). shown_name NULL = no correction.
+-- Every change is a line in pbx_name_history (src/phoneext.js).
+CREATE TABLE IF NOT EXISTS pbx_names (
+  phone_name TEXT PRIMARY KEY,
+  shown_name TEXT,
+  set_by TEXT NOT NULL,
+  set_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pbx_name_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  phone_name TEXT NOT NULL,
+  old_name TEXT,
+  new_name TEXT,
+  by_name TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 -- CONVERSATIONS THE TRAINING@ RULE LEFT TO A PERSON (patch 188, 26.11.2026): answered, but a system sender, a shared mailbox domain or
 -- two possible companies. Kept so the automation does not read the whole conversation again every run; read again only when a newer
 -- message arrives (last_at).
