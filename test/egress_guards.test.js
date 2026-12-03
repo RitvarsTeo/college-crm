@@ -41,6 +41,8 @@ const WHOLE = {
   'src/listnote.js||': [1, 'a SQL fragment (column list), not a statement'],
   'src/phoneext.js|pbx_extension_history|extension, old_person, new_person, by_na': [1, SMALL],
   'src/phoneext.js|pbx_extensions|extension, person_name, set_by, set_at': [1, SMALL],
+  'src/phoneext.js|pbx_names|phone_name, shown_name, set_by, set_at': [1, SMALL + ' (name corrections, patch 220; admin page only)'],
+  'src/phoneext.js|pbx_name_history|phone_name, old_name, new_name, by_name,': [1, SMALL + ' (their history, admin page only)'],
   'src/reports.js|${REAL_PEOPLE}|id, name, email, phone, created_at, stat': [1, 'the Reports export (by hand, admin)'],
   'src/reviewlink.js|review_links|*': [1, SMALL + ' (reviewer links)'],
   'src/server.js|channel_check,channel_check|c.channel, c.at, c.ok, c.kind, c.detail,': [1, SMALL + ' (latest check per channel)'],
