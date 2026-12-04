@@ -383,7 +383,7 @@ export async function receive(db, item) {
     else filterWhy = agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
       // patch 221 (his pick 04.12.2026 "Fix it now"): an outside person whose mail shows study signals is never set aside by
       // the study reading alone; it goes to the Inbox. Agencies, mass mail, marks and the filters above keep their say.
-      || (studySignalsFromOutside(item.email, read.why) ? null : emailStudyWhy(item.body));
+      || studyWhyFor(item.email, item.body);
   }
   const state = read.junk || filterWhy ? 'filtered' : 'new';
   // `source` records HOW this arrived. It defaults to null rather than to
@@ -1690,17 +1690,28 @@ export function emailRuleWhy({ email = null, headers = null, text = '' } = {}) {
 
 // AN OUTSIDE PERSON WITH STUDY SIGNALS (patch 221, his pick 04.12.2026 "Fix it now"; 965 such edu@ mails were set aside
 // 01.10-30.11, e.g. documents sent, an English test result). True when the sender is not one of our own domains, not Google
-// (google.com, docs.google.com) and not an automatic sender, and the suggester found study signals ("found ..."). Then the
-// study reading does not set the mail aside. Forward only: rows already set aside stay as they are.
+// (google.com, docs.google.com) and not an automatic sender, and the suggester finds study signals in the sender's OWN new
+// text (never in our quoted reply below it): a programme, study intent, education background or a question (documents,
+// tuition...). A start date or season word alone ("Autumn offer") is not enough. Then the study reading does not set the
+// mail aside. Forward only: rows already set aside stay as they are.
 const NOT_A_PERSON_DOMAINS = ['google.com', 'docs.google.com'];
-export function studySignalsFromOutside(email, suggestionWhy, cfg = CFG.emailFilter) {
+const STRONG_STUDY_SIGNAL = /programme |study intent|education background| question/;
+export function studySignalsFromOutside(email, body, cfg = CFG.emailFilter) {
   const address = String(email || '').toLowerCase().trim(), domain = address.split('@')[1] || '';
-  if (!domain || !/^found /.test(String(suggestionWhy || ''))) return false;
+  if (!domain) return false;
+  const why = extractFrom({ channel: 'gmail', text: emailNewText(String(body || '')) }).why;
+  if (!/^found /.test(why) || !STRONG_STUDY_SIGNAL.test(why)) return false;
   if (isOwnAddress(address)) return false;
   const own = ((cfg && cfg.internalDomains) || []).map((d) => String(d).toLowerCase());
   if ([...own, ...NOT_A_PERSON_DOMAINS].some((d) => domain === d || domain.endsWith('.' + d))) return false;
   if (emailFilterWhy(address, cfg)) return false;   // an automatic sender (no-reply, mailer-daemon...) is no person
   return true;
+}
+/** The study reading's verdict, except that a plain "Not about studying" never sets aside an outside person whose own text
+ *  shows study signals (patch 221). Its other verdicts (a company or supplier email...) stand as before. */
+export function studyWhyFor(email, body) {
+  const why = emailStudyWhy(body);
+  return why === 'Not about studying' && studySignalsFromOutside(email, body) ? null : why;
 }
 
 // Q31 (05.10.2026): the same rule on every channel, plus what the TEXT says it is (a Google Chat
