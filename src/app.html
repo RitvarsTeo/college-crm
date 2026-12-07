@@ -14382,9 +14382,13 @@ function mlView(base, W) {
       p.decision = p.waiting ? null : g.decision === 'invite' ? (g.way ? (p.out ? 'no' : 'invite') : null) : g.decision === 'no' ? 'no' : null;
     }
   }
-  const all = groups.flatMap((g) => g.people);
+  // A NO IS A NO (HIS RULE 07.12.2026 "Tur kur ir nē, tur ir nē!", his pick "the simplest way please"): a company this list has not
+  // decided and another director said No to shows as a No card and counts under No; display only, this list's own picks stay
+  for (const g of groups) g.theirNo = !g.decision && Array.isArray(g.noBy) && g.noBy.length > 0;
+  const all = groups.flatMap((g) => g.people), theirs = new Set(groups.filter((g) => g.theirNo).flatMap((g) => g.people));
   const postcard = groups.filter((g) => mlPostcard(g)).flatMap((g) => g.people).filter((p) => p.decision === 'invite').length;
-  return { groups: groups.filter((g) => g.people.length), figures: { todo: all.filter((p) => !p.decision).length, invite: all.filter((p) => p.decision === 'invite').length, no: all.filter((p) => p.decision === 'no').length, postcard } };
+  return { groups: groups.filter((g) => g.people.length), figures: { todo: all.filter((p) => !p.decision && !theirs.has(p)).length, invite: all.filter((p) => p.decision === 'invite').length,
+    no: all.filter((p) => p.decision === 'no' || (!p.decision && theirs.has(p))).length, postcard } };
 }
 /** One change to the working state; returns the new state (the old one is kept by the caller for Undo). */
 function mlApply(W, a) {
@@ -14417,7 +14421,8 @@ function mlSame(a, b) {
 /** Which view shows a company: Still to decide = any person not decided; Invite / No = any person with that result. */
 // an invited company whose way adds the postcard and letter (in person or by mail)
 const mlPostcard = (g) => g.decision === 'invite' && mlPrinted(g.way);
-const mlShows = (g, f) => !f || f === 'all' || (f === 'postcard' ? mlPostcard(g) && g.people.some((p) => p.decision === 'invite') : g.people.some((p) => (f === 'todo' ? !p.decision : p.decision === f)));
+// another director's No (07.12.2026) shows under No only
+const mlShows = (g, f) => !f || f === 'all' || (f === 'postcard' ? mlPostcard(g) && g.people.some((p) => p.decision === 'invite') : g.theirNo ? f === 'no' : g.people.some((p) => (f === 'todo' ? !p.decision : p.decision === f)));
 /** What the page changed against what it loaded (patch 155): each change with the value the page saw before, for the server's
  * merge onto the newest list; n = how many changes are waiting. */
 function mlChanges(W, saved, base) {
@@ -14593,6 +14598,11 @@ function tcMlDraw() {
     // THE CALENDAR CHIP (07.12.2026, picture section 3): where a calendar goes; a digital-only invite asks for a printed one too
     const calText = tcMlCal(g.key), calChip = calText ? `<span class="tcc-chip cal">${esc(calText)}</span>` : '';
     const calAsk = `<div class="tcc-ask">Also a printed invitation? <button type="button" class="tcc-yes"${tccTip('calYes')} onclick="tcMlCalYes(${esc(JSON.stringify(String(g.key)))})">Yes</button></div>`;
+    // A NO IS A NO (07.12.2026): another director's No, as a No card; Change opens it for this list's own choice
+    if (g.theirNo && !T_ML.edit.has(g.key)) {
+      return `<div class="tcml-t done no" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
+        <div class="tcml-res">✕ No · ${esc(g.noBy.join(', '))}</div>${calChip}<button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
+    }
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
       const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
       // patch 207 (his pick 30.11.2026 "Yes, fix all three"): an Invite with every person taken out invites nobody, so it reads Not invited
@@ -14680,7 +14690,7 @@ function tcMlFinish(key) {
   }
   T_ML.edit.delete(key); T_ML.open.delete(key); T_ML.bump = g.decision === 'no' ? 'no' : 'invite'; T_ML.next = '';
   const shown = tcMlShown(groups), at = shown.findIndex((x) => x.key === key);
-  const next = [...shown.slice(at + 1), ...shown.slice(0, Math.max(at, 0))].find((x) => !mlDone(x));
+  const next = [...shown.slice(at + 1), ...shown.slice(0, Math.max(at, 0))].find((x) => !mlDone(x) && !x.theirNo);
   if (next) { T_ML.open.add(next.key); T_ML.next = next.key; }
   tcMlDraw();
   tcMlAfterDone();

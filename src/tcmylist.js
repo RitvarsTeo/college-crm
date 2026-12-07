@@ -122,6 +122,7 @@ export async function myList(db, code, editor = '') {
   const cos = new Map((await cachedAll(db, 'companies', 'SELECT id, name, country, address, city FROM tc_companies WHERE archived_at IS NULL')).map((c) => [Number(c.id), c]));
   const picks = new Map((await db.prepare('SELECT company_key, decision, way FROM tc_go_company_picks WHERE sender = ?').all(String(code))).map((p) => [p.company_key, p]));
   const out = new Set((await db.prepare('SELECT stage2_id FROM tc_go_people_out WHERE out_flag = 1').all()).map((r) => Number(r.stage2_id)));
+  const noBy = await otherNos(db, code);
   const groups = new Map();
   for (const r of rows) {
     const key = keyOf(r, cos), cid = key.startsWith('id:') ? Number(key.slice(3)) : null, co = cid ? cos.get(cid) : null;
@@ -131,7 +132,7 @@ export async function myList(db, code, editor = '') {
       const coCountry = co && co.country && !/^total$/i.test(String(co.country).trim()) ? co.country : '';
       groups.set(key, { key, name: (co && co.name) || String(r.company || '').trim() || 'No company', country: coCountry || r.country || '',
         address: [co && co.address, co && co.city].filter(Boolean).join(', '), intake: Boolean(co),
-        decision: p.decision || null, way: wayNorm(p.decision, p.way), people: [] });
+        decision: p.decision || null, way: wayNorm(p.decision, p.way), noBy: noBy.get(key) || [], people: [] });
     }
     const g = groups.get(key), isOut = out.has(Number(r.id)), fresh = Boolean(Number(r.fresh));
     // an Invite reaches somebody only once its way is picked: until then its people are still to decide (the audit, 12.11.2026);
@@ -144,6 +145,8 @@ export async function myList(db, code, editor = '') {
   }
   const list = [...groups.values()].sort((a, b) => b.people.length - a.people.length || a.name.localeCompare(b.name, 'lv'));
   const all = list.flatMap((g) => g.people);
+  // a person still to decide here whose company another director said No to counts under No (his rule 07.12.2026)
+  const theirNo = new Set(list.filter((g) => g.noBy.length && !g.decision).flatMap((g) => g.people));
   const version = await versionOf(db, code);
   let draft = null;
   if (editor) {
@@ -159,9 +162,26 @@ export async function myList(db, code, editor = '') {
   const shared = Wv.list.map((x) => ({ ...x, mine: x.from === code, likelyYou: x.from !== code && likely({ company: x.company, email: x.email }, x.from)[0] === code }));
   return { code, name: (S2().find((s) => s.code === code) || {}).name || code, people: all.length, companies: list.length, passedToYou: P.passedToYou, shared,
     owners: S2().map((s) => ({ code: s.code, name: s.name || s.code })),
-    figures: { todo: all.filter((p) => !p.decision).length, invite: all.filter((p) => p.decision === 'invite').length, no: all.filter((p) => p.decision === 'no').length },
+    figures: { todo: all.filter((p) => !p.decision && !theirNo.has(p)).length, invite: all.filter((p) => p.decision === 'invite').length,
+      no: all.filter((p) => p.decision === 'no' || (!p.decision && theirNo.has(p))).length },
     groups: list, version, draft };
 }
+
+// A NO IS A NO (HIS RULE 07.12.2026, "Tur kur ir nē, tur ir nē!", and his pick "the simplest way please" = picture A): a company
+// that another director marked No is no longer "still to decide" on this list. It shows as a No card ("✕ No · <that director>"),
+// counts under No, and Change opens it for this director's own choice. Display only: nothing is written, this list's own picks
+// stay as they are, and a person on it is never sent anything because of it (the send reads this list's own decisions only).
+/** Map company_key -> [names of the OTHER directors who marked it No], in list order. */
+export async function otherNos(db, code) {
+  const names = new Map(S2().map((s) => [s.code, s.name || s.code]));
+  const order = new Map(S2().map((s, i) => [s.code, i]));
+  const rows = (await db.prepare("SELECT sender, company_key FROM tc_go_company_picks WHERE decision = 'no' AND sender <> ?").all(String(code)))
+    .filter((r) => names.has(r.sender)).sort((a, b) => order.get(a.sender) - order.get(b.sender));
+  const out = new Map();
+  for (const r of rows) { if (!out.has(r.company_key)) out.set(r.company_key, []); out.get(r.company_key).push(names.get(r.sender)); }
+  return out;
+}
+
 
 /** The state the page works on, read from what is saved: { picks: { key: { decision, way } }, out: [ids], moves: {}, settled: [] }.
  * settled = the new people (added after their company was decided) whose company the owner pressed Done on. */
@@ -719,5 +739,6 @@ export const printedOn = (lists) => (lists || []).some((l) => l.decision === 'in
 /** What is still open on a list, for the deadline reminders (patch 152): companies with anyone still to decide, people passed to it. */
 export async function openCounts(db, code) {
   const L = await myList(db, code);
-  return { companies: L.groups.filter((g) => g.people.some((p) => !p.decision)).length, passed: (L.passedToYou || []).length };
+  // a company another director said No to is not open here (his rule 07.12.2026, "Tur kur ir nē, tur ir nē!")
+  return { companies: L.groups.filter((g) => !(g.noBy.length && !g.decision) && g.people.some((p) => !p.decision)).length, passed: (L.passedToYou || []).length };
 }

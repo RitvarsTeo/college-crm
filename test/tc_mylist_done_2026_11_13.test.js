@@ -32,7 +32,7 @@ test('a company stays open until Done; Done folds it to its result with Change, 
   assert.ok(d.includes('T_ML.undo.push(mlClone(T_ML.W));') && d.includes('tcMlMarkDirty();'), 'the same unsaved / undo rules');
   assert.ok(APP.includes("<button type=\"button\" class=\"btn tcml-donebtn\"${tcMlTip('done')} ${mlDecided(g) ? '' : 'disabled'} onclick=\"tcMlFinish("), 'Done only when the decision is complete');
   assert.ok(f.includes('if (!g || !mlDecided(g)) return;') && f.includes("T_ML.edit.delete(key); T_ML.open.delete(key); T_ML.bump = g.decision === 'no' ? 'no' : 'invite';"));
-  assert.ok(f.includes('.find((x) => !mlDone(x));') && f.includes('T_ML.open.add(next.key)'));
+  assert.ok(f.includes('.find((x) => !mlDone(x) && !x.theirNo);') && f.includes('T_ML.open.add(next.key)'));
   assert.ok(APP.includes("filter: 'all'"), 'his pick B stays: All on by default');
 });
 
