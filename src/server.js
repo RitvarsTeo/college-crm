@@ -80,6 +80,7 @@ import * as tcgoogle from './tcgoogle.js';
 import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
 import * as npReasons from './npreasons.js';
+import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -305,8 +306,10 @@ async function finishGmail(req, res, url, code) {
   if (got.mailbox !== mailbox) {
     return gmailPage(res, 400, false, `You signed in as ${htmlEscape(got.mailbox || 'another account')}. Only ${mailbox} can be connected. Open the link again and choose ${mailbox}.`);
   }
-  await gmailB.saveGmailRefreshToken(db, got.refreshToken, process.env);
-  return gmailPage(res, 200, true, `${mailbox} is connected to Intake, read-only. You can close this page.`);
+  // the granted scope is kept beside the token: sending from edu@ needs gmail.send in it (HIS PICK 07.12.2026, src/edusend.js)
+  await gmailB.saveGmailRefreshToken(db, got.refreshToken, process.env, { scope: got.scope });
+  const canSend = String(got.scope || '').split(/\s+/).includes(gmailB.EDU_SEND_SCOPE);
+  return gmailPage(res, 200, true, `${mailbox} is connected to Intake, ${canSend ? 'to read and to send' : 'read-only'}. You can close this page.`);
 }
 
 // The same school typed two ways is one value (config.educationAliases), as the 24.09 import did.
@@ -1016,6 +1019,8 @@ async function personRow(id, viewer) {
   p.timeline = [...shown, ...(await messagesFor(db, id))]
     .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
   p.conversation = await conversationFor(db, id);   // the Email conversation box (the owner's pick B, 20.11.2026)
+  // the reply box under it (HIS PICK 07.12.2026, option A): on only when edu@ is connected with gmail.send; no network
+  try { p.eduSend = await eduSend.composeState(db, id); } catch { p.eduSend = { on: false, why: eduSend.OFF }; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -2556,6 +2561,16 @@ const handleRequest = async (req, res) => {
       const r = await npReasons.confirmReason(db, CONFIG, id, { reason: b.reason, note: b.note, by: await actorOf(req, b), at: nowIso() });
       if (r.error) return json(res, r.status || 400, { error: r.error });
       return json(res, 200, r);
+    }
+    // WRITE FROM EDU@ (HIS PICK 07.12.2026, section 3 option A, src/edusend.js): POST /api/people/<id>/email {text}, behind
+    // sign-in and the Academy area like the rest. Off until edu@ is connected with gmail.send: 409, nothing recorded.
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/email$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req, 64 * 1024);
+      const r = await eduSend.sendFromEdu(db, id, { text: typeof b.text === 'string' ? b.text : '', by: await actorOf(req, b) });
+      if (r.status !== 200) return json(res, r.status, { error: r.error });
+      return json(res, 200, { ok: true, reply: r.reply, closedAnswer: r.closedAnswer, person: await personRow(id, await actorOf(req, b)) });
     }
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/undo-auto$/.test(p)) {
       const b = await body(req);

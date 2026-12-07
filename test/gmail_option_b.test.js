@@ -99,7 +99,8 @@ test('B: an admin gets a link; opening it needs no Intake account and asks Googl
   assert.match(link, /\/api\/auth\/gmail\/connect\?invite=/);
   const { cookie, to, r } = await openLink(link);
   assert.equal(to.origin + to.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
-  assert.equal(to.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly');
+  // 07.12.2026 (write from edu@, HIS PICK): the connect asks for reading and sending; intentional change of this pin
+  assert.equal(to.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send');
   assert.equal(to.searchParams.get('access_type'), 'offline');
   assert.equal(to.searchParams.get('prompt'), 'consent');
   assert.equal(to.searchParams.get('login_hint'), 'edu@novikontas.org');

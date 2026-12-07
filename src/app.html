@@ -1865,6 +1865,12 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-cb small{display:block;font-size:11.5px;font-weight:700;color:var(--t3);margin-bottom:2px;white-space:normal}
   html.ui-c .c-cb.in{background:var(--rule2,#f1f4f7);border-top-left-radius:4px}
   html.ui-c .c-cb.out{background:#e3f3fb;margin-left:auto;border-top-right-radius:4px}
+  /* write from edu@ (HIS PICK 07.12.2026, option A): the reply box under the conversation */
+  html.ui-c .c-reply{margin:12px 16px 14px;padding-top:12px;border-top:1px solid var(--rule)}
+  html.ui-c .c-reply-ft{display:flex;gap:6px;align-items:baseline;font-size:12.5px;color:var(--t3);margin-bottom:6px} html.ui-c .c-reply-ft b{color:var(--ink);font-weight:600}
+  html.ui-c .c-reply-ft .c-reply-to{margin-left:auto}
+  html.ui-c .c-reply textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;border:1px solid var(--rule);border-radius:10px;padding:10px;resize:vertical}
+  html.ui-c .c-reply-acts{display:flex;gap:10px;align-items:center;margin-top:8px} html.ui-c .c-reply-acts .c-hint{margin:0}
   html.ui-c .c-st-answered{color:#1b7a43;font-weight:700} html.ui-c .c-st.c-st-answered .c-st-w{color:#1b7a43;background:none} html.ui-c .c-st-answered .c-st-d{font-weight:600;color:var(--t3)}
   html.ui-c .c-yr{display:inline-block;font-size:11.5px;font-weight:700;color:#146f9c;background:#e3f3fb;border-radius:4px;padding:0 6px;margin-right:6px}
   html.ui-c .c-moreyrs{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 14px;border:1px dashed var(--rule);border-radius:8px;font-weight:600;color:var(--ink)}
@@ -7175,6 +7181,27 @@ async function cUndoStage(pid, eventId) {
 }
 // one email in the list: theirs on the left (grey), ours on the right (blue), with who, when and the subject
 const cMailBubble = (m, p) => `<div class="c-cb ${m.dir === 'out' ? 'out' : 'in'}"><small>✉ ${esc(m.dir === 'out' ? m.who || 'edu@' : m.who || p.name)} · ${esc(cStamp(m.at))}${m.subject ? ' · ' + esc(m.subject) : ''}</small>${esc(m.bodyClean || m.body || '')}</div>`;
+// WRITE FROM EDU@ (HIS PICK 07.12.2026, section 3 option A): a reply box under the conversation. From edu@, to their
+// email; in their last email's thread when there is one (the server decides, src/edusend.js). Off until edu@ allows
+// sending (edu@ connected with gmail.send): the button is disabled with one plain line beside it. After a send the page
+// is drawn again with the message on it.
+const C_EDU_OFF = 'edu@ is not connected for sending yet';
+function cReplyBox(p) {
+  const s = p.eduSend || { on: false, why: C_EDU_OFF };
+  if (!p.email) return '';
+  const why = s.on ? '' : (s.why || C_EDU_OFF);
+  return `<div class="c-reply"><div class="c-reply-ft"><span>From</span><b>${esc(s.from || 'edu@novikontas.org')}</b><span class="c-reply-to">To</span><b>${esc(p.email)}</b></div>
+    <textarea id="cReplyText" rows="4" maxlength="10000" placeholder="Write a reply..." aria-label="Write a reply"></textarea>
+    <div class="c-reply-acts"><span title="${esc(why)}"><button class="btn sm" id="cReplySend" ${s.on ? '' : 'disabled'} onclick="cSendReply(${esc(JSON.stringify(String(p.id ?? '')))})">Send from edu@</button></span><span id="cReplyErr" class="c-hint">${esc(why)}</span></div></div>`;
+}
+async function cSendReply(pid) {
+  const t = $('#cReplyText'), b = $('#cReplySend'), err = $('#cReplyErr');
+  if (!t || !b) return;
+  if (!t.value.trim()) { if (err) err.textContent = 'Write the message first.'; return; }
+  b.disabled = true; if (err) err.textContent = '';
+  try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value }); await viewPersonC(pid); }
+  catch (e) { b.disabled = false; if (err) err.textContent = e.message; }
+}
 async function viewPersonC(id) {
   if (!C_PERSON || C_PERSON.id !== id) C_PERSON_EDIT = false;
   const p = await api('/api/people/' + id);
@@ -7219,7 +7246,7 @@ async function viewPersonC(id) {
         ${cLifeLine(p)}${next}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
-          ${tl.map((x) => (x.m ? cMailBubble(x.m, p) : ev(x.e))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}</div>
+          ${tl.map((x) => (x.m ? cMailBubble(x.m, p) : ev(x.e))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}${cReplyBox(p)}</div>
       </div>
       <aside class="c-pside">${cPersonFacts(p)}</aside>
     </div>`;
