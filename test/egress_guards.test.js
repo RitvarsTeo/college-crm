@@ -46,7 +46,9 @@ const WHOLE = {
   'src/phoneext.js|pbx_extensions|extension, person_name, set_by, set_at': [1, SMALL],
   'src/phoneext.js|pbx_names|phone_name, shown_name, set_by, set_at': [1, SMALL + ' (name corrections, patch 220; admin page only)'],
   'src/phoneext.js|pbx_name_history|phone_name, old_name, new_name, by_name,': [1, SMALL + ' (their history, admin page only)'],
-  'src/reports.js|${REAL_PEOPLE}|id, name, email, phone, created_at, stat': [1, 'the Reports export (by hand, admin)'],
+  // 07.12.2026: the same read; the people table is PP(p) since the EU switch (src/reports.js), REAL_PEOPLE when on All
+  'src/reports.js|${PP()}|id, name, email, phone, created_at, stat': [1, 'the Reports export (by hand, admin)'],
+  'src/eu.js|people|id, phone, nationality, eu_manual': [1, 'the EU switch (his pick 07.12.2026): ONLY while it is on EU or Non-EU; four short columns, ~40 KB at 940 people, kept 15 s'],
   'src/reviewlink.js|review_links|*': [1, SMALL + ' (reviewer links)'],
   'src/server.js|channel_check,channel_check|c.channel, c.at, c.ok, c.kind, c.detail,': [1, SMALL + ' (latest check per channel)'],
   'src/server.js|channel_handshake|channel, verified_at, how': [1, SMALL],

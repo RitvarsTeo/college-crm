@@ -2455,7 +2455,12 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   /* Q45, Q59: the Year filter (ticks, whole years), frozen in the corner. The filter look; the current whole year plain, anything else on
      navy with white words (no bar, no chip, no amber). Desktop: the window's top-right corner, the page heads leave it
      room (--scope-w). Phone: a row of its own at the right of the frozen top bar. */
-  html.ui-c .c-scope{position:fixed;top:14px;right:20px;z-index:30}
+  html.ui-c .c-scope{position:fixed;top:14px;right:20px;z-index:30;display:flex;align-items:center;gap:8px}
+  /* EU / non-EU (his pick 4A, 07.12.2026): one switch beside the Year filter on Home, Reports and the Journey */
+  html.ui-c .c-scope .c-seg.c-eu{margin:0;padding:2px;box-shadow:0 4px 14px -8px rgba(10,36,99,.35)}
+  html.ui-c .c-scope .c-seg.c-eu button{padding:4px 11px;font-size:13px}
+  html.ui-c .c-scope .c-eu-nk{font-size:12px;color:var(--t3);white-space:nowrap}
+  html.ui-c .c-euchip{display:inline-block;font-size:12.5px;font-weight:600;border:1px solid var(--rule);border-radius:99px;padding:1px 9px;color:var(--ink);margin-right:6px}
   html.ui-c .c-scope .c-jf{margin:0;background:var(--field);box-shadow:0 4px 14px -8px rgba(10,36,99,.35)}
   html.ui-c .c-scope .c-jf select{max-width:none}
   html.ui-c .c-scope .c-jfb{max-width:none}
@@ -4008,7 +4013,14 @@ const cSisHeld = (p) => (p.sis && p.sis.label ? `In the SIS: ${esc(p.sis.label)}
 // /api/people answers { count, rows } and returns every row: no paging, no cap.
 // Each person's stage as last read, so a dialog opened from any list can offer the steps that fit it.
 const C_STAGE_OF = new Map();
-const cPeopleRows = async (qs = '') => { const rows = ((await api('/api/people' + (qs ? '?' + qs : ''))) || {}).rows || []; rows.forEach((p) => C_STAGE_OF.set(p.id, p.status)); return rows; };
+const cPeopleRows = async (qs = '') => {
+  const r = (await api('/api/people' + (qs ? '?' + qs : ''))) || {};
+  const rows = r.rows || [];
+  rows.forEach((p) => C_STAGE_OF.set(p.id, p.status));
+  // EU switch (07.12.2026): the chosen years' "not known", read on the pages that show the switch
+  if (typeof r.euNotKnown === 'number' && typeof cEuPage === 'function' && cEuPage() && r.euNotKnown !== C_EU_UNKNOWN) { C_EU_UNKNOWN = r.euNotKnown; cDrawScope(); }
+  return rows;
+};
 const C_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function installCNav() {
@@ -4058,6 +4070,30 @@ const cNowYear = () => Number(cTodayIso().slice(0, 4));
 let C_SCOPE = { years: null };   // null = the current year alone (every open); 'all' = every year; else a list of years
 let C_SCOPE_YEARS = [];
 let C_SCOPE_OPEN = false;
+// EU / NON-EU (his pick 4A, 07.12.2026: "Distinguesh clearly EU from non-EU"): ONE switch, All | EU | Non-EU, beside the
+// Year filter on Home, Reports and the Journey; every number there follows it (the server's ?eu=, src/eu.js). App-wide
+// like the years; ?eu=eu or ?eu=non-eu in the link opens on it. '' = All.
+let C_EU = '';
+let C_EU_UNKNOWN = 0;   // the people of the chosen years nobody can place yet: "N not known" beside the switch, only when N > 0
+const cEuQs = () => (C_EU ? 'eu=' + C_EU : '');
+const cEu = (path) => (C_EU ? path + (path.includes('?') ? '&' : '?') + 'eu=' + C_EU : path);
+function cEuPage() {
+  const [, page] = String(location.hash || '').split('?')[0].split('/');
+  const place = cPlace(page);
+  return place === 'home' || place === 'reports' || (place === 'people' && page !== 'person');
+}
+function cEuHtml() {
+  if (!cEuPage()) return '';
+  const b = (v, label) => `<button type="button" aria-pressed="${C_EU === v}" onclick="cSetEu('${v}')">${label}</button>`;
+  return `<div class="c-seg c-eu" role="group" aria-label="EU or non-EU">${b('', 'All')}${b('eu', 'EU')}${b('non-eu', 'Non-EU')}</div>${
+    C_EU_UNKNOWN > 0 ? `<span class="c-eu-nk">${Number(C_EU_UNKNOWN)} not known</span>` : ''}`;
+}
+function cSetEu(v) {
+  C_EU = v === 'eu' || v === 'non-eu' ? v : '';
+  C_PCOHORT = null;   // a Reports cohort was counted on the other side
+  cDrawScope();
+  route();
+}
 const cScopeAllYears = () => [...new Set([cNowYear(), ...C_SCOPE_YEARS])].sort((a, b) => b - a);
 function cScopeList() { return C_SCOPE.years == null ? [cNowYear()] : C_SCOPE.years === 'all' ? 'all' : C_SCOPE.years; }
 // One year: that year. Several: 'multi'. Every year: 'all'. (Home's target and trend read this.)
@@ -4108,7 +4144,7 @@ function cPlaceScope() {
   const w = narrow ? 0 : Math.ceil(el.getBoundingClientRect().width) + 24;
   document.documentElement.style.setProperty('--scope-w', w + 'px');
 }
-function cDrawScope() { const el = document.querySelector('#cScope'); if (el) { el.innerHTML = cScopeHtml(); cPlaceScope(); } }
+function cDrawScope() { const el = document.querySelector('#cScope'); if (el) { el.innerHTML = cEuHtml() + cScopeHtml(); cPlaceScope(); } }
 function installCScope() {
   if (document.querySelector('#cScope')) return;
   document.body.insertAdjacentHTML('beforeend', '<div id="cScope" class="c-scope" role="group" aria-label="Which years"></div>');
@@ -4129,6 +4165,7 @@ function installCScope() {
 // opens those years. Read once, on open.
 function cScopeFromUrl() {
   let q; try { q = new URLSearchParams(location.search); } catch { return; }
+  if (['eu', 'non-eu'].includes(q.get('eu'))) C_EU = q.get('eu');   // the EU switch (07.12.2026)
   const ys = String(q.get('y') || '').split(',').map(Number).filter((y) => Number.isInteger(y) && y >= 2000 && y <= 2100);
   if (!ys.length) return;
   C_SCOPE = { years: ys.length === 1 && ys[0] === cNowYear() ? null : [...new Set(ys)].sort((a, b) => a - b) };
@@ -4394,12 +4431,13 @@ async function cHomeData() {
   // Only when Home shows the current year on its own.
   const md = cTodayIso().slice(5, 10) === '02-29' ? '02-28' : cTodayIso().slice(5, 10);
   const ly = year === cNowYear() ? year - 1 : null;
+  // the EU switch (07.12.2026): the report, the people, the summary and last year all on the chosen side
   const [rep, people, sum, intake, lyRep] = await Promise.all([
-    api('/api/report?' + cScopeReportQs()),
-    cPeopleRows(),
-    api('/api/summary').catch(() => null),
+    api(cEu('/api/report?' + cScopeReportQs())),
+    cPeopleRows(cEuQs()),
+    api(cEu('/api/summary')).catch(() => null),
     api('/api/intake').catch(() => null),
-    ly ? api(`/api/report?from=${ly}-01-01&to=${ly}-${md}&asof=end`).catch(() => null) : null,
+    ly ? api(cEu(`/api/report?from=${ly}-01-01&to=${ly}-${md}&asof=end`)).catch(() => null) : null,
   ]);
   const s = rep.summary || {};
   const thisMonth = cTodayIso().slice(0, 7);
@@ -6133,7 +6171,7 @@ function cJourneyStage(v) {
   cDrawJourneyPool();
 }
 async function viewJourneyPool() {
-  const [people, tasks] = await Promise.all([cPeopleRows(), api('/api/tasks?scope=open')]);
+  const [people, tasks] = await Promise.all([cPeopleRows(cEuQs()), api(cEu('/api/tasks?scope=open'))]);   // EU switch (07.12.2026)
   const taskOf = new Map(); tasks.forEach((t) => { if (!taskOf.has(t.person_id)) taskOf.set(t.person_id, t); });
   C_JPD = { people, taskOf }; C_JALL = null; C_NPC = null;
   C_PDATA = { people, taskOf };   // the same rows People's edit and save read
@@ -6438,11 +6476,11 @@ let C_JSEL = null; let C_JDATA = null;
 let C_JEXITS = null;
 async function viewJourneyC() {
   // the band's Arrived: the arrivals of the chosen years (Q45, Q59)
-  const [people, tasks, exits, rep] = await Promise.all([cPeopleRows(), api('/api/tasks?scope=open'),
-    api('/api/journey/exits').catch(() => null),
+  const [people, tasks, exits, rep] = await Promise.all([cPeopleRows(cEuQs()), api(cEu('/api/tasks?scope=open')),   // EU switch (07.12.2026)
+    api(cEu('/api/journey/exits')).catch(() => null),
     // Arrived is the SAME figure Home's Leads card reads, from the same report, so the two
     // screens cannot disagree. A failed read is a dash, never a number from earlier.
-    api('/api/report?' + cScopeReportQs()).catch(() => null)]);
+    api(cEu('/api/report?' + cScopeReportQs())).catch(() => null)]);
   C_JEXITS = exits;
   const taskOf = new Map(); tasks.forEach((t) => { if (!taskOf.has(t.person_id)) taskOf.set(t.person_id, t); });
   // The year under the band's Arrived, and the year its click filters People by: one chosen year names itself; several
@@ -7273,6 +7311,27 @@ async function cSameMerge(sourceId, targetId) {
 async function cNotSame(id, otherId) {
   try { await post(`/api/people/${encodeURIComponent(id)}/not-same`, { otherId }); await viewPersonC(id); } catch (e) { alert(e.message); }
 }
+// EU / NON-EU ON THE CARD (his pick 4A, 07.12.2026): "EU · from the phone code +371" and Change (EU, Non-EU, Not known);
+// set by hand wins over everything and writes a History line (POST /api/people/<id>/eu).
+function cEuWords(c) {
+  const side = !c || c.eu === null || c.eu === undefined ? 'Not known' : c.eu ? 'EU' : 'Non-EU';
+  const from = !c ? '' : c.from === 'hand' ? 'set by hand' : c.from === 'nationality' ? 'from the nationality'
+    : c.from === 'country' ? 'from the form' : c.from === 'phone' ? 'from the phone code' + (c.detail ? ' ' + c.detail : '') : '';
+  return from ? `${side} · ${from}` : side;
+}
+function cEuChip(p) {
+  const id = esc(JSON.stringify(String(p.id ?? '')));
+  return `<span class="c-euchip">${esc(cEuWords(p.euSide))}</span><button type="button" class="btn sm ghost" onclick="cEuChange(this, ${id})">Change</button>`;
+}
+function cEuChange(btn, id) {
+  const hand = C_PERSON && C_PERSON.euSide && C_PERSON.euSide.from === 'hand';
+  btn.outerHTML = `<select class="c-chip" aria-label="EU or non-EU" onchange="cEuSet(${esc(JSON.stringify(String(id ?? '')))}, this.value)">
+    <option value="" selected disabled>Choose</option><option value="eu">EU</option><option value="non-eu">Non-EU</option><option value="unknown">Not known</option>${
+    hand ? '<option value="auto">From the channels</option>' : ''}</select>`;
+}
+async function cEuSet(id, v) {
+  try { await post(`/api/people/${encodeURIComponent(id)}/eu`, { value: v === 'auto' ? null : v }); await viewPersonC(id); } catch (e) { alert(e.message); }
+}
 function cPersonFacts(p) {
   const known = new Set(CFG.programmes || []);
   const [came, cameWhy] = cChannel(p.source_channel);
@@ -7283,6 +7342,7 @@ function cPersonFacts(p) {
       ${row('Email', esc(p.email || ''))}${row('Phone', esc(p.phone || ''))}${(p.knownInN3 || []).length ? row('Known in N3', esc(p.knownInN3.join(', '))) : ''}
       ${row('Programme', p.programme ? esc(p.programme) + (known.has(p.programme) ? '' : ' <span class="c-tag">not in list</span>') : '', 'not said')}
       ${row('Study form', esc(p.study_form || ''))}${row('Education', esc(p.education || ''))}${row('Nationality', esc(p.nationality || ''))}
+      ${row('EU', cEuChip(p))}
       ${row('Came from', came ? esc(came) + (cameWhy ? ` <small class="c-gap-soft">${esc(cameWhy)}</small>` : '') + (p.source_campaign ? ' / ' + esc(p.source_campaign) : '') : '')}
       ${p.source_detail ? row('How', esc(p.source_detail)) : ''}
       ${row('First contact', p.created_at ? fmtDate(p.created_at) : '')}
@@ -7803,9 +7863,10 @@ async function viewReportsC() {
   if (P.years) qs.set('years', P.years.join(','));
   if (P.from) qs.set('from', P.from);
   if (P.to) qs.set('to', P.to);
+  if (C_EU) qs.set('eu', C_EU);   // the EU switch (07.12.2026)
   // a month chosen here: its people only (the server's own filter, the Q45 month shape)
   const [r, people] = await Promise.all([api('/api/report' + (qs.toString() ? '?' + qs : '')),
-    cPeopleRows(P.month ? `y=${Number(P.month.slice(0, 4))}&m=${Number(P.month.slice(5))}` : '')]);
+    cPeopleRows([P.month ? `y=${Number(P.month.slice(0, 4))}&m=${Number(P.month.slice(5))}` : '', cEuQs()].filter(Boolean).join('&'))]);
   const lbl = String(r.period.label || ''), cut = lbl.indexOf(' to ');
   const [from, to] = cut < 0 ? [lbl, ''] : [lbl.slice(0, cut), lbl.slice(cut + 4)];
   const M = cRepModel(r, people, CFG, cTodayIso(), P.month || '');
@@ -8863,6 +8924,7 @@ async function route() {
   const full = location.hash || START();
   const [hash, qs] = full.split('?');
   if (UI === 'c') cRouteState(hash, qs);   // Q61: the view comes back exactly as it was left
+  if (UI === 'c' && typeof cDrawScope === 'function') cDrawScope();   // the EU switch shows on Home, Reports and the Journey only (07.12.2026)
   // TWO HALVES (19.10.2026): the start page, People and access and the Training Centre half are drawn by cAreaRoute.
   if (UI === 'c' && await cAreaRoute(hash)) return;
   drawIcons();
@@ -10045,6 +10107,7 @@ function doExport(fmt = 'csv') {
   if (RPT.from) qs.set('from', RPT.from);
   if (RPT.to) qs.set('to', RPT.to);
   qs.set('sections', picked.join(','));
+  if (typeof C_EU !== 'undefined' && C_EU && UI === 'c') qs.set('eu', C_EU);   // the EU switch (07.12.2026)
   closeModal();
   const ext = { xlsx: 'xlsx', gsheet: 'gsheet' }[fmt] || 'csv';
   if (ext === 'gsheet') { window.open('/api/report.gsheet?' + qs, '_blank', 'noopener'); return; }

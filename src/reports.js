@@ -14,6 +14,7 @@ import { SIS_HOLDS_SQL, SIS_DRAFT_SQL } from './lifecycle.js';
 import { localDate, localDateTime, localMidnight, dayStartOf, dayAfterStartOf, todayStart, tomorrowStart } from './bizday.js';
 import { yearsOf, yearRanges, rangesSql } from './yearscope.js';
 import { handTyped } from './sisdates.js';
+import { euWant, euMap, euOfRows, euIdsSql, euKey } from './eu.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -47,6 +48,10 @@ const inP = (col, p) => rangesSql(col, p.ranges || [[p.from, p.to]]);
 
 const count = async (db, sql, ...args) => (await db.prepare(sql).get(...args)).n;
 
+// EU / NON-EU (his pick 07.12.2026, src/eu.js): the period may carry one side's people (report({ eu })); every query
+// below reads PP(p) in place of every real person, so each figure, the trend and the download follow the switch.
+const PP = (p) => (p && p.people) || REAL_PEOPLE;
+
 // ---------------------------------------------------------- conversion, MATURED --
 // THE ONE DEFINITION (the owner, 05.10.2026: "Conversion counts only MATURED people, everywhere"). Conversion =
 // admitted / the people who arrived in the period at least N days (config conversion.maturedDays) before its end, or
@@ -67,7 +72,7 @@ export async function maturedConversion(db, p, opts = {}) {
   const until = basis.cutoff < p.to ? basis.cutoff : p.to;
   const [inR, rArgs] = inP('created_at', p);
   // PEOPLE (11.11.2026): a person is matured by their earliest record, admitted when any of their records is
-  const ripe = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at FROM ${REAL_PEOPLE} people
+  const ripe = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at FROM ${PP(p)} people
     WHERE ${inR}`).all(...rArgs)).filter((pp) => pp.created_at < until);
   const of = ripe.length;
   // asOfEnd (Home's "Last year around this time", 05.11.2026): only admissions up to the period's last day, as it stood then
@@ -94,13 +99,13 @@ export async function maturedSteps(db, p, opts) {
   const [inR, rArgs] = inP('created_at', p);
   // PEOPLE (11.11.2026): a person is matured by their earliest record and reached a stage when any of their records did;
   // the ids are each person's earliest record, as everywhere in Reports
-  const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${REAL_PEOPLE} people WHERE ${inR}`).all(...rArgs);
+  const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${PP(p)} people WHERE ${inR}`).all(...rArgs);
   const groups = peopleGroups(all).map((g) => [...g].sort((a, b) => String(a.created_at || '\uffff').localeCompare(String(b.created_at || '\uffff')) || String(a.id).localeCompare(String(b.id))))
     .filter((g) => g[0].created_at < until).sort((a, b) => String(a[0].id).localeCompare(String(b[0].id)));
   const ever = new Map();
   if (groups.length) {
     const rows = await db.prepare(`SELECT DISTINCT person_id, new_value FROM events WHERE kind = 'status' AND new_value IS NOT NULL
-      AND person_id IN (SELECT id FROM ${REAL_PEOPLE} people WHERE ${inR})`).all(...rArgs);
+      AND person_id IN (SELECT id FROM ${PP(p)} people WHERE ${inR})`).all(...rArgs);
     for (const r of rows) { if (!ever.has(r.person_id)) ever.set(r.person_id, new Set()); ever.get(r.person_id).add(r.new_value); }
   }
   const one = (pp, stage) => {
@@ -132,13 +137,13 @@ export async function maturedSteps(db, p, opts) {
 // stages they passed through. A person = their records merged (peopleGroups); the ids are each person's earliest record.
 export async function pipeline(db, p, { now = new Date() } = {}) {
   const [inR, rArgs] = inP('created_at', p);
-  const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${REAL_PEOPLE} people WHERE ${inR}`).all(...rArgs);
+  const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${PP(p)} people WHERE ${inR}`).all(...rArgs);
   const byEarliest = (a, b) => String(a.created_at || '￿').localeCompare(String(b.created_at || '￿')) || String(a.id).localeCompare(String(b.id));
   const groups = peopleGroups(all).map((g) => [...g].sort(byEarliest)).sort((a, b) => String(a[0].id).localeCompare(String(b[0].id)));
   const moves = new Map();   // person_id -> their status events, oldest first
   if (all.length) {
     const rows = await db.prepare(`SELECT person_id, new_value, occurred_at FROM events WHERE kind = 'status' AND new_value IS NOT NULL
-      AND person_id IN (SELECT id FROM ${REAL_PEOPLE} people WHERE ${inR}) ORDER BY occurred_at, id`).all(...rArgs);
+      AND person_id IN (SELECT id FROM ${PP(p)} people WHERE ${inR}) ORDER BY occurred_at, id`).all(...rArgs);
     for (const r of rows) { if (!moves.has(r.person_id)) moves.set(r.person_id, []); moves.get(r.person_id).push(r); }
   }
   const first = ORDER[0];
@@ -185,7 +190,7 @@ export async function firstReply(db, p, { now = new Date() } = {}) {
   const rows = await db.prepare(`SELECT i.id, i.channel, i.received_at, i.first_reply_at, i.reply_checked_at,
       (SELECT MIN(c.called_at) FROM pbx_calls c WHERE c.inbound_id = i.id AND c.picked_up = 1) AS answered_at
     FROM inbound i WHERE i.source = 'provider' AND i.channel IN ('gmail', 'phone') AND i.state IN ('new', 'qualified')
-      AND ${inR} AND i.received_at < ? ORDER BY i.id`).all(...rArgs, cutoff);
+      AND ${inR} AND i.received_at < ?${p.euIn ? ` AND i.person_id IN ${p.euIn}` : ''} ORDER BY i.id`).all(...rArgs, cutoff);
   const known = rows.filter((r) => r.channel === 'phone' || r.first_reply_at || r.reply_checked_at);
   if (!known.length) return null;
   const replyAt = (r) => (r.channel === 'phone' ? r.answered_at : r.first_reply_at);
@@ -224,7 +229,7 @@ export async function submittedInPeriod(db, p) {
   const appIds = new Set(apps.filter((r) => r.person_id).map((r) => r.person_id));
   // only the people behind these dates are read (egress: no whole-table read), merged among themselves
   const ids = [...new Set([...subIds, ...appIds])];
-  const everyone = ids.length ? mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme FROM ${REAL_PEOPLE} people
+  const everyone = ids.length ? mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme FROM ${PP(p)} people
     WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids)) : [];
   const pick = (ids) => everyone.filter((pp) => pp.records.some((id) => ids.has(id))).map((pp) => ({ id: pp.id, programme: pp.programme }));
   return { people: pick(subIds), applications: apps.length, appPeople: pick(appIds).map((pp) => pp.id) };
@@ -239,35 +244,46 @@ function breakdownOf(people, column) {
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({ value, count }));
 }
 
-export async function report(db, { from, to, years, asOfEnd = false } = {}) {
+export async function report(db, { from, to, years, asOfEnd = false, eu = null } = {}) {
   // a set of whole years (Q59), or a run of days (a month chosen on Reports, an export, an older caller)
   const p = yearsOf(years).length ? periodOfYears(years) : periodOf(from, to);
+  // EU / non-EU (his pick 07.12.2026): one side's people only. Not enumerable, so the period sent to the page stays as it was.
+  const euSide = euWant(eu);
+  if (euSide) {
+    const ids = euIdsSql(await euMap(db), euSide);   // only while the switch is on a side (egress, src/eu.js)
+    Object.defineProperty(p, 'people', { value: '(' + `SELECT * FROM ${REAL_PEOPLE} rp WHERE rp.id IN ${ids}` + ')', enumerable: false });
+    Object.defineProperty(p, 'euIn', { value: ids, enumerable: false });
+  }
   const [ARR, A] = inP('created_at', p);     // arrived in the period
   const [ADM] = inP('admitted_at', p);        // admitted in it (the same arguments, A)
 
   // ARRIVED = HOME'S LEADS = THE JOURNEY'S ARRIVED, in PEOPLE (the owner's pick A, 11.11.2026): the records of one
   // person count once, and the same people split by where they are now feed Home's "Where everyone is now"
-  const arrivedRows = await db.prepare(`SELECT id, name, email, phone, status FROM ${REAL_PEOPLE} people WHERE ${ARR}`).all(...A);
+  const arrivedRows = await db.prepare(`SELECT id, name, email, phone, status, nationality, eu_manual FROM ${PP(p)} people WHERE ${ARR}`).all(...A);
   const arrived = arrivedByPlace(arrivedRows, { admitted: CFG.stageRoles.admitted, closed: CFG.stageRoles.closed });
+  // the arrivals by side (07.12.2026): All = EU + Non-EU + Not known, from the rows already read
+  const euOfId = await euOfRows(db, arrivedRows);
+  const sideOf = (side) => countPeople(arrivedRows.filter((r) => euKey(euOfId.get(r.id) || {}) === side));
+  const euSplit = { eu: sideOf('eu'), nonEu: sideOf('non-eu'), notKnown: sideOf('unknown') };
   // the same people, merged, with their values: every Leads breakdown, the maritime count and the coverage read these
   const arrivedP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme, source_channel, education, nationality, study_form
-    FROM ${REAL_PEOPLE} people WHERE ${ARR}`).all(...A));
-  const admittedP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at, programme FROM ${REAL_PEOPLE} people
+    FROM ${PP(p)} people WHERE ${ARR}`).all(...A));
+  const admittedP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at, programme FROM ${PP(p)} people
     WHERE ${ADM} AND status = 'Admitted'`).all(...A));
   const newLeads = arrived.open.length + arrived.admitted.length + arrived.closed.length;
-  const applications = await count(db, `SELECT COUNT(*) n FROM ${REAL_PEOPLE} people
+  const applications = await count(db, `SELECT COUNT(*) n FROM ${PP(p)} people
     WHERE ${ARR} AND status IN ('Application','Admitted')`, ...A);
   // one person, one count (his pick (c), 05.11.2026): records of the same person count once
   // the Admitted card's people (13.11.2026): at the Admitted stage, each once, admitted in the period (src/app.html cAdmittedOnce)
-  const admitted = countPeople(await db.prepare(`SELECT name, email, phone FROM ${REAL_PEOPLE} people WHERE ${ADM} AND status = 'Admitted'`).all(...A));
+  const admitted = countPeople(await db.prepare(`SELECT name, email, phone FROM ${PP(p)} people WHERE ${ADM} AND status = 'Admitted'`).all(...A));
 
-  const activeApplicants = await count(db, `SELECT COUNT(*) n FROM ${REAL_PEOPLE} people
+  const activeApplicants = await count(db, `SELECT COUNT(*) n FROM ${PP(p)} people
     WHERE status NOT IN ('Admitted','Not proceeding')`);
   // Overdue means its day has passed - the same line as every screen draws.
   // a draft in the SIS (26.10.2026) waits for them, so its steps are not overdue here either
-  const overdue = await count(db, `SELECT COUNT(*) n FROM tasks t JOIN ${REAL_PEOPLE} pe ON pe.id = t.person_id
+  const overdue = await count(db, `SELECT COUNT(*) n FROM tasks t JOIN ${PP(p)} pe ON pe.id = t.person_id
     WHERE t.done_at IS NULL AND t.due_at < ? AND NOT ${SIS_DRAFT_SQL}`, todayStart());
-  const noNextAction = await count(db, `SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe
+  const noNextAction = await count(db, `SELECT COUNT(*) n FROM ${PP(p)} pe
     WHERE pe.status NOT IN ('Admitted','Not proceeding') AND NOT ${SIS_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL)`);
 
@@ -281,7 +297,7 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
 
   // How long admission actually took, as a median of real durations. Only people with a KNOWN first contact (the owner,
   // 05.11.2026): a person the SIS created carries one date, so their first contact IS their admission and would read 0.
-  const durations = (await db.prepare(`SELECT created_at, admitted_at FROM ${REAL_PEOPLE} people
+  const durations = (await db.prepare(`SELECT created_at, admitted_at FROM ${PP(p)} people
     WHERE admitted_at IS NOT NULL AND ${ADM} AND COALESCE(first_channel, '') <> 'sis'`).all(...A))
     .map((r) => Math.round((Date.parse(r.admitted_at) - Date.parse(r.created_at)) / 86400000))
     .filter((d) => Number.isFinite(d) && d >= 0)
@@ -296,12 +312,12 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
   const w0 = localMidnight(ey, em - 11, 1), w1 = localMidnight(ey, em + 1, 1);
   // each person merged (src/realpeople.js mergedPeople): their earliest record's date and programme (13.11.2026: the
   // months by programme behind Home's Programme picker add up to the months of everybody)
-  const leadP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme FROM ${REAL_PEOPLE} people
+  const leadP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme FROM ${PP(p)} people
     WHERE created_at >= ? AND created_at < ?`).all(w0, w1));
   const firsts = leadP.map((pp) => pp.created_at);
   // ADMITTED BY MONTH = THE ADMITTED CARD'S PEOPLE (13.11.2026, "every figure has legs"): at the Admitted stage, each person
   // once, in the month of their first admission; nobody with another stage, so the months add up to the card's dated people
-  const admP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at, programme FROM ${REAL_PEOPLE} people
+  const admP = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at, programme FROM ${PP(p)} people
     WHERE status = 'Admitted' AND admitted_at >= ? AND admitted_at < ?`).all(w0, w1));
   const admFirsts = admP.map((pp) => pp.admitted_at);
   const progOf = (pp) => (pp.programme == null || String(pp.programme).trim() === '' ? '(not recorded)' : String(pp.programme).trim());
@@ -341,12 +357,14 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
   const withNationality = arrivedP.filter((pp) => pp.nationality != null && String(pp.nationality).trim() !== '').length;
 
   const lost = (await db.prepare(`SELECT COALESCE(NULLIF(TRIM(closed_reason), ''), '(no reason recorded)') k,
-      COUNT(*) n FROM ${REAL_PEOPLE} people
+      COUNT(*) n FROM ${PP(p)} people
     WHERE status = 'Not proceeding' GROUP BY k ORDER BY n DESC`).all())
     .map((r) => ({ value: r.k, count: r.n }));
 
   return {
     period: p,
+    eu: euSide,
+    euSplit,
     summary: {
       newLeads, arrived, applications, admitted, activeApplicants, overdue, noNextAction,
       conversionPct: conversion,
@@ -376,7 +394,7 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
       source: breakdownOf(arrivedP, 'source_channel'),
       nationality: breakdownOf(arrivedP, 'nationality'),
       // where everyone is now, in PEOPLE (11.11.2026): each person once, in the place of mergedPeople
-      stage: breakdownOf(mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, status FROM ${REAL_PEOPLE} people`).all()), 'status'),
+      stage: breakdownOf(mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, status FROM ${PP(p)} people`).all()), 'status'),
     },
     lostReasons: lost,
 
@@ -409,9 +427,9 @@ async function notMeasured(db, p) {
   // limit of the software at all - it is a field nobody has filled in yet. Those
   // two things need completely different work, so they are never listed together.
   const cover = async (col) => {
-    const filled = (await db.prepare(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} people
+    const filled = (await db.prepare(`SELECT COUNT(*) n FROM ${PP(p)} people
       WHERE ${ARR} AND ${col} IS NOT NULL AND TRIM(${col}) != ''`).get(...A)).n;
-    const total = (await db.prepare(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} people WHERE ${ARR}`).get(...A)).n;
+    const total = (await db.prepare(`SELECT COUNT(*) n FROM ${PP(p)} people WHERE ${ARR}`).get(...A)).n;
     return { filled, total };
   };
 
@@ -492,6 +510,7 @@ export async function reportRows(db, opts = {}) {
 
   head('Intake report');
   rows.push(['Period', r.period.label]);
+  if (r.eu) rows.push(['People', r.eu === 'eu' ? 'EU only' : 'Non-EU only']);   // the EU switch (07.12.2026)
   rows.push(['Prepared', localDateTime() + ' Riga time']);
   blank();
 
@@ -550,7 +569,7 @@ export async function reportRows(db, opts = {}) {
           ORDER BY t.due_at LIMIT 1) next_label,
         (SELECT t.due_at FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL
           ORDER BY t.due_at LIMIT 1) next_due
-      FROM ${REAL_PEOPLE} pe WHERE pe.created_at >= ? AND pe.created_at < ?
+      FROM ${PP(r.period)} pe WHERE pe.created_at >= ? AND pe.created_at < ?
       ORDER BY pe.created_at DESC`).all(r.period.from, r.period.to);
     for (const x of people) {
       rows.push([x.name, x.programme, x.study_form, x.education, x.nationality,

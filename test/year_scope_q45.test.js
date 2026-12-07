@@ -73,7 +73,7 @@ test('the server: a year keeps who ARRIVED in it, the Admitted by their ADMISSIO
 // The control itself is Q59's now (a set of whole years, no months): test/year_scope_q59.test.js.
 
 test('the look: frozen top-right on a wide screen, a row of its own in the phone top bar; the heads leave it room; no amber, no bar', () => {
-  assert.match(APP, /html\.ui-c \.c-scope\{position:fixed;top:14px;right:20px;z-index:30\}/);
+  assert.match(APP, /html\.ui-c \.c-scope\{position:fixed;top:14px;right:20px;z-index:30;display:flex;align-items:center;gap:8px\}/);
   assert.match(APP, /html\.ui-c \.c-scope \.c-jf\.past\{background:#0a2463;border-color:#0a2463\}/);
   assert.match(APP, /@media \(min-width:901px\)\{ html\.ui-c #view \.c-head, html\.ui-c #view \.khead\{padding-right:var\(--scope-w,0px\)\} \}/);
   assert.match(APP, /html\.ui-c \.shell > nav > \.c-scope\{position:static;order:3;flex:1 0 100%;/);
@@ -83,9 +83,9 @@ test('the look: frozen top-right on a wide screen, a row of its own in the phone
 
 test('Home, the Journey band and Reports read the years; Reports has no period bar; the download follows it', () => {
   const home = fnBody('async function cHomeData() {');
-  assert.match(home, /api\('\/api\/report\?' \+ cScopeReportQs\(\)\)/);
+  assert.match(home, /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\)\)/);
   assert.match(home, /const admitted = cAdmittedOnce\(people\);/, 'the Admitted of the period, by admission, one person one count (11.11.2026: the undated too)');
-  assert.match(fnBody('async function viewJourneyC() {'), /api\('\/api\/report\?' \+ cScopeReportQs\(\)\)/);
+  assert.match(fnBody('async function viewJourneyC() {'), /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\)\)/);
   assert.match(fnBody('function cRepPeriod() {'), /RPT = \{ from: '', to: '', years: \[\.\.\.l\] \};/);
   assert.doesNotMatch(fnBody('function cRepHtml('), /c-periodbar|type="date"/);
   // a change redraws the page and the NEW badges under the new years

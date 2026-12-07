@@ -18,6 +18,7 @@ async function open(scopeYear) {
     cPeopleRows: async () => [{ id: 1, status: 'New' }],
     api: async (url) => (url.startsWith('/api/report') ? { summary: { newLeads: 7 } } : url.startsWith('/api/tasks') ? [] : null),
     cScopeYear: () => scopeYear, cScopeReportQs: () => 'years=2026',
+    cEu: (p) => p, cEuQs: () => '',   // the EU switch on All (07.12.2026)
     cDrawJourney: () => {}, C_JEXITS: null, C_JDATA: null, C_PDATA: null,
   };
   vm.runInNewContext(VIEW.replace('async function viewJourneyC', 'var viewJourneyC = async function'), ctx);

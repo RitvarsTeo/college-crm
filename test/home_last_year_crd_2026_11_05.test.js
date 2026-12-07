@@ -16,7 +16,7 @@ test('Needs you is for the CRD accounts only', () => {
 });
 
 test('Home asks for last year up to the same day, and says it quietly', () => {
-  assert.ok(html.includes("ly ? api(`/api/report?from=${ly}-01-01&to=${ly}-${md}&asof=end`).catch(() => null) : null"), 'admissions up to that day');
+  assert.ok(html.includes("ly ? api(cEu(`/api/report?from=${ly}-01-01&to=${ly}-${md}&asof=end`)).catch(() => null) : null"), 'admissions up to that day');
   assert.ok(html.includes("const ly = year === cNowYear() ? year - 1 : null;"), 'only for the current year on its own');
   assert.ok(html.includes('<span class="kly">Last year around this time: ${n}</span>'));
   assert.ok(html.includes('${ly(D.lastYear && D.lastYear.admitted)}') && html.includes('${ly(D.lastYear && D.lastYear.leads)}')

@@ -45,6 +45,7 @@ import { contactStats } from './contactstats.js';
 import { CONFIG as INTAKE_CONFIG } from './intake.js';
 import { moveCheck } from './stagemove.js';
 import { scopeRanges, rangesSql, yearsOf } from './yearscope.js';
+import { euOfRows, euKey, euWant, euFilterSql, euOfPerson, setEuManual } from './eu.js';   // EU / non-EU, his pick 07.12.2026
 import { receivePhoneEvent, PHONE_EVENT_SECRET_ENV, phoneEventGate } from './phoneevent.js';
 import * as webpush from './webpush.js';
 import { verifyRequest, acceptsWebhook, channelDef, channelIds, integrationIds, integrationDef, allChannelStatus, BadInbound,
@@ -263,7 +264,8 @@ const reportParams = (url) => {
   const known = new Set(EXPORT_SECTIONS.map((x) => x.id));
   return { from: day(url.searchParams.get('from')), to: day(url.searchParams.get('to')),
     ...(yearsOf(url.searchParams.get('years')).length ? { years: yearsOf(url.searchParams.get('years')) } : {}),   // whole years (Q59)
-    sections: (url.searchParams.get('sections') || '').split(',').filter((x) => known.has(x)) };
+    sections: (url.searchParams.get('sections') || '').split(',').filter((x) => known.has(x)),
+    ...(euWant(url.searchParams.get('eu')) ? { eu: euWant(url.searchParams.get('eu')) } : {}) };   // the EU switch (07.12.2026): the download follows the screen
 };
 
 // The end of a Google Sheets export (see /api/report.gsheet). Same code exchange and
@@ -1046,6 +1048,7 @@ async function personRow(id, viewer) {
       email: p.email, phone: p.phone })
     : null;
   p.simEvents = await db.prepare('SELECT id, at, channel, scenario, direction, decision, status FROM sim_events WHERE person_id = ? ORDER BY id DESC').all(id);
+  p.euSide = await euOfPerson(db, id);   // the card's chip: EU / Non-EU / Not known and from what (07.12.2026)
   return p;
 }
 
@@ -2294,7 +2297,8 @@ const handleRequest = async (req, res) => {
       // Only people who are not proceeding NOW. Somebody closed in March and reopened in
       // May is working again, and counting their old exit would show a loss we recovered.
       const [inScope, scopeArgs] = scopeSql(scopeRange(url));
-      const nowClosed = new Set((await db.prepare(`SELECT id FROM people pe WHERE status = ?${inScope}`).all(closed, ...scopeArgs)).map((x) => x.id));
+      const euIn = await euFilterSql(db, url.searchParams.get('eu'), 'pe.id');   // the EU switch (07.12.2026)
+      const nowClosed = new Set((await db.prepare(`SELECT id FROM people pe WHERE status = ?${inScope}${euIn}`).all(closed, ...scopeArgs)).map((x) => x.id));
       const byStage = {};
       for (const [personId, stage] of lastPerStage) {
         if (!stage || !nowClosed.has(personId)) continue;
@@ -2319,7 +2323,9 @@ const handleRequest = async (req, res) => {
       const q = async (sql, ...a) => await db.prepare(sql).get(...a);
       const since7 = new Date(Date.now() - 7 * 86400000).toISOString();
       const since30 = new Date(Date.now() - 30 * 86400000).toISOString();
-      const [inScope, scopeArgs] = scopeSql(scopeRange(url));
+      // the EU switch (07.12.2026) rides on the year scope: every count below reads both
+      const [yScope, scopeArgs] = scopeSql(scopeRange(url));
+      const inScope = yScope + await euFilterSql(db, url.searchParams.get('eu'), 'pe.id');
       // STILL_OPEN_SQL, not a bare task query: a finished person's leftover task used to appear
       // here as overdue while openPeople and noNextAction below already counted them out.
       // a draft in the SIS (26.10.2026) is never Overdue or Due today: its steps wait inside its own band
@@ -2363,6 +2369,13 @@ const handleRequest = async (req, res) => {
         FROM ${REAL_PEOPLE} pe ${LIST_NOTE_JOINS}
         WHERE 1 = 1${scopePeopleSql(scopeRange(url))[0]} ORDER BY pe.${orderBy} ${dir} NULLS LAST`).all(...scopePeopleSql(scopeRange(url))[1]);
       for (const r of rows) r.list_note = pickListNote(r);
+      // EU / NON-EU (his pick 07.12.2026, src/eu.js): every row says which side and from what; ?eu=eu|non-eu keeps one
+      // side; euNotKnown counts the year's people nobody can place yet (the switch shows it only when it is not 0)
+      const euOfId = await euOfRows(db, rows);   // from the rows already read: no second read of people (egress)
+      for (const r of rows) { const c = euOfId.get(r.id) || { eu: null, from: null, detail: null }; r.eu = c.eu; r.eu_from = c.from; r.eu_detail = c.detail; }
+      const euNotKnown = rows.filter((r) => r.eu === null).length;
+      const euSide = euWant(url.searchParams.get('eu'));
+      if (euSide) rows = rows.filter((r) => euKey(r) === euSide);
       // Decision 10: findable by whatever the operator remembers, including the
       // channel's plain name, so "instagram" finds it without knowing the id.
       // 20.11.2026 (src/searchwords.js): every typed word, in any order, anywhere in those details; case and accents ignored
@@ -2378,7 +2391,7 @@ const handleRequest = async (req, res) => {
       if (f('due') === 'none') rows = rows.filter((r) => !r.next_action_at && !['Admitted', 'Not proceeding'].includes(r.status));
       const sis = await sisProgressByPerson(db);   // where each linked person is in the SIS (read back, never a stage)
       for (const r of rows) r.sis = sis[r.id] || null;
-      return json(res, 200, { count: rows.length, rows });
+      return json(res, 200, { count: rows.length, rows, euNotKnown });
     }
 
     if (req.method === 'GET' && p === '/api/people/fields') {
@@ -2447,6 +2460,18 @@ const handleRequest = async (req, res) => {
       if (r.error === 'not found') return json(res, 404, { error: 'not found' });
       if (r.error) return json(res, 400, r);
       return json(res, 200, { ok: true, changes: r.changes, person: await personRow(id, await actorOf(req, b)) });
+    }
+
+    // EU / NON-EU BY HAND (his pick 07.12.2026, "manual fix by hand"): {value: 'eu' | 'non-eu' | 'unknown' | null}; null goes
+    // back to what the channels say. One History line, the signed-in user as actor. Behind sign-in like the rest.
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/eu$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req);
+      const r = await setEuManual(db, id, b.value ?? null, await actorOf(req, b), nowIso());
+      if (r.error === 'not found') return json(res, 404, r);
+      if (r.error) return json(res, 400, r);
+      return json(res, 200, { ok: true, changed: r.changed, person: await personRow(id, await actorOf(req, b)) });
     }
 
     // Q15: what a stage move would need, asked before the page shows any note box. Reads only.
@@ -3174,7 +3199,8 @@ const handleRequest = async (req, res) => {
       // STILL_OPEN_SQL here too (Ieva 30.09 10:23: "I changed the status, but he still shows under
       // Next Steps as overdue"). A step added AFTER the admission slips past the close-on-status
       // rule; a finished person's leftover is on their own page under "Still open", never in a list.
-      const [inScope, scopeArgs] = scopeSql(scopeRange(url));
+      const [yScope, scopeArgs] = scopeSql(scopeRange(url));
+      const inScope = yScope + await euFilterSql(db, url.searchParams.get('eu'), 'pe.id');   // the EU switch (07.12.2026)
       // sis_draft (26.10.2026): the step of a draft in the SIS waits in its own band on Due, so Overdue and Today leave it out
       let sql = `SELECT t.*, pe.name, pe.programme, pe.status, pe.phone, pe.source_channel, CASE WHEN ${SIS_DRAFT_SQL} THEN 1 ELSE 0 END AS sis_draft
         FROM tasks t JOIN ${REAL_PEOPLE} pe ON pe.id = t.person_id WHERE t.done_at IS NULL AND ${STEP_LISTED_SQL}${inScope}`;
@@ -3498,7 +3524,7 @@ const handleRequest = async (req, res) => {
     if (req.method === 'GET' && p === '/api/report') {
       return json(res, 200, await buildReport(db, {
         from: url.searchParams.get('from'), to: url.searchParams.get('to'), years: yearsOf(url.searchParams.get('years')),
-        asOfEnd: url.searchParams.get('asof') === 'end' }));
+        asOfEnd: url.searchParams.get('asof') === 'end', eu: euWant(url.searchParams.get('eu')) }));
     }
 
     if (req.method === 'GET' && p === '/api/report/sections') {
