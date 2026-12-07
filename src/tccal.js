@@ -117,6 +117,13 @@ export const BY_HAND = {
   'LV:31': 647,    // IPS Baltics -> iPS (the LT tab's row "IPS" already links there)
   'LV:82': 1803,   // Vēja Asociācija -> Vēja Enerģijas Asociācija
   'LV:83': 891,    // NBS 1.reģionālais nodrošinājuma centrs -> NBS Nodrošinājuma pāvelniecības 1. Reģionalais nodrošinājuma centra
+  // the second pass by people (07.12.2026, Intake MASTER): email domains and names of the people in Intake and on the lists
+  'LV:38': 1864,   // Martide Manning Latvia -> Martide Training: its person is at martide.com, on Jānis's list
+  'LV:41': 924,    // NSB Crewing Solutions Latvia -> NSB Niederelbe (nsb-group.com); 1617 NSB Reederei is the same group's second record
+  'LV:98': 1797,   // RBS Claudio Rivera -> RTU Riga Business School: Claudio Rivera (rbs.lv) is its contact, on Māris Cīrulis's list
+  'LV:50': 1661,   // Rix Shipping Company -> RIX Shipmanagement: the sheet's "Veronika Millere" is its contact (rixship.com, the site of 1071 too)
+  'F:16': 327,     // Dredging International (DEME) -> DEME: same address (Scheldedijk 30, Zwijndrecht) and deme-group.com people
+  'F:66': 1138,    // Teekay -> Seapeak: the sheet's Lamia Sari (seapeak.com) and the Glasgow address are Seapeak's, on Mārcis's list
 };
 
 /** The Intake company a sheet name is: one exact name (normalized), else one company whose name holds it or is held by it
