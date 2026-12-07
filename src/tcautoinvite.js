@@ -30,9 +30,17 @@ export async function plan(db, eeLt = [], opts = {}) {
   const add = (id, src) => { if (!sources.has(id)) sources.set(id, new Set()); sources.get(id).add(src); };
   const calNoCompany = [], links = [];
   // HIS PICK 07.12.2026: a calendar row named for a person at a company is linked to that company (Giedrius Juodis -> Lloyd's Register)
+  // HIS PICK 07.12.2026 "Link to the closest": a look-alike row is linked by its row id ({ rowId, companyId }); a linked company on no
+  // list goes onto the calendar owner's own list when the owner is a director (else Dmitrijs's, as any calendar company)
+  const linkOwner = new Map();   // companyId -> director code
+  const senderByMail = new Map(S2().map((s) => [String(s.email || '').toLowerCase(), s.code]));
   for (const r of calRows) {
-    const l = (opts.linkRows || []).find((x) => !r.company_id && String(r.name || '').trim().toLowerCase().startsWith(String(x.name).toLowerCase()));
-    if (l && live.get(Number(l.companyId)) && !live.get(Number(l.companyId)).archived_at) { links.push({ rowId: Number(r.id), name: r.name, companyId: Number(l.companyId), company: live.get(Number(l.companyId)).name }); r.company_id = Number(l.companyId); }
+    const l = (opts.linkRows || []).find((x) => !r.company_id && (x.rowId ? Number(x.rowId) === Number(r.id) : String(r.name || '').trim().toLowerCase().startsWith(String(x.name).toLowerCase())));
+    if (l && live.get(Number(l.companyId)) && !live.get(Number(l.companyId)).archived_at) {
+      links.push({ rowId: Number(r.id), name: r.name, companyId: Number(l.companyId), company: live.get(Number(l.companyId)).name }); r.company_id = Number(l.companyId);
+      const code = senderByMail.get(String(r.owner_email || '').toLowerCase());
+      if (code && code !== TO_DS) linkOwner.set(Number(l.companyId), code);
+    }
   }
   for (const r of calRows) {
     const id = Number(r.company_id) || 0;
@@ -41,7 +49,8 @@ export async function plan(db, eeLt = [], opts = {}) {
   }
   const ee = { rows: eeLt.length, matched: 0, archived: [], notInIntake: [], newRows: [], companies: new Set() };
   for (const r of eeLt) {
-    const id = Number(r.intake_company_id) || 0;
+    // HIS PICK 07.12.2026 "Both same": opts.eeMap names the Intake company of a row by its name
+    const id = Number(r.intake_company_id) || Number((opts.eeMap || {})[String(r.name || '').trim()]) || 0;
     if (!id || !live.get(id)) { ee.notInIntake.push(String(r.name || '').trim()); ee.newRows.push({ row: r.sheet_row, name: String(r.name || '').trim(), country: r.country || null }); continue; }
     ee.matched++;
     if (live.get(id).archived_at) { ee.archived.push({ id, name: live.get(id).name }); continue; }
@@ -72,6 +81,11 @@ export async function plan(db, eeLt = [], opts = {}) {
     const L = lists.get(id) || [];
     const no = L.some((l) => l.decision === 'no' && !isFlip(l, id)), inv = L.some((l) => l.decision === 'invite' || isFlip(l, id));
     if (no && !inv) { stayNo.push({ id, name: live.get(id).name, src: [...src] }); continue; }
+    if (!L.length && linkOwner.has(id)) {
+      const code = linkOwner.get(id);
+      picks.push({ code, key: 'id:' + id, companyId: id, old: { decision: null, way: null }, next: { decision: 'invite', way: 'digital,printed' }, kind: 'invited', src: [...src] });
+      continue;
+    }
     if (!L.length) { toDs.push({ id, name: live.get(id).name, src: [...src] }); continue; }
     for (const l of L) {
       if (isFlip(l, id)) {

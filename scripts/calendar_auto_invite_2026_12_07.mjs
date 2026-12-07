@@ -33,7 +33,21 @@ const P = await A.plan(db, eeLt, { alma: { code: 'Alma', setBy: 'Ritvars (07.12 
   addPeople: arg('--people') ? JSON.parse(fs.readFileSync(arg('--people'), 'utf8'))
     : [{ code: 'AB', company: 'Luminor Group', name: 'Uģis Pocs' }, { code: 'AB', company: 'Luminor Group', name: 'Santa Brisone' }],
   // his picks: Giedrius Juodis's calendar row belongs to Lloyd's Register; internal / person rows print with no company name
-  linkRows: [{ name: 'Giedrius Juodis', companyId: 741 }],
+  linkRows: [{ name: 'Giedrius Juodis', companyId: 741 },
+    // his pick "Link to the closest" (calendar row id -> company id): same country / city first, then the closest name, then the
+    // live one with the most contacts; never an archived one
+    { rowId: 438, companyId: 420 },    // Entra & Solvang Latvia -> Entra Aģentūra (Rīga)
+    { rowId: 449, companyId: 1872 },   // Lighthouse Riga Shipping -> Lighthouse Ship Management
+    { rowId: 488, companyId: 1619 },   // Hestia Draugi & Jugend -> Hestia Jugend Hotel
+    { rowId: 500, companyId: 238 },    // Apgādes pārvalde ... Nacionālie bruņotie spēki -> Bruņotie spēki
+    { rowId: 502, companyId: 891 },    // NBS Nodrošinājuma pavēlniecība SPECOP SOMC -> NBS Nodrošinājuma pāvelniecības ...
+    { rowId: 624, companyId: 891 },    // the same, second row
+    { rowId: 520, companyId: 1103 },   // SAGA (Klaipėda) -> SAGA LT, same street
+    { rowId: 523, companyId: 109 },    // Atlas Services LT -> Atlas Services Group Cyprus Ltd. (no Lithuanian one; tie, first)
+    { rowId: 525, companyId: 489 },    // FOSS / GOSS -> FOSS&ESG Catering Ltd
+    { rowId: 581, companyId: 1017 }],  // Prime (Kallithea) -> Prime Gas Management, same street
+  // his pick "Both same": the two EE/LT look-alikes
+  eeMap: { 'UAB iPS Baltics': 647, 'Polaris Maritime LT': 999 },
   noNameOnSticker: (await import('../src/tccal.js')).NO_NAME_ON_STICKER,
   // HIS PICK "Jā, izveidot": the other calendar rows with no company get theirs (look-alikes only proposed); "Maris Janis" = Māris
   // and Jānis, his earlier answer: both lists

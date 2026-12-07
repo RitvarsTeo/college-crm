@@ -197,3 +197,21 @@ test('orgRows: a new name is created, linked and invited on the owner list; a lo
   const pk = await db.prepare("SELECT decision, way FROM tc_go_company_picks WHERE sender = 'DS' AND company_key = ?").get('id:' + c.id);
   assert.deepEqual([pk.decision, pk.way], ['invite', 'digital,printed']);
 });
+
+// his picks 07.12.2026 "Link to the closest" and "Both same": a row linked by id is a calendar company like any other; an EE/LT
+// row mapped by name is matched, not created
+test('link map: a row linked by id is invited (owner list or Dmitrijs); eeMap matches instead of creating', async () => {
+  const db = await openDb();
+  const ids = await seed(db);
+  const r = await db.prepare(`INSERT INTO tc_calendar_deliveries (source_key, season, name, company_id, how, kind, created_at, created_by) VALUES (?,?,?,?,?,?,?,?)`)
+    .run('LV:95', '2027', 'Nowhere Look Alike', null, 'hand', 'business', at, 'test');
+  const P = await A.plan(db, [{ sheet_row: 7, name: 'Baltic Look Alike UAB', country: 'Lithuania', intake_company_id: null }],
+    { linkRows: [{ rowId: Number(r.lastInsertRowid), companyId: ids['Empty Example'] }], eeMap: { 'Baltic Look Alike UAB': ids['Baltic Example'] }, orgRows: {} });
+  assert.deepEqual(P.links.map((l) => l.companyId), [ids['Empty Example']]);
+  assert.ok(!P.orgCreate.some((c) => c.name === 'Nowhere Look Alike'));
+  assert.ok(!P.orgProposals.some((c) => c.name === 'Nowhere Look Alike'));
+  assert.deepEqual(P.create, []);
+  assert.ok(P.toDs.some((c) => c.id === ids['Baltic Example']));
+  await A.apply(db, P, P.hash, 'test');
+  assert.equal(Number((await db.prepare('SELECT company_id FROM tc_calendar_deliveries WHERE id = ?').get(Number(r.lastInsertRowid))).company_id), ids['Empty Example']);
+});
