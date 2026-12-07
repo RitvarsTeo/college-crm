@@ -41,6 +41,7 @@ const WHOLE = {
   'src/identity.js|people|${PEOPLE_COLS}': [1, 'KNOWN: the matcher fallback when a caller does not say whom it asks about (patch 187 made the Inbox ask); no page load uses it'],
   'src/identity.js|people|id, name': [1, 'names only, for a name match when a name is asked (patch 187)'],
   'src/listnote.js||': [1, 'a SQL fragment (column list), not a statement'],
+  'src/npreasons.js||': [1, 'a SQL fragment (IN subquery on Not proceeding people, 07.12.2026), not a statement'],
   'src/phoneext.js|pbx_extension_history|extension, old_person, new_person, by_na': [1, SMALL],
   'src/phoneext.js|pbx_extensions|extension, person_name, set_by, set_at': [1, SMALL],
   'src/phoneext.js|pbx_names|phone_name, shown_name, set_by, set_at': [1, SMALL + ' (name corrections, patch 220; admin page only)'],

@@ -79,6 +79,7 @@ import * as tcweek from './tcweek.js';
 import * as tcgoogle from './tcgoogle.js';
 import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
+import * as npReasons from './npreasons.js';
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -2465,6 +2466,10 @@ const handleRequest = async (req, res) => {
           return json(res, 400, { error: `"${b.reason}" needs an explanation.`, reasons: allowed, needsNote: true });
         }
       }
+      // his rule 07.12.2026: "No response" is refused when Intake holds a reply from them after our last message
+      if (b.status === 'Not proceeding' && b.reason === npReasons.NO_RESPONSE && await npReasons.repliedAfterUs(db, id)) {
+        return json(res, 400, { error: npReasons.NO_RESPONSE_REFUSED, reasons: CONFIG.closedReasons || [] });
+      }
       // Q15 (the owner 05.10.2026): a move back is not saved without a note, or a note or logged call
       // from the last few minutes. config.stageMoveNote.enforce (on since the owner picked the
       // dialog, 05.10.2026); turned off, the move saves exactly as it did before Q15.
@@ -2491,6 +2496,9 @@ const handleRequest = async (req, res) => {
         field: 'status', oldValue: before.status, newValue: b.status });
       if (b.reason) await db.prepare('UPDATE people SET closed_reason = ?, closed_note = ? WHERE id = ?')
         .run(b.reason, b.note || null, id);
+      // a reason picked by hand from the list counts as confirmed (his pick "Intake suggests, team ok", 07.12.2026)
+      if (b.reason && b.status === 'Not proceeding') await npReasons.writeConfirmed(db, { personId: id, from: null,
+        reason: b.reason, note: String(b.note || '').trim(), by: await actorOf(req, b), at: now });
       // COLD IS NOT REJECTED (Admissions, 30.09.2026). The tag is only meaningful on 'Not proceeding',
       // and moving somebody back to an active stage clears it: a person who is active again is
       // neither cold nor rejected, and leaving a stale tag on them would poison the statistics.
@@ -2534,6 +2542,20 @@ const handleRequest = async (req, res) => {
       const r = await mailAuto.undoIntake(db, id, b.event, await actorOf(req, b));
       if (r.error) return json(res, 400, { error: r.error });
       return json(res, 200, await personRow(id, await actorOf(req, b)));
+    }
+    // NOT PROCEEDING NEEDS A REAL REASON (his pick "Intake suggests, team ok", 07.12.2026, src/npreasons.js), behind sign-in:
+    //   GET  /api/not-proceeding/to-confirm                  the people to confirm, with evidence and Intake's suggestion
+    //   POST /api/people/<id>/confirm-reason {reason, note}  writes the reason only on this click
+    if (req.method === 'GET' && p === '/api/not-proceeding/to-confirm') {
+      return json(res, 200, { ...(await npReasons.toConfirm(db, CONFIG)), reasons: CONFIG.closedReasons || [] });
+    }
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/confirm-reason$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req);
+      const r = await npReasons.confirmReason(db, CONFIG, id, { reason: b.reason, note: b.note, by: await actorOf(req, b), at: nowIso() });
+      if (r.error) return json(res, r.status || 400, { error: r.error });
+      return json(res, 200, r);
     }
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/undo-auto$/.test(p)) {
       const b = await body(req);

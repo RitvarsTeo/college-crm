@@ -25,7 +25,7 @@ function load(people) {
     C_TERMINAL: ['Admitted', 'Not proceeding'], cTodayIso: () => '2026-10-16', cDay: (s) => String(s || '').slice(0, 10),
     esc: (s) => String(s ?? ''), channelLabel: (c) => c, $: () => view, view, document: { querySelector: () => null },
     cJSort: (ps) => ps, cPoolWire: () => {}, cPoolOpened: () => {}, cPoolViewSwitch: () => '', cReasonBreakdown: () => '',
-    cColdGroups: () => '', cPoolFrame: (o) => { ctx.frame = o; return ''; },
+    cColdGroups: () => '', cNpcChip: () => '', cNpcShown: () => false, cPoolFrame: (o) => { ctx.frame = o; return ''; },
     cPoolBand: (name, cols, on) => { ctx.band = { cols, on }; return ''; },
     cPoolRows: (rows) => { ctx.listed = Array.from(rows, (p) => p.id); return ''; },
     C_PCOHORT: null, C_PQ: '', C_PMSG: '', C_PEDIT: null, C_PSCROLL: false, C_JPMORE: false,

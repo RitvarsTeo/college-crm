@@ -1244,6 +1244,13 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   /* D-C8: Outcomes > Cold / Reject, one card per programme: who + how to reach them, why, from where, last contact */
   html.ui-c .c-cold .c-line{grid-template-columns:minmax(0,1.3fr) minmax(0,1.4fr) minmax(0,.8fr) 110px}
   html.ui-c .c-cold .c-what small{display:block;color:var(--t3);font-size:12.5px}
+  /* his pick 07.12.2026: reasons to confirm on Not proceeding, one row each: who + evidence, suggestion, Confirm / Change */
+  html.ui-c .c-npc .c-line{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;cursor:default}
+  html.ui-c .c-npc .c-who a{color:inherit;text-decoration:none}
+  html.ui-c .c-npc .c-what small{display:block;color:var(--t3);font-size:12.5px;margin-top:3px}
+  html.ui-c .c-npc .c-acts{display:flex;gap:6px}
+  html.ui-c .c-npc-edit,html.ui-c .c-npc .err{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  html.ui-c .c-npc-edit input{flex:1;min-width:180px}
   /* Q33: the same-person mark on a Not proceeding row, a click to the other record */
   html.ui-c .c-same{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:99px;border:1px solid #F7C04F;background:rgba(247,192,79,.16);
     color:var(--ink);font-size:12px;font-weight:650;text-decoration:none}
@@ -5029,6 +5036,70 @@ function cReasonBreakdown(np, noReason) {
     + '</div>';
 }
 
+// NOT PROCEEDING NEEDS A REAL REASON (his rule + pick "Intake suggests, team ok", 07.12.2026; src/npreasons.js). Outcomes >
+// Not proceeding carries "N to confirm"; the list shows, per person, one line of evidence and Intake's suggestion.
+// Confirm or Change writes the reason; nothing is written before that click.
+let C_NPC = null;          // { count, rows, reasons } from GET /api/not-proceeding/to-confirm; null = not read yet
+let C_NPC_OPEN = false;    // the list is on show instead of the Not proceeding people
+let C_NPC_EDIT = null;     // the row whose Change is open
+let C_NPC_ERR = {};        // a refusal per row, in the server's words
+async function cNpcLoad() {
+  C_NPC = { count: 0, rows: [], reasons: [], loading: true };   // marked before the await, so a redraw does not ask again
+  try { C_NPC = await api('/api/not-proceeding/to-confirm'); } catch { C_NPC = { count: 0, rows: [], reasons: [] }; }
+  cNpcRedraw();
+}
+// the Journey board or its List, whichever is on show
+function cNpcRedraw() {
+  if (!['#/journey', '#/outcomes'].includes(location.hash.split('?')[0])) return;
+  if (C_JP.view === 'list') { if (C_JPD) cDrawJourneyPool(); } else if (C_JDATA) cDrawJourney();
+}
+// the count link on Not proceeding; reads the list the first time Not proceeding is on show
+function cNpcChip(isNp) {
+  if (!isNp || C_OUT_TAG) return '';
+  if (!C_NPC) { cNpcLoad(); return ''; }
+  if (C_NPC.loading) return '';
+  if (C_NPC_OPEN) return `<div class="c-filter">${C_NPC.count} to confirm <button class="btn sm ghost" onclick="C_NPC_OPEN=false;C_NPC_EDIT=null;cNpcRedraw()">Every person ✕</button></div>`;
+  return C_NPC.count ? `<div class="c-filter"><button class="btn sm" onclick="C_NPC_OPEN=true;cNpcRedraw()">${C_NPC.count} to confirm</button></div>` : '';
+}
+const cNpcShown = (isNp) => Boolean(isNp && !C_OUT_TAG && C_NPC_OPEN);
+function cNpcList() {
+  const d = C_NPC || { count: 0, rows: [] };
+  if (d.loading) return '<div class="c-sheet"><div class="c-empty">Reading the correspondence...</div></div>';
+  if (!d.rows.length) return '<div class="c-sheet"><div class="c-empty">Nobody to confirm.</div></div>';
+  const reasons = d.reasons || CFG.closedReasons || [];
+  const row = (r) => {
+    const err = C_NPC_ERR[r.id] ? `<div class="err">${esc(C_NPC_ERR[r.id])}</div>` : '';
+    const pick = r.suggested || r.reason || '';
+    const change = C_NPC_EDIT === r.id ? `<div class="c-npc-edit">
+        <select aria-label="Reason">${reasons.map((x) => `<option${x === pick ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        <input type="text" maxlength="300" aria-label="Note" placeholder="Note" value="${esc(r.suggested ? r.suggestedNote || '' : r.note || '')}">
+        <button class="btn sm" onclick="cNpcSave(this.closest('.c-line').dataset.id, true)">Save</button>
+        <button class="btn sm ghost" onclick="C_NPC_EDIT=null;cNpcRedraw()">Cancel</button></div>` : '';
+    return `<div class="c-line" data-id="${esc(r.id)}">
+      <div class="c-who"><a href="#/person/${esc(r.id)}"><b>${esc(r.name)}</b></a><small>${esc(r.evidence || '')}</small></div>
+      <div class="c-what">${r.suggested ? `<span class="pill accent">${esc(r.suggested)}</span>${r.suggestedNote ? `<small>${esc(r.suggestedNote)}</small>` : ''}`
+        : `<span class="pill calm">Pick a reason</span>${r.reason ? `<small>now: ${esc(r.reason)}</small>` : ''}`}</div>
+      <div class="c-acts">${r.suggested ? `<button class="btn sm" onclick="cNpcSave(this.closest('.c-line').dataset.id, false)">Confirm</button>` : ''}
+        <button class="btn sm ghost" onclick="C_NPC_EDIT=this.closest('.c-line').dataset.id;cNpcRedraw()">Change</button></div>
+      ${change}${err}</div>`;
+  };
+  return `<div class="c-sheet c-npc"><h3>${d.count} to confirm · Not proceeding</h3>${d.rows.map(row).join('')}</div>`;
+}
+async function cNpcSave(id, changed) {
+  const r = ((C_NPC || {}).rows || []).find((x) => x.id === id);
+  if (!r) return;
+  const line = changed ? document.querySelector(`.c-npc .c-line[data-id="${CSS.escape(id)}"]`) : null;
+  const reason = changed ? line.querySelector('select').value : r.suggested;
+  const note = changed ? line.querySelector('input').value : r.suggestedNote;
+  try {
+    await post(`/api/people/${encodeURIComponent(id)}/confirm-reason`, { reason, note });
+    delete C_NPC_ERR[id]; C_NPC_EDIT = null;
+    C_NPC.rows = C_NPC.rows.filter((x) => x.id !== id); C_NPC.count = C_NPC.rows.length;
+    for (const src of [C_JPD, C_JDATA]) { const p = ((src || {}).people || []).find((x) => x.id === id); if (p) { p.closed_reason = reason; p.closed_note = note || null; } }
+  } catch (e) { C_NPC_ERR[id] = e.message; }
+  cNpcRedraw();
+}
+
 // COLD AND REJECT ON OUTCOMES (Admissions, 30.09: easier for statistics, and extra marketing
 // aimed at the cold ones specifically; the verbatim words are in the feedback doc). The tag
 // could be SET since b5f3a4c; nothing counted it or picked the cold ones out.
@@ -6058,7 +6129,7 @@ function cJourneyStage(v) {
 async function viewJourneyPool() {
   const [people, tasks] = await Promise.all([cPeopleRows(), api('/api/tasks?scope=open')]);
   const taskOf = new Map(); tasks.forEach((t) => { if (!taskOf.has(t.person_id)) taskOf.set(t.person_id, t); });
-  C_JPD = { people, taskOf }; C_JALL = null;
+  C_JPD = { people, taskOf }; C_JALL = null; C_NPC = null;
   C_PDATA = { people, taskOf };   // the same rows People's edit and save read
   cDrawJourneyPool();
 }
@@ -6155,7 +6226,8 @@ function cDrawJourneyPool() {
   const chips = [
     C_PCOHORT ? `<div class="c-filter c-cohort">${esc(C_PCOHORT.label)} <button class="btn sm ghost" onclick="C_PCOHORT=null;cDrawJourneyPool()">Show everyone ✕</button></div>` : '',
     oF ? `<div class="c-filter">${esc(oF.label || '')} <button class="btn sm ghost" onclick="C_OUT_FILTER=null;cDrawJourneyPool()">All admitted ✕</button></div>` : '',
-    isNp && C_OUT_REASON ? `<div class="c-filter">${esc(C_OUT_REASON)} <button class="btn sm ghost" onclick="C_OUT_REASON=null;cDrawJourneyPool()">Every reason ✕</button></div>` : ''].join('');
+    isNp && C_OUT_REASON ? `<div class="c-filter">${esc(C_OUT_REASON)} <button class="btn sm ghost" onclick="C_OUT_REASON=null;cDrawJourneyPool()">Every reason ✕</button></div>` : '',
+    cNpcChip(isNp)].join('');   // his pick 07.12.2026: the count link to the reasons to confirm
   const row = (p) => { const t = taskOf.get(p.id); const open = !C_TERMINAL.includes(p.status);
     const step = p.status === closed ? `${p.closed_tag ? cTagChip(p.closed_tag) : ''}${cColdWhy(p)}`
       : p.status === admitted ? `Admitted${p.admitted_at ? ' ' + fmtDate(p.admitted_at) : ''}`
@@ -6175,7 +6247,7 @@ function cDrawJourneyPool() {
     band: cPoolBand('The journey', cols, C_JP.col, 'cJourneyPick'),
     filters: cPoolFilters('people', boxes, any ? "C_PF=C_PF_EMPTY();C_JP.col=null;C_OUT_TAG=null;cDrawJourneyPool()" : '') + chips + (C_PMSG ? `<div class="c-filter">${esc(C_PMSG)}</div>` : ''),
     // Cold or Reject: one card per programme, what a campaign is aimed at (D-C8, the owner's pick 05.10.2026)
-    body: (isNp && C_OUT_TAG ? cColdGroups(list, people) : cPoolRows(C_PQ_ALL ? [...list, ...others] : list, row,
+    body: cNpcShown(isNp) ? cNpcList() : (isNp && C_OUT_TAG ? cColdGroups(list, people) : cPoolRows(C_PQ_ALL ? [...list, ...others] : list, row,
         others.length ? `Nobody in ${esc([].concat(cScopeList()).join(', '))} matches.` : 'Nobody matches. Remove a filter to widen the list.'))
       + (!C_PQ_ALL && others.length ? `<div class="c-moreyrs">${others.length} more found in ${esc([...new Set(others.map((p) => p._yr))].sort().reverse().join(', '))}
           <button type="button" class="btn sm" onclick="C_PQ_ALL=true;cDrawJourneyPool()">Show</button></div>` : '')
@@ -6374,6 +6446,7 @@ async function viewJourneyC() {
   // play: the band's ONE scene runs on arrival only. A filter click redraws the board, and a
   // band that re-animated on every click would be motion for its own sake.
   C_JDATA = { people, taskOf, arrived, year, play: true };
+  C_NPC = null;   // reasons to confirm are read again with the board (07.12.2026)
   C_PDATA = { people, taskOf };   // what the in-place edit saves against (Admissions 05.10)
   cDrawJourney();
   C_JDATA.play = false;
@@ -7008,19 +7081,21 @@ function cDrawJourney() {
     cJourneyTalk(sel.id).then(() => { if (C_JTALK.has(sel.id)) cDrawJourney(); });
   }
   // an empty open stage folds on a wide screen; an end column (Admitted, Not proceeding) never does
+  // reasons to confirm on Not proceeding (his pick 07.12.2026)
+  const npB = (C_JF.stage || []).includes((CFG.stageRoles || {}).closed || 'Not proceeding');
   const jFold = (s) => !phone && !C_TERMINAL.includes(s.id) && cFoldEmpty('journey', s.id, open.filter((p) => cJStage(p) === s.id).length);
   $('#view').innerHTML = `
     <div class="c-head"><div><h1>Journey</h1></div><div class="act">${cPoolViewSwitch()}<button class="btn" onclick="openAdd()">Add lead</button></div></div>
     <div class="j-sentinel" aria-hidden="true"></div>${cJourneySummary(everyone, taskOf, stages.filter((s) => !C_TERMINAL.includes(s.id)))}
-    ${cJourneyFilters(everyone)}${cJTargetChips()}
-    <div class="c-journey c-nosel">${sel ? '<div class="c-jveil" onclick="cJClose()"></div>' : ''}<div style="min-width:0">
+    ${cJourneyFilters(everyone)}${cJTargetChips()}${cNpcChip(npB)}
+    ${cNpcShown(npB) ? cNpcList() : `<div class="c-journey c-nosel">${sel ? '<div class="c-jveil" onclick="cJClose()"></div>' : ''}<div style="min-width:0">
       <div class="c-cols" style="grid-template-columns:${stages.map((s) => (sel && cJStage(sel) === s.id ? 'minmax(330px, 2.4fr)' : jFold(s) ? '92px' : 'minmax(150px, 1fr)')).join(' ')}">${stages.map((s, i) => { const ps = open.filter((p) => cJStage(p) === s.id);
         if (jFold(s)) return cFoldStrip('journey', s.id, cJNum(stages, i), s.label || s.id, 0, ` data-stage="${esc(s.id)}"`);
         // an end column is a place to look, not a drop target: a close needs its reason (the edit form asks it)
         if (C_TERMINAL.includes(s.id)) return `<div class="c-col c-col-end${s.id === (CFG.stageRoles || {}).admitted ? ' good' : ''}" style="--jt:1"><h3>${esc(s.label || s.id)}</h3><div class="c-endcol" data-stage="${esc(s.id)}">${cJColumn(s.id, ps, taskOf, sel) || '<div class="c-empty" style="padding:8px">empty</div>'}</div></div>`;
         if (phone && s.id !== openStage) return `<div class="c-col is-fold" style="--jt:${((i + 1) / stages.length).toFixed(3)}"><button type="button" class="c-foldrow" onclick="cJStageTap(${esc(JSON.stringify(String(s.id ?? '')))})"><span class="c-jn">${cJNum(stages, i)}</span>${esc(s.label || s.id)}<b>${ps.length}</b></button></div>`;
         return `<div class="c-col" style="--jt:${((i + 1) / stages.length).toFixed(3)}"><h3><span class="c-jn">${cJNum(stages, i)}</span>${esc(s.label || s.id)}${cFoldBack('journey', s.id, ps.length)}</h3><div class="c-drop" data-stage="${esc(s.id)}">${cJColumn(s.id, ps, taskOf, sel) || '<div class="c-empty" style="padding:8px">empty</div>'}</div></div>`; }).join('')}</div>
-    </div></div>`;
+    </div></div>`}`;
   if (C_JDATA.play) cScenes($('#view'));
   cPoolWire(); cJourneyMini();   // Q68: the band is the strip on a phone, compact once the page has scrolled
   if (narrow && sel && C_JSEL === sel.id) { const card = document.querySelector('.c-jexp'); if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest', inline: 'center' }); }
