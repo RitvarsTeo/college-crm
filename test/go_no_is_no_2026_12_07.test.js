@@ -81,3 +81,12 @@ test('the card as pictured: "✕ No · <director>" with Change, and Done skips i
   assert.ok(APP.includes('if (g.theirNo && !T_ML.edit.has(g.key)) {'));
   assert.ok(APP.includes('.find((x) => !mlDone(x) && !x.theirNo);'));
 });
+
+// his pick "Yes, same rule" (07.12.2026): the Calendars list chip reads another director's No, never "still to decide"
+test('calendar chip: a No from one director beats an undecided list', async () => {
+  const { goChip } = await import('../src/tccal.js');
+  const c = goChip({ company_id: 5 }, [{ name: 'Dmitrijs Semjonovs', decision: null, way: '' }, { name: 'Aleksejs Maļinovskis', decision: 'no', way: '' }]);
+  assert.equal(c.kind, 'no');
+  assert.match(c.text, /^GO: No \(/);
+  assert.doesNotMatch(c.text, /still to decide/);
+});

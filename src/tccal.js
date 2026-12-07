@@ -208,6 +208,9 @@ export function goChip(row, lists) {
   const names = S2().map((s) => s.name);
   const inv = L.filter((l) => l.decision === 'invite');
   if (inv.length) return { kind: 'digital', text: `GO: digital (${inv.map((l) => shortName(l.name, names)).join(', ')})` };
+  // A NO IS A NO (HIS RULE 07.12.2026 "Tur kur ir nē, tur ir nē!", his pick "Yes, same rule"): a director's No is not "still to decide"
+  const nos = L.filter((l) => l.decision === 'no');
+  if (nos.length) return { kind: 'no', text: `GO: No (${nos.map((l) => shortName(l.name, names)).join(', ')})` };
   const open = L.filter((l) => !l.decision);
   if (open.length) return { kind: 'open', text: `GO: still to decide (${open.map((l) => shortName(l.name, names)).join(', ')})` };
   return { kind: 'no', text: 'GO: not invited' };
