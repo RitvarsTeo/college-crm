@@ -31,7 +31,7 @@ export function median(a) {
 }
 
 /** Every figure, its per-day series and the calls behind it. `days` = how far back from the last call (default 12 weeks). */
-export async function callMetrics(db, { now = new Date(), days = 84, menu = [] } = {}) {
+export async function callMetrics(db, { now = new Date(), days = 84, menu = [], statsFrom = null } = {}) {
   const last = await db.prepare('SELECT MAX(called_at) AS m FROM pbx_calls').get();
   if (!last || !last.m) return { empty: true, overdueFrom: OVERDUE_FROM };
   // the range runs to YESTERDAY (today is not over), or to the newest call if that is today: working days without a call show
@@ -50,7 +50,9 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [] }
     const m = await markFor(db, { phone: r.caller_num });
     marked.set(r.caller_num, Boolean(m && NOT_COUNTED.includes(m.mark)));
   }
-  const calls = rows.filter((r) => !marked.get(r.caller_num)).map((r) => {
+  // one period on the page (MASTER 07.12.2026, KB 08 P14 rule 3): the cards start on the first real day of calls (callStatsFrom),
+  // the same day the who-answered table starts; the setup calls before it never count
+  const calls = rows.filter((r) => !marked.get(r.caller_num) && !(statsFrom && rigaDay(r.called_at) < statsFrom)).map((r) => {
     const answered = Boolean(Number(r.picked_up));
     const wait = answered && r.duration_sec != null && r.talk_sec != null ? Math.max(0, Number(r.duration_sec) - Number(r.talk_sec)) : null;
     let overdue = null;   // null = not counted (answered, before OVERDUE_FROM, or its working day not over yet)

@@ -1668,7 +1668,7 @@ const handleRequest = async (req, res) => {
     // TELEPHONE CALLS (20.11.2026, src/callmetrics.js): the five figures, their per-day series and the calls behind them.
     // Signed in like every route here; read only; never a caller's number.
     if (req.method === 'GET' && p === '/api/calls/metrics') {
-      return json(res, 200, await callMetrics(db, { menu: Object.values(INTAKE_CONFIG.phoneMenu || {}) }));
+      return json(res, 200, await callMetrics(db, { menu: Object.values(INTAKE_CONFIG.phoneMenu || {}), statsFrom: INTAKE_CONFIG.callStatsFrom || null }));
     }
     // CALLS AND EMAILS, WHO ANSWERED (his pick 6A, 07.12.2026; src/contactstats.js): one definition, two doors. /api/calls/stats is
     // Academy (the area gate), /api/tc/contact-stats is Training Centre (the area gate: no TC area, no TC figures). Read only.
