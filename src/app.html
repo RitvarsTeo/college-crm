@@ -2856,6 +2856,27 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c .tcml-figs{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
   html.ui-c .tcml-stack{display:flex;flex-direction:column;gap:8px;flex:1 1 150px;min-width:0} html.ui-c .tcml-stack .tcml-fig{flex:1;padding-top:8px;padding-bottom:8px} html.ui-c .tcml-stack .tcml-fig b{font-size:22px}
   html.ui-c .tcml-pcbar{margin:-4px 0 14px}
+  /* MY CALENDARS (07.12.2026): the switch by the title, the chips, the Done tick; the same tiles as the Grand Opening list */
+  html.ui-c .tcc-title{display:flex;align-items:center;gap:14px;flex-wrap:wrap} html.ui-c .tcc-title h1{margin:0} html.ui-c .tcc-switch{margin:0}
+  html.ui-c .tcc-kinds{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%;margin:0 0 12px}
+  html.ui-c .tcc-ad{color:var(--t3);font-weight:600;line-height:1.35}
+  html.ui-c .tcc-chips{display:flex;flex-wrap:wrap;gap:4px 6px}
+  html.ui-c .tcc-chip{display:inline-block;align-self:flex-start;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;background:var(--rule2);color:var(--ink)}
+  html.ui-c .tcc-chip.cal{background:#fff1cc;color:#7a5600} html.ui-c .tcc-chip.inv{background:#dff1fb;color:#0b5c84}
+  html.ui-c .tcc-who{color:var(--t3);font-weight:600;font-size:12px}
+  html.ui-c .tcc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+  html.ui-c .tcc-tick{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14px;cursor:pointer} html.ui-c .tcc-tick input{width:17px;height:17px;accent-color:var(--btn-bg);margin:0}
+  html.ui-c .tcc-chg{background:none;border:1px solid var(--rule);border-radius:8px;padding:4px 10px;font:inherit;font-weight:700;font-size:13px;color:var(--ink);cursor:pointer}
+  html.ui-c .tcc-when{color:var(--t3);font-weight:600;font-size:12px}
+  html.ui-c .tcml-tiles .tcml-t.tcc-t:not(.inv):not(.no){border-left:5px solid var(--c-sis)} html.ui-c .tcml-tiles .tcml-t.tcc-t.tcc-done:not(.inv):not(.no){border-left-color:#9aa3af;background:var(--surface-2)}
+  @media (max-width:700px){ html.ui-c .tcml-figs.tcc-figs{flex-wrap:wrap;gap:6px} html.ui-c .tcc-figs .tcml-fig,html.ui-c .tcc-figs .tcml-stack{flex:1 1 40%}
+    html.ui-c .tcc-figs .tcml-fig span{white-space:normal;overflow:visible;font-size:12px} html.ui-c .tcc-figs .tcml-fig b{font-size:18px} }
+  html.ui-c .tcc-ask{font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  html.ui-c .tcc-yes{background:#fff;color:#0e2a4a;border:0;border-radius:6px;padding:3px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
+  html.ui-c .tcml-t:not(.done) .tcc-yes{border:1.5px solid var(--rule)}
+  html.ui-c .tcc-form{display:grid;gap:10px;margin-top:12px} html.ui-c .tcc-form label{display:grid;gap:4px;font-weight:600;font-size:13px;color:var(--t2)}
+  html.ui-c .tcc-form input,html.ui-c .tcc-form select,html.ui-c .tcc-form textarea{font:inherit;font-size:14px;border:1px solid var(--rule);border-radius:8px;padding:7px 9px;background:var(--surface);color:var(--ink)}
+  @media (max-width:700px){ html.ui-c .tcc-title{gap:8px} html.ui-c .tcc-title h1{font-size:22px} }
   html.ui-c #view{position:relative} html.ui-c .tc-cj{position:absolute;right:4px;top:10px;font-size:14px;font-weight:700;color:var(--t2);text-decoration:underline;text-underline-offset:3px}
   @media (max-width:760px){ html.ui-c .tc-cj{position:static;display:block;text-align:right;margin:6px 0 0} html.ui-c .tcml-stack{flex:1 1 100%} html.ui-c .tcml-stack .tcml-fig{flex:1 1 auto} }
   html.ui-c .tcml-fig{flex:1 1 150px;text-align:left;background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px 16px;cursor:pointer;font:inherit;color:var(--ink)}
@@ -8546,6 +8567,7 @@ function cBackLink() {
   }
   // GO list item 9 (27.11.2026): the list's back line is always the same, whichever way it was opened
   if (tcHashTc(path).startsWith('#/tc/mylist')) { view.insertAdjacentHTML('afterbegin', `<p class="c-back"><a href="#/tc" title="${tcDivName()} Home">← Home</a></p>`); return; }   // in Energy #/tc goes to Energy Home
+  if (tcHashTc(path).startsWith('#/tc/calendars')) { view.insertAdjacentHTML('afterbegin', `<p class="c-back"><a href="#/tc" title="${tcDivName()} Home">← Home</a></p>`); return; }   // my calendars, the same one line (07.12.2026)
   const from = history.state && history.state.from;
   // the owner 29.10.2026 ("just 1, not two"): a page with its own way back (a linked crumb) gets no second Back link
   if (!from || view.querySelector('.c-crumb a')) return;
@@ -12102,8 +12124,8 @@ function tcPageTabs(place) {
   const plan = [...(T_GO_ON ? [[T_GO_MINE ? '#/tc/mylist' : '#/tc/go', 'go', 'Grand Opening']] : []), week ? ['#/tc/week', 'week', 'My week'] : ['#/tc/next', 'next', 'Next contacts'], ...(season ? [['#/tc/season', 'season', 'Season']] : [])];
   const clients = [['#/tc/companies', 'companies', 'Companies'], ['#/tc/book', 'book', 'Client book'],
 ];
-  const group = ['week', 'season', 'go', 'next', 'mylist'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book'].includes(place) ? clients : null;
-  const on = ['clients', 'prospects'].includes(place) ? 'companies' : place === 'mylist' ? 'go' : place;
+  const group = ['week', 'season', 'go', 'next', 'mylist', 'calendars'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book'].includes(place) ? clients : null;
+  const on = ['clients', 'prospects'].includes(place) ? 'companies' : ['mylist', 'calendars'].includes(place) ? 'go' : place;
   // a div, not a nav: the page's own nav rule is the side menu's
   T_TABS = group && group.length > 1 ? `<div class="c-seg tc-pagetabs" role="navigation" aria-label="${group === plan ? 'Plan' : 'Clients'}">${group.map(([h, id, label]) =>
     `<a href="${h}"${id === on ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</div>` : '';
@@ -12125,7 +12147,7 @@ if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' &
 }
 function tcMore(open) { const m = $('#tMore'); if (m) m.hidden = !open; }
 // which menu item a page belongs to (the compact menu, the owner's pick B, 28.10.2026)
-const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'families', 'import'];
+const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards', 'calendars'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'families', 'import'];
 function tcMark(place) {
   const item = TC_PLAN.includes(place) ? 'plan' : TC_CLIENTS.includes(place) ? 'companies' : place;
   document.querySelectorAll('.tcnav a').forEach((a) => a.classList.toggle('on', a.dataset.c === 'tc-' + item));
@@ -12168,6 +12190,7 @@ async function tcRoute(hash) {
     else if (place === 'door') viewTcDoor(arg);   // check-in at the door, 05.11.2026
     else if (place === 'mylist' && arg === 'demo') viewTcMyListDemo();   // the demo list, every change kept in this tab only (24.11.2026)
     else if (place === 'mylist') viewTcMyList(arg ? decodeURIComponent(arg) : '');   // my Grand Opening list, 12.11.2026
+    else if (place === 'calendars') await viewTcCalendars(arg ? decodeURIComponent(arg) : '');   // my calendars, next to it (07.12.2026)
     else if (place === 'video') await viewTcVideo(arg);   // a tutorial clip on its own page, the link a reminder carries (24.11.2026)
     else if (place === 'postcards') { location.replace('#/tc/mylist'); setTimeout(() => { if (T_ML) { T_ML.filter = 'postcard'; tcMlDraw(); } }, 600); }   // patch 164: in the tile now
     else if (place === 'families') await viewTcFamilies();   // the owner's pick B, 28.10.2026
@@ -14210,6 +14233,114 @@ async function tcDoorScan() {
   } catch (e) { tcDoorStop(); T_DOOR.typing = true; T_DOOR.err = 'The camera did not open. Type the code on the card instead.'; tcDoorDraw(); }
 }
 function tcDoorStop() { if (T_DOOR.cam) { T_DOOR.cam.getTracks().forEach((t) => t.stop()); T_DOOR.cam = null; } }
+// MY CALENDARS (07.12.2026, src/tccal.js; his pick "another list for calendars, but also this is in Grand Opening list", picture
+// _pictures/visit_list_placement_2026-12-06/pick_next_to_go.html section 2): its own list next to My Grand Opening list, the same
+// layout, a switch between the two by the title. One chip on each card shows the Grand Opening side.
+let T_CAL = null;
+// the switch by the title of both lists; the person carries over (a director's list code <-> his Intake account)
+function tcCalSwitch(on, goHash, calHash) {
+  const b = (id, label, h) => `<button type="button" aria-pressed="${on === id}" onclick="location.hash=${esc(JSON.stringify(String(h)))}">${label}</button>`;
+  return `<div class="c-seg tcc-switch" role="group" aria-label="Which list">${b('go', 'Grand Opening', goHash)}${b('cal', 'Calendars', calHash)}</div>`;
+}
+const TCC_FIGS = { all: 'All', printed: 'Calendar + printed invitation', only: 'Calendar only', missing: 'Printed invitation missing', off: 'Not on a GO list yet', done: 'Done' };
+const TCC_TIPS = {
+  all: 'Shows every company on this calendar list.',
+  printed: 'Shows the companies that get a calendar and a printed Grand Opening invitation.',
+  only: 'Shows the companies that get a calendar and no printed invitation yet.',
+  missing: 'Shows the companies that should also get a printed invitation: on a Grand Opening list, or visited by hand.',
+  off: 'Shows the companies with a calendar that no Grand Opening list has yet.',
+  done: 'Shows the calendars already handed over or sent.',
+};
+const tccShows = (r, f) => !f || f === 'all' || (f === 'printed' ? r.printed : f === 'only' ? !r.printed : f === 'missing' ? r.needsPrinted : f === 'off' ? r.notOnList : f === 'done' ? r.done : true);
+async function viewTcCalendars(key) {
+  const D = await api('/api/tc/calendars' + (key ? '?owner=' + encodeURIComponent(key) : ''));
+  T_CAL = { D, filter: (T_CAL && T_CAL.filter) || 'all', kind: (T_CAL && T_CAL.kind) || '', q: (T_CAL && T_CAL.key === D.key && T_CAL.q) || '', key: D.key, error: '' };
+  tcCalDraw();
+}
+function tcCalDraw() {
+  if (!T_CAL) return;
+  const D = T_CAL.D, F = D.figures || {};
+  if (!D.key) { $('#view').innerHTML = '<div class="c-head"><div><h1>My calendars</h1></div></div>'; return; }
+  const goHash = '#/tc/mylist' + (D.goCode ? '/' + encodeURIComponent(D.goCode) : '');
+  const fig = (id, n) => `<button type="button" class="tcml-fig"${TCC_TIPS[id] ? ` data-help="${esc(TCC_TIPS[id])}"` : ''} aria-pressed="${T_CAL.filter === id}" onclick="T_CAL.filter=${esc(JSON.stringify(id))};tcCalDraw()"><b>${tcN(n)}</b><span>${esc(TCC_FIGS[id])}</span></button>`;
+  const lists = D.lists.length > 1 ? `<div class="tcml-lists" role="group" aria-label="Lists">${D.lists.map((k) => `<button type="button" class="btn sm${k === D.key ? '' : ' ghost'}" onclick="location.hash='#/tc/calendars/'+encodeURIComponent(${esc(JSON.stringify(String(k)))})">${esc(D.names[k] || k)}</button>`).join('')}</div>` : '';
+  const n = mlNorm(T_CAL.q).trim();
+  const inKind = D.rows.filter((r) => !T_CAL.kind || r.kind === T_CAL.kind);
+  const shown = inKind.filter((r) => tccShows(r, T_CAL.filter) && (!n || mlNorm(r.name).includes(n) || mlNorm(r.company).includes(n) || mlNorm(r.address).includes(n)));
+  const kinds = Object.entries(D.kinds || {}).map(([k, label]) => [k, label, D.rows.filter((r) => r.kind === k).length]).filter((x) => x[2]);
+  const kindRow = kinds.length > 1 ? `<div class="c-seg tcc-kinds" role="group" aria-label="Kind">${[['', 'Every kind', D.rows.length], ...kinds].map(([k, label, c]) => `<button type="button" aria-pressed="${T_CAL.kind === k}" onclick="T_CAL.kind=${esc(JSON.stringify(k))};tcCalDraw()">${esc(label)} · ${tcN(c)}</button>`).join('')}</div>` : '';
+  const showOwner = D.key === 'everyone';
+  const tile = (r) => {
+    const cal = [r.calendars ? `${tcN(r.calendars)} ${r.calendars === 1 ? 'calendar' : 'calendars'}` : 'No calendar', r.gifts ? `${tcN(r.gifts)} ${r.gifts === 1 ? 'gift' : 'gifts'}` : ''].filter(Boolean).join(' · ');
+    const goCls = r.go.kind === 'printed' ? ' inv' : '';
+    const who = [showOwner ? r.ownerName : '', r.how === 'post' ? 'by mail' : 'by hand'].filter(Boolean).join(' · ');
+    return `<div class="tcml-t tcc-t${r.done ? ' tcc-done' : ''}" data-id="${Number(r.id)}"><b>${esc(r.name)}</b>
+      ${r.address ? `<small class="tcc-ad">${esc(r.address).replace(/\n/g, '<br>')}</small>` : ''}
+      <div class="tcc-chips"><span class="tcc-chip cal">${esc(cal)}</span><span class="tcc-chip${goCls}">${esc(r.go.text)}</span></div>
+      <small class="tcc-who">${esc(who)}</small>
+      <div class="tcc-row"><label class="tcc-tick"><input type="checkbox"${r.done ? ' checked' : ''} onchange="tcCalDone(${Number(r.id)}, this.checked)"> Done</label>
+        <button type="button" class="tcc-chg" onclick="tcCalEdit(${Number(r.id)})">Change</button></div>
+      ${r.done && r.doneAt ? `<small class="tcc-when">${esc([r.doneBy, tcMlTime(r.doneAt)].filter(Boolean).join(' · '))}</small>` : ''}</div>`;
+  };
+  $('#view').innerHTML = `<div class="c-head"><div><div class="tcc-title"><h1>My calendars</h1>${tcCalSwitch('cal', goHash, '#/tc/calendars/' + encodeURIComponent(D.key))}</div>
+      <p class="c-crumb">${esc(D.name)} · ${tcN(D.rows.length)} ${D.rows.length === 1 ? 'company' : 'companies'} · from Planning of customers</p></div></div>
+    ${T_CAL.error ? `<div class="tcml-note" role="alert">${esc(T_CAL.error)}</div>` : ''}${lists}
+    <div class="tcml-figs tcc-figs">${fig('all', F.all)}${fig('printed', F.printed)}<div class="tcml-stack">${fig('only', F.only)}${fig('missing', F.missing)}</div>${fig('off', F.notOnList)}${fig('done', F.done)}</div>
+    ${kindRow}
+    ${T_CAL.filter !== 'all' ? `<div class="tcml-showing" role="status">Showing: <b>${esc(TCC_FIGS[T_CAL.filter])}</b> · ${tcN(shown.length)} ${shown.length === 1 ? 'company' : 'companies'} · <button type="button" class="tcml-showall" onclick="T_CAL.filter='all';tcCalDraw()">Show all</button></div>` : ''}
+    <div class="tcml-find"><input id="tcCalQ" class="c-search" type="search" placeholder="Search a company or an address" aria-label="Search the calendars" autocomplete="off" value="${esc(T_CAL.q)}" oninput="tcCalSearch(this.value)"></div>
+    <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : '<p class="tcml-none">No company here.</p>'}</div>`;
+}
+function tcCalSearch(v) {
+  T_CAL.q = String(v || '').slice(0, 80); tcCalDraw();
+  const i = document.getElementById('tcCalQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+async function tcCalSave(id, change) {
+  try { await post('/api/tc/calendars/row', { id: Number(id), ...change }); T_CAL.error = ''; await viewTcCalendars(T_CAL.key); return true; }
+  catch (e) { T_CAL.error = e.message; tcCalDraw(); return false; }
+}
+function tcCalDone(id, on) { tcCalSave(id, { done: Boolean(on) }); }
+// every fact on the card can be changed here: calendars, gifts, owner, by hand or by mail, kind, address, the Intake company
+function tcCalEdit(id) {
+  const r = T_CAL.D.rows.find((x) => x.id === Number(id));
+  if (!r) return;
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+  const owners = (T_CAL.D.owners || []).map((o) => opt(o.email, o.name, r.owner)).join('');
+  modal(r.name, `<form class="tcc-form" onsubmit="tcCalEditSave(event, ${Number(r.id)})">
+    <label>Calendars<input name="calendars" type="number" min="0" max="999" value="${Number(r.calendars)}"></label>
+    <label>Gifts<input name="gifts" type="number" min="0" max="999" value="${Number(r.gifts)}"></label>
+    <label>Owner<select name="owner">${r.owner ? '' : opt('', r.ownerSheet ? r.ownerSheet + ' (not in Intake)' : 'Nobody', '')}${owners}</select></label>
+    <label>How<select name="how">${opt('hand', 'By hand', r.how)}${opt('post', 'By mail', r.how)}</select></label>
+    <label>Kind<select name="kind">${Object.entries(T_CAL.D.kinds || {}).map(([k, l]) => opt(k, l, r.kind)).join('')}</select></label>
+    <label>Address<textarea name="address" rows="3">${esc(r.address)}</textarea></label>
+    <label>Intake company<input name="company" value="${esc(r.company)}" placeholder="Not in Intake yet" autocomplete="off"></label>
+    <div class="tcpo-btns"><button type="submit" class="btn">Save</button><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div></form>`);
+}
+async function tcCalEditSave(ev, id) {
+  ev.preventDefault();
+  const f = ev.target, v = (k) => f.elements[k].value;
+  const r = T_CAL.D.rows.find((x) => x.id === Number(id)) || {};
+  const change = { calendars: Number(v('calendars')), gifts: Number(v('gifts')), how: v('how'), kind: v('kind'), address: v('address'), company: v('company') };
+  if (v('owner') !== (r.owner || '')) change.owner = v('owner');
+  closeModal();
+  await tcCalSave(id, change);
+}
+// THE GO CARD SIDE (picture section 3): "Calendar goes · <owner> · by hand / by mail" on a company that gets a calendar
+function tcMlCal(key) {
+  const c = ((T_ML && T_ML.base && T_ML.base.calendars) || {})[key];
+  if (!c || !c.length) return '';
+  const owners = [...new Set(c.map((x) => x.owner).filter((o) => o && o !== (T_ML.base.name || '')))], hows = [...new Set(c.map((x) => (x.how === 'post' ? 'by mail' : 'by hand')))];
+  return ['Calendar goes', ...owners, ...hows].join(' · ');
+}
+// a digital-only invited company that gets a calendar: "Also a printed invitation? Yes" sets the same printed answer the card's own
+// "Also a printed invitation?" sets (mlApply 'way' printed, saved with the list); a finished card stays finished
+const tcMlCalNp = (g) => Boolean(tcMlCal(g.key)) && g.decision === 'invite' && !mlPrinted(g.way) && g.people.some((p) => p.decision === 'invite');
+function tcMlCalYes(key) {
+  const g = T_ML.base.groups.find((x) => x.key === key), co = esc((g && g.name) || 'this company');
+  const wasDone = !T_ML.edit.has(key);
+  tcMlAsk('A printed invitation too?', `Marketing will prepare the print files to be printed for ${co}. The digital invitation goes as well.`,
+    'Yes, printed', () => { tcMlDo({ type: 'way', key, way: 'printed' }); if (wasDone) { T_ML.edit.delete(key); T_ML.open.delete(key); tcMlDraw(); } });
+}
 // THE DEMO (05.11.2026, src/godemo.js): a button for the accounts the demo is for; it opens in a new tab with every link working.
 let T_GO_DEMO = false;
 // MY GRAND OPENING LIST (12.11.2026, src/tcmylist.js; his picks: layout A with the people inside, folded tiles, "C1: tap a name",
@@ -14431,7 +14562,10 @@ const TCML_TIPS = {
   undo: 'Takes back your last change.',
   save: 'Saves now; every change also saves by itself.',
 };
+// the calendar side's two sentences (07.12.2026), kept apart from the approved list sentences above
+const TCML_CAL_TIPS = { calnp: 'Shows the companies that get a calendar and only a digital invitation.', calYes: 'This company also gets a printed invitation, with the calendar.' };
 const tcMlTip = (k) => (TCML_TIPS[k] ? ` data-help="${esc(TCML_TIPS[k])}"` : '');
+const tccTip = (k) => (TCML_CAL_TIPS[k] ? ` data-help="${esc(TCML_CAL_TIPS[k])}"` : '');
 function tcMlDraw() {
   if (!T_ML) return;
   const V = mlView(T_ML.base, T_ML.W), F = V.figures, D = T_ML.base;
@@ -14456,15 +14590,18 @@ function tcMlDraw() {
     const wp = mlWayParts(g.way);
     const how = g.decision === 'invite' ? `<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlWayAsk(${esc(JSON.stringify(String(g.key)))}, ${esc(JSON.stringify(String(w)))})">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
+    // THE CALENDAR CHIP (07.12.2026, picture section 3): where a calendar goes; a digital-only invite asks for a printed one too
+    const calText = tcMlCal(g.key), calChip = calText ? `<span class="tcc-chip cal">${esc(calText)}</span>` : '';
+    const calAsk = `<div class="tcc-ask">Also a printed invitation? <button type="button" class="tcc-yes"${tccTip('calYes')} onclick="tcMlCalYes(${esc(JSON.stringify(String(g.key)))})">Yes</button></div>`;
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
       const way = [...new Set(mlWayParts(g.way).map((w) => (TCML_WAYS.find(([k]) => k === w) || [])[1]))].join(' + ');
       // patch 207 (his pick 30.11.2026 "Yes, fix all three"): an Invite with every person taken out invites nobody, so it reads Not invited
       const inv = g.decision === 'invite' && left < g.people.length;
       const res = inv ? `<span class="tcml-ck" aria-hidden="true">✓</span>Invited · ${esc(way)} · ${tcN(g.people.length - left)} of ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}` : `Not invited · ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`;
       return `<div class="tcml-t done ${inv ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
-        <div class="tcml-res">${res}</div><button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
+        <div class="tcml-res">${res}</div>${calChip}${inv && tcMlCalNp(g) ? calAsk : ''}<button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
     }
-    return `<div class="tcml-t${g.decision === 'invite' ? ' inv' : g.decision === 'no' ? ' no' : ''}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b><small>${count}${g.country ? ' · ' + esc(g.country) : ''}</small>
+    return `<div class="tcml-t${g.decision === 'invite' ? ' inv' : g.decision === 'no' ? ' no' : ''}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b><small>${count}${g.country ? ' · ' + esc(g.country) : ''}</small>${calChip}
       <button type="button" class="tcml-fold" aria-expanded="${open}" onclick="tcMlFold(${esc(JSON.stringify(String(g.key)))})">${open ? 'Hide people ▴' : 'Show people ▾'}</button>${ppl}
       <div class="tcml-yn"><button type="button" class="btn sm yes"${tcMlTip('doInvite')} aria-pressed="${g.decision === 'invite'}" onclick="tcMlDo({ type: 'decide', key: ${esc(JSON.stringify(String(g.key)))}, decision: 'invite' })">Digital Invitation</button><button type="button" class="btn sm nay"${tcMlTip('doNo')} aria-pressed="${g.decision === 'no'}" onclick="tcMlDo({ type: 'decide', key: ${esc(JSON.stringify(String(g.key)))}, decision: 'no' })">No</button></div>${how}
       <button type="button" class="btn tcml-donebtn"${tcMlTip('done')} ${mlDecided(g) ? '' : 'disabled'} onclick="tcMlFinish(${esc(JSON.stringify(String(g.key)))})">Done</button></div>`;
@@ -14477,11 +14614,13 @@ function tcMlDraw() {
     : T_ML.conflict ? `<div class="tcml-note" role="alert">${esc(T_ML.conflict)} <button type="button" class="btn sm" onclick="tcMlReload()">Load it</button></div>`
     : T_ML.error ? `<div class="tcml-note" role="alert">${esc(T_ML.error)}</div>`
     : T_ML.demoNote ? `<div class="tcml-note" role="status">${esc(T_ML.demoNote)}</div>` : '';
-  $('#view').innerHTML = `<div class="c-head"><div><h1>My Grand Opening list${T_ML.demo ? ' <span class="tcml-demo">Demo</span>' : ''}</h1><p class="c-crumb">${esc(D.name)} · ${tcN(D.people)} people · ${tcN(V.groups.length)} companies</p></div>
+  const calNp = V.groups.filter(tcMlCalNp).length, calAny = V.groups.some((g) => tcMlCal(g.key));
+  const sw = T_ML.demo ? '' : tcCalSwitch('go', '#/tc/mylist/' + encodeURIComponent(T_ML.code), '#/tc/calendars/' + encodeURIComponent(T_ML.code));
+  $('#view').innerHTML = `<div class="c-head"><div><div class="tcc-title"><h1>My Grand Opening list${T_ML.demo ? ' <span class="tcml-demo">Demo</span>' : ''}</h1>${sw}</div><p class="c-crumb">${esc(D.name)} · ${tcN(D.people)} people · ${tcN(V.groups.length)} companies</p></div>
       <div class="tcml-bar"><span class="tcml-st${T_ML.dirty ? ' dirty' : ''}" role="status">${esc(tcMlStatus())}</span>
       <button type="button" class="btn ghost" ${T_ML.undo.length ? '' : 'disabled'} onclick="tcMlUndo()"${tcMlTip('undo')}>Undo</button>
       <button type="button" class="btn ghost"${tcMlTip('save')} onclick="tcMlSaveNow()">${T_ML.savedFlash ? 'Saved' : 'Save'}</button>${T_ML.demo ? '<button type="button" class="btn ghost" onclick="viewTcMyListDemo()">Reset demo</button>' : ''}</div>${T_ML.demo ? '' : tcGoDemoBtn()}</div>
-    ${note}${lists}<div class="tcml-figs">${fig('all', todoN + F.invite + F.no, 'All')}${fig('todo', todoN, 'Still to decide')}<div class="tcml-stack">${fig('invite', F.invite, 'Invite · digital')}${fig('postcard', F.postcard, 'Printed invitation')}</div>${fig('no', F.no, 'No')}</div>
+    ${note}${lists}<div class="tcml-figs">${fig('all', todoN + F.invite + F.no, 'All')}${fig('todo', todoN, 'Still to decide')}<div class="tcml-stack">${fig('invite', F.invite, 'Invite · digital')}${fig('postcard', F.postcard, 'Printed invitation')}</div>${calAny ? fig('calnp', calNp, 'Calendar goes · digital only').replace('<button type="button"', '<button type="button"' + tccTip('calnp')) : ''}${fig('no', F.no, 'No')}</div>
     ${T_ML.filter === 'postcard' && !T_ML.demo ? '<div class="tcml-pcbar"><a class="btn sm" href="/api/tc/go/postcards.xlsx" download>Download Excel</a></div>' : ''}
     ${todoN === 0 && V.groups.length ? '<div class="tcml-finished" role="status"><b>✓ Your list is done.</b> Every company is decided. Nothing more is needed.</div>' : ''}
     ${tcPoSection()}${tcWvSection()}
@@ -14489,7 +14628,7 @@ function tcMlDraw() {
     <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : (T_ML.q ? '<p class="tcml-none">No company or person on this list matches.</p>' : '')}</div>`;
 }
 // HIS PICK 27.11.2026 "A + coloured edge": a pressed box says in words what the list shows, and Show all takes it back to everything
-const TCML_FILTER_NAMES = { todo: 'Still to decide', invite: 'Invite · digital', postcard: 'Printed invitation', no: 'No' };
+const TCML_FILTER_NAMES = { todo: 'Still to decide', invite: 'Invite · digital', postcard: 'Printed invitation', calnp: 'Calendar goes · digital only', no: 'No' };
 function tcMlShowing(n) {
   if (!T_ML || !TCML_FILTER_NAMES[T_ML.filter]) return '';
   return `<div class="tcml-showing" role="status">Showing: <b>${esc(TCML_FILTER_NAMES[T_ML.filter])}</b> · ${tcN(n)} ${n === 1 ? 'company' : 'companies'} · <button type="button" class="tcml-showall" onclick="T_ML.filter='all';tcMlDraw()">Show all</button></div>`;
@@ -14556,7 +14695,7 @@ const mlPersonHit = (g, q) => { const n = mlNorm(q).trim(); return Boolean(n) &&
 // pressed, Invite made the card vanish before Hand over / a name / Done); Done then lets the box filter it out
 function tcMlShown(groups) {
   const n = mlNorm(T_ML.q).trim();
-  return groups.filter((g) => (mlShows(g, T_ML.filter) || Boolean(T_ML.edit && T_ML.edit.has(g.key))) && (!n || mlNorm(g.name).includes(n) || mlPersonHit(g, T_ML.q)))
+  return groups.filter((g) => ((T_ML.filter === 'calnp' ? tcMlCalNp(g) : mlShows(g, T_ML.filter)) || Boolean(T_ML.edit && T_ML.edit.has(g.key))) && (!n || mlNorm(g.name).includes(n) || mlPersonHit(g, T_ML.q)))
     .sort((a, b) => a.name.localeCompare(b.name, 'lv', { sensitivity: 'base' }));
 }
 // LETTERS (his words 13.11.2026: "lets have the whole list like A and a line and under it all with A, then B with a line and

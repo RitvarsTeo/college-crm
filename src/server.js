@@ -86,6 +86,7 @@ import * as tcclienthub from './tcclienthub.js';
 import * as tcreview from './tcreview.js';
 import * as tcgo from './tcgo.js';
 import * as tcmylist from './tcmylist.js';
+import * as tccal from './tccal.js';
 import * as tcdoor from './tcdoor.js';
 import * as tccodes from './tccodes.js';
 import * as tcgopass from './tcgopass.js';
@@ -4198,8 +4199,23 @@ const handleRequest = async (req, res) => {
       const code = String(url.searchParams.get('sender') || '');
       if (!code) { const lists = tcmylist.openable(me, admin); return json(res, 200, { lists, names: tcmylist.listNames(lists), mine: tcmylist.ownCode(me) }); }
       if (!tcmylist.mayOpen(me, admin, code)) return json(res, 403, { error: 'This list is not yours.' });
-      try { return json(res, 200, await tcmylist.myList(db, code, String((me && me.email) || ''))); }
+      // the calendar chip on the cards (07.12.2026, src/tccal.js): which companies on the list get a calendar, from whom, how
+      try { return json(res, 200, { ...(await tcmylist.myList(db, code, String((me && me.email) || ''))), calendars: await tccal.goCalendars(db) }); }
       catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }
+    }
+    // MY CALENDARS (07.12.2026, src/tccal.js; his pick "another list for calendars ... next to GO list"): a person their own list
+    // (their rows and All's), an admin every person's; a row is changed by an admin or on the list it is on. Nothing is sent.
+    if (p === '/api/tc/calendars' && req.method === 'GET') {
+      const me = await currentUser(req), admin = Boolean(await adminOf(req));
+      const key = tccal.calKey(url.searchParams.get('owner'));
+      if (key && !tccal.mayOpenCal(me, admin, key)) return json(res, 403, { error: 'This list is not yours.' });
+      return json(res, 200, await tccal.calList(db, key, { me, admin }));
+    }
+    if (p === '/api/tc/calendars/row' && req.method === 'POST') {
+      const me = await currentUser(req), admin = Boolean(await adminOf(req));
+      const b = await body(req);
+      try { return json(res, 200, await tccal.editRow(db, Number(b.id), b, await actorOf(req, b), { me, admin })); }
+      catch (e) { if (e instanceof tc.TcInputError) return json(res, e.status || 400, { error: e.message }); throw e; }
     }
     if (/^\/api\/tc\/go\/mylist\/(save|draft|discard)$/.test(p) && req.method === 'POST') {
       const me = await currentUser(req), admin = Boolean(await adminOf(req));

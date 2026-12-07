@@ -416,6 +416,32 @@ test('(e) the Grand Opening: the Training Centre team and admins open the page a
   }, '400 = through every gate and refused in words (no files)');
 });
 
+test('(e) the Calendars list (07.12.2026): the Training Centre team and admins open it, a user only their own list and rows, nobody else gets in', async (t) => {
+  const s = await startWithAreas();
+  t.after(() => { s.child.kill(); });
+  const call = async (p, who, body) => {
+    const r = await fetch(s.base + p, { method: body ? 'POST' : 'GET', redirect: 'manual', headers: { origin: s.base, 'content-type': 'application/json',
+      accept: 'application/json', ...(who ? { cookie: s.cookie(who) } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    await r.arrayBuffer();
+    return r.status;
+  };
+  const got = {};
+  for (const [p, body] of [['/api/tc/calendars'], ['/api/tc/calendars?owner=MC'], ['/api/tc/calendars/row', { id: 999999, calendars: 1 }]]) {
+    for (const who of ['tc', 'admin', 'academy', 'none', null]) got[`${who || 'nobody'} ${p}`] = await call(p, who, body);
+  }
+  assert.deepEqual(got, {
+    'tc /api/tc/calendars': 200, 'admin /api/tc/calendars': 200, 'academy /api/tc/calendars': 403, 'none /api/tc/calendars': 403, 'nobody /api/tc/calendars': 401,
+    'tc /api/tc/calendars?owner=MC': 403, 'admin /api/tc/calendars?owner=MC': 200, 'academy /api/tc/calendars?owner=MC': 403, 'none /api/tc/calendars?owner=MC': 403, 'nobody /api/tc/calendars?owner=MC': 401,
+    'tc /api/tc/calendars/row': 400, 'admin /api/tc/calendars/row': 400, 'academy /api/tc/calendars/row': 403, 'none /api/tc/calendars/row': 403, 'nobody /api/tc/calendars/row': 401,
+  }, '403 for a user on another person\'s list; 400 = through every gate and refused in words (no such row)');
+  // the import is a script run by hand, never a route; the new tables are closed to the public roles like every crm table
+  assert.doesNotMatch(SERVER, /import_calendars|tccal\.apply\(/);
+  const sql = read('sql', '003_tc_calendar_deliveries.sql');
+  assert.match(sql, /tc_calendar_deliveries ENABLE ROW LEVEL SECURITY/i);
+  assert.match(sql, /tc_calendar_log ENABLE ROW LEVEL SECURITY/i);
+  assert.doesNotMatch(sql, /\bGRANT\b|CREATE POLICY/i);
+});
+
 test('(e) no Training Centre row is ever deleted: no DELETE route, no DELETE FROM tc_ outside the area tags', () => {
   assert.doesNotMatch(SERVER, /req\.method === 'DELETE'/, 'no DELETE handler');
   for (const f of fs.readdirSync(path.join(ROOT, 'src')).filter((x) => x.endsWith('.js'))) {

@@ -1002,6 +1002,38 @@ CREATE TABLE IF NOT EXISTS tc_go_company_picks (
   set_by TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS tc_go_company_picks_one ON tc_go_company_picks (sender, company_key);
+-- MY CALENDARS (07.12.2026, his picks "In Intake" + "another list for calendars, but also this is in Grand Opening list"; src/tccal.js;
+-- sql/003_tc_calendar_deliveries.sql): one row per company that gets a calendar, from the sheet "Planning of customers". Never deleted.
+CREATE TABLE IF NOT EXISTS tc_calendar_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_key TEXT NOT NULL UNIQUE,  -- the sheet tab and row: 'LV:4', 'LT:103', 'F:2'
+  season TEXT NOT NULL,
+  name TEXT NOT NULL,               -- the name as the sheet has it
+  company_id BIGINT,                -- tc_companies.id; NULL = not in Intake yet (never created by itself)
+  owner_email TEXT,                 -- the Intake user whose list it is; 'all' = everyone's; NULL = nobody named
+  owner_sheet TEXT,                 -- the owner as the sheet writes it
+  how TEXT NOT NULL,                -- hand | post
+  calendars INTEGER NOT NULL DEFAULT 0,
+  gifts INTEGER NOT NULL DEFAULT 0,
+  address TEXT, country TEXT, phone TEXT, contact TEXT, note TEXT,
+  kind TEXT NOT NULL DEFAULT 'unknown', -- business | state | college | partner | unknown
+  done_at TEXT, done_by TEXT,
+  created_at TEXT NOT NULL, created_by TEXT,
+  updated_at TEXT, updated_by TEXT,
+  archived_at TEXT
+);
+CREATE INDEX IF NOT EXISTS tc_calendar_deliveries_company ON tc_calendar_deliveries (company_id);
+-- every change on a calendar row (field, old, new, when, by whom); never updated, never deleted
+CREATE TABLE IF NOT EXISTS tc_calendar_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  delivery_id BIGINT NOT NULL,
+  field TEXT NOT NULL,
+  old TEXT,
+  new TEXT,
+  at TEXT NOT NULL,
+  by_name TEXT
+);
+CREATE INDEX IF NOT EXISTS tc_calendar_log_row ON tc_calendar_log (delivery_id, id);
 -- SAME COMPANY (23.11.2026, patch 163, src/tcsame.js): every merge (the company kept, the one archived, what moved), and the pairs
 -- somebody answered "Not the same" (never asked again).
 CREATE TABLE IF NOT EXISTS tc_same_log (

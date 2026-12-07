@@ -692,6 +692,30 @@ export async function cardRows(db, codes) {
   return rows.sort((a, b) => (a.place ? 0 : 1) - (b.place ? 0 : 1) || cards.placeOrder(a.place, b.place) || a.company.localeCompare(b.company, 'lv'));
 }
 
+// THE CALENDARS LIST (07.12.2026, his pick "another list for calendars, but also this is in Grand Opening list"; src/tccal.js):
+// which list has each Intake company, and what that list decided, the way each list groups its people (own Intake company or the
+// company a person was dragged to); the saved picks only. Returns Map companyId -> [{ code, name, decision, way }] in list order.
+export async function companiesOnLists(db) {
+  const cos = new Map((await cachedAll(db, 'companies', 'SELECT id, name, country, address, city FROM tc_companies WHERE archived_at IS NULL')).map((c) => [Number(c.id), c]));
+  const picks = new Map((await db.prepare('SELECT sender, company_key, decision, way FROM tc_go_company_picks').all()).map((p) => [p.sender + '|' + p.company_key, p]));
+  const out = new Map();
+  for (const s of S2()) {
+    const seen = new Set();
+    for (const r of await rowsOf(db, s.code)) {
+      const key = keyOf(r, cos);
+      if (!key.startsWith('id:') || seen.has(key)) continue;
+      seen.add(key);
+      const p = picks.get(s.code + '|' + key) || {};
+      const id = Number(key.slice(3));
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push({ code: s.code, name: s.name || s.code, decision: p.decision || null, way: wayNorm(p.decision, p.way) });
+    }
+  }
+  return out;
+}
+/** A company's Grand Opening invitation includes a printed one on some list (printed, in person or by mail). */
+export const printedOn = (lists) => (lists || []).some((l) => l.decision === 'invite' && Boolean(physical(l.way)));
+
 /** What is still open on a list, for the deadline reminders (patch 152): companies with anyone still to decide, people passed to it. */
 export async function openCounts(db, code) {
   const L = await myList(db, code);
