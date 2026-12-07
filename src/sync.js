@@ -498,14 +498,22 @@ const STAGE_ORDER = () => CONFIG.stageOrder || ['New', 'Contacted', 'Follow-up',
 // admittedAt is the SIS's own admission date (src/sisdates.js), never the time of the run (Ritvars,
 // 06.10.2026). When the SIS does not date it, the stage still moves and admitted_at stays empty: Home
 // shows that person as "no admission date" rather than in the year the pull happened to run.
-async function advanceTo(db, personId, target, at, why, admittedAt = null) {
+// SIS WINS (his decision 07.12.2026, "have to match!", popup "SIS wins"): when the SIS says admitted or matriculated,
+// Intake follows even out of Not proceeding (`overClosed`), with the History line saying so. This replaces the 11.11.2026
+// rule that the pull never moves Not proceeding. Otherwise forward only, as before.
+async function advanceTo(db, personId, target, at, why, admittedAt = null, { overClosed = false } = {}) {
   const person = await db.prepare('SELECT status FROM people WHERE id = ?').get(personId);
   if (!person || !target) return null;
   const order = STAGE_ORDER();
   const from = order.indexOf(person.status);
   const to = order.indexOf(target);
-  if (person.status === 'Not proceeding' || to < 0 || (from >= 0 && to <= from)) return null;
+  const reopen = person.status === 'Not proceeding' && overClosed;
+  if (to < 0 || (person.status === 'Not proceeding' && !reopen) || (!reopen && from >= 0 && to <= from)) return null;
   await db.prepare('UPDATE people SET status = ? WHERE id = ?').run(target, personId);
+  if (reopen) {
+    await db.prepare('UPDATE people SET closed_tag = NULL WHERE id = ?').run(personId);
+    why += '; the SIS wins over Not proceeding';
+  }
   if (target === 'Admitted' && admittedAt) {
     await db.prepare('UPDATE people SET admitted_at = COALESCE(admitted_at, ?) WHERE id = ?').run(admittedAt, personId);
   }
@@ -517,6 +525,42 @@ async function advanceTo(db, personId, target, at, why, admittedAt = null) {
   // 07.12.2026: finished means finished, also when the SIS finishes them (the hand path does this in server.js)
   await closeOnFinish(db, personId, target, { by: 'SIS', at });
   return { from: person.status, to: target };
+}
+
+// SIS WINS, the other two halves (his decision 07.12.2026):
+//   - the PROGRAMME: once the SIS holds an application (submitted or further), its programme is the person's. The
+//     furthest application decides; between two equal ones, the one changed last. History says so.
+//   - WITHDRAWN: a person whose every SIS application is withdrawn (none submitted, admitted or matriculated) is Not
+//     proceeding with the reason "Withdrew application", and their open steps close. A person already finished stays.
+// Rejected is still only a line on the timeline: closing on a rejection keeps needing a person (not part of his pick).
+export const SIS_WINS_OVER_CLOSED = ['admitted', 'matriculated'];
+export const WITHDREW = 'Withdrew application';
+const SIS_RANK = ['submitted', 'admitted', 'matriculated'];
+async function sisProgramme(db, personId, rows, at) {
+  const apps = rows.filter((r) => SIS_RANK.includes(r.status) && r.programme_code && !unknownProgramme(r.programme_code))
+    .sort((a, b) => SIS_RANK.indexOf(b.status) - SIS_RANK.indexOf(a.status) || String(b.changed_at || '').localeCompare(String(a.changed_at || '')));
+  if (!apps.length) return false;
+  const want = apps[0].programme_code;
+  const p = await db.prepare('SELECT programme FROM people WHERE id = ?').get(personId);
+  if (!p || p.programme === want) return false;
+  await db.prepare('UPDATE people SET programme = ? WHERE id = ?').run(want, personId);
+  await logEvent(db, { personId, kind: 'edit', direction: 'note', at, origin: AUTOMATIC, actor: 'SIS',
+    subject: `Programme: ${p.programme || '(empty)'} -> ${want}`, body: `the programme of their ${apps[0].status} SIS application`,
+    field: 'programme', oldValue: p.programme || null, newValue: want });
+  return true;
+}
+async function sisWithdrawn(db, personId, rows, at) {
+  const apps = rows.filter((r) => r.application_id);
+  if (!apps.length || !apps.some((r) => r.status === 'withdrawn') || apps.some((r) => SIS_RANK.includes(r.status))) return false;
+  const p = await db.prepare('SELECT status FROM people WHERE id = ?').get(personId);
+  if (!p || (CONFIG.terminalStages || ['Admitted', 'Not proceeding']).includes(p.status)) return false;
+  const closed = (CONFIG.stageRoles || {}).closed || 'Not proceeding';
+  await db.prepare('UPDATE people SET status = ?, closed_reason = ?, closed_tag = NULL WHERE id = ?').run(closed, WITHDREW, personId);
+  await logEvent(db, { personId, kind: 'status', direction: 'note', at, origin: AUTOMATIC, actor: 'SIS',
+    subject: `Status: ${p.status} -> ${closed} (${WITHDREW})`, body: 'from the SIS: ' + apps.map(sisSentence).join('; '),
+    field: 'status', oldValue: p.status, newValue: closed });
+  await closeOnFinish(db, personId, closed, { by: 'SIS', at });
+  return true;
 }
 
 const fullName = (r) => [r.given_name, r.family_name].filter(Boolean).join(' ') || null;
@@ -548,8 +592,11 @@ async function applyToPerson(db, reference, personId, at, stats) {
     if (t && (target === null || order.indexOf(t) > order.indexOf(target))) target = t;
   }
   const admittedAt = target === 'Admitted' ? sisAdmissionDate(rows) : null;
-  const moved = await advanceTo(db, personId, target, at, 'from the SIS: ' + rows.map(sisSentence).join('; '), admittedAt);
+  const overClosed = rows.some((r) => SIS_WINS_OVER_CLOSED.includes(r.status));
+  const moved = await advanceTo(db, personId, target, at, 'from the SIS: ' + rows.map(sisSentence).join('; '), admittedAt, { overClosed });
   if (moved) stats.moved++;
+  if (await sisProgramme(db, personId, rows, at)) stats.programme = (stats.programme || 0) + 1;
+  if (await sisWithdrawn(db, personId, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;
   if (moved && target === 'Admitted' && !admittedAt) stats.undated = (stats.undated || 0) + 1;
   // The lifecycle facts ("Application form started", "Matriculated") each row states, dated and
   // written once (src/lifecycle.js holds the PROVISIONAL mapping; docs/LIFECYCLE.md). Facts, not stages.
@@ -1051,7 +1098,7 @@ async function storeSisRow(db, raw, at, stats) {
   // a closing status on a person we already know goes on their timeline
   if (old && old.person_id && old.status !== r.status && SIS_CLOSING.includes(r.status)) {
     await logEvent(db, { personId: old.person_id, kind: 'status', direction: 'note', at, origin: AUTOMATIC,
-      actor: 'SIS', subject: sisSentence(r), body: 'The Intake stage is unchanged.' });
+      actor: 'SIS', subject: sisSentence(r), body: r.status === 'withdrawn' ? 'Intake follows the SIS.' : 'The Intake stage is unchanged.' });
     stats.noted++;
   }
   return true;

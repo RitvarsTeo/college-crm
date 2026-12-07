@@ -76,13 +76,22 @@ test('holds: a known lead who reaches the SIS is NOT held, and still needs her s
   assert.equal((await funnel(db)).noNextAction, 1);
 });
 
-test('holds: rejected or withdrawn in the SIS is a human\'s to close, so it counts again', async () => {
+// Was "a human's to close" until 07.12.2026: his decision "SIS wins" makes a withdrawal close them by itself (Not
+// proceeding, "Withdrew application"), so nobody is left without a step; a rejection is still a human's to close.
+test('holds: withdrawn in the SIS closes them (07.12.2026); rejected is a human\'s to close, so it counts again', async () => {
   const db = await openDb(':memory:');
   await syncSis(db, { now: new Date('2026-09-30T07:00:00Z'), env: ENV, fetchImpl: feed([app()]) });
   assert.equal((await funnel(db)).noNextAction, 0);
   await syncSis(db, { now: new Date('2026-10-01T05:00:00Z'), env: ENV,
     fetchImpl: feed([app({ status: 'withdrawn', changedAt: '2026-09-30T09:00:00.000Z' })]) });
-  assert.equal((await funnel(db)).noNextAction, 1);
+  assert.equal((await funnel(db)).noNextAction, 0, 'withdrawn: finished by the SIS');
+  const p = await db.prepare("SELECT status, closed_reason FROM people LIMIT 1").get();
+  assert.deepEqual({ ...p }, { status: 'Not proceeding', closed_reason: 'Withdrew application' });
+  const db2 = await openDb(':memory:');
+  await syncSis(db2, { now: new Date('2026-09-30T07:00:00Z'), env: ENV, fetchImpl: feed([app()]) });
+  await syncSis(db2, { now: new Date('2026-10-01T05:00:00Z'), env: ENV,
+    fetchImpl: feed([app({ status: 'rejected', changedAt: '2026-09-30T09:00:00.000Z' })]) });
+  assert.equal((await funnel(db2)).noNextAction, 1, 'rejected: a person decides');
 });
 
 // The page's own rule, run from src/app.html.
