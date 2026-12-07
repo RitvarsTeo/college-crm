@@ -2477,6 +2477,12 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .rp .kbt i{background:var(--v-adm)}
   html.ui-c .rp .kbt i.gap{background:var(--v-np)}
   html.ui-c .rp .rp-rate .kbt i{background:var(--v-tgt)}
+  /* the pipeline rows (07.12.2026): a fourth column, the median days in the stage, muted; the longest in the mustard */
+  html.ui-c .rp .rp-pipe .kbar{grid-template-columns:minmax(0,9.5em) minmax(40px,1fr) 44px 3.5em}
+  html.ui-c .rp .rp-wait{font-size:12px;color:var(--t3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  html.ui-c .rp .rp-wait.late{color:var(--v-tgt);font-weight:700}
+  html.ui-c .rp .rp-medt{margin:14px 0 4px}
+  html.ui-c .rp .rp-medt .ktgt-n{display:block;margin-top:5px;font-size:12.5px;color:var(--t3)}
   /* BENCHMARKS on Reports > Conversion (variant A, picked 06.10.2026): our matured step rate as a blue dot on the grey
      "typical" band, the value above it, the working under the name, the source small under the band. Flat marks on a
      hairline with 0 and 100% at its ends. Hollow dot and "~" under config benchmarks.minN people. */
@@ -7420,6 +7426,11 @@ function cRepModel(r, people, cfg, today) {
     byProgramme: [...groups(durs, (x) => val(x.p.programme)).entries()].map(([value, xs]) => ({ value, days: med(xs), people: xs.length,
       ...fig(`median:programme:${value}`, `Admitted · ${pw} · ${said(value)} · with both dates`, xs.map((x) => x.p)) }))
       .sort((a, b) => a.days - b.days),
+    // PIPELINE (the owner's pick A, 07.12.2026): one row per stage, the people of the period who ever reached it and
+    // the median days they stayed in it, both the server's (src/reports.js pipeline); the target is config's, never here
+    pipeline: ((r.pipeline || {}).stages || []).map((x) => ({ id: x.id, wait: x.waitDays, waitOf: x.waitOf,
+      ...fig(`pipeline:${x.id}`, `Leads · ${pw} · reached ${cStage(x.id)}`, (x.reachedIds || []).map((id) => ({ id }))) })).filter((x) => x.n),
+    target: cfg.targets && Number(cfg.targets.medianDays) > 0 ? Number(cfg.targets.medianDays) : null,
   };
 
   // 5 WHERE EVERYONE IS NOW (everybody, whatever the period: Home's donut, then stage by programme), in PEOPLE (11.11.2026):
@@ -7540,6 +7551,22 @@ function cRepCols(rows, what) {
   return `<div class="rp-cols">${rows.map((x, i) => `<div class="rp-col" tabindex="0" role="button" aria-label="${esc(x.tip)}: ${x.n} ${what}" data-n="${x.n}" data-coh="${x.k}" data-tip="${esc(x.tip)}|${x.n} ${what}" data-kgo="cohort|${x.k}"><span class="rp-colt"><i style="height:${x.n ? Math.max(2, (x.n / max) * 100) : 0}%"></i></span><small>${(rows.length - 1 - i) % every === 0 ? esc(x.short) : ''}</small></div>`).join('')}</div>
     <details class="kdet"><summary>Show as a table</summary><table class="ktable"><tbody>${rows.map((x) => `<tr><td>${esc(x.tip)}</td><td>${cRepGo(x)}</td></tr>`).join('')}</tbody></table></details>`;
 }
+// PIPELINE + 14-DAY TARGET (the owner's pick A "funnel rows", 07.12.2026): one bar per stage on one scale, the people
+// of the period who reached it, each row the click to them; beside it the median days people stayed in that stage, the
+// longest in the mustard. Under it the median time to admission against the target line from config (targets.medianDays).
+// A stage nobody reached is not drawn; a stay nobody has a start for shows nothing, never 0.
+function cRepPipe(D) {
+  const rows = D.pipeline || [];
+  if (!rows.length) return '<p class="c-empty rp-none">Nobody in this period.</p>';
+  const max = Math.max(1, ...rows.map((x) => x.n));
+  const long = Math.max(-1, ...rows.map((x) => (x.wait == null ? -1 : x.wait)));
+  const bars = `<div class="kbars rp-pipe">${rows.map((x) => { const l = cStage(x.id), w = x.wait != null;
+    return `<div class="kbar" tabindex="0" role="button" data-n="${x.n}" data-coh="${x.k}" data-tip="${esc(l)}|${x.n} people reached it${w ? `|median ${x.wait} days in it, of ${x.waitOf}` : ''}" data-kgo="cohort|${x.k}"><span class="kbl">${esc(l)}</span><span class="kbt"><i style="width:${Math.max(3, (x.n / max) * 100)}%"></i></span><b>${x.n}</b><small class="rp-wait${w && x.wait === long && long > 0 ? ' late' : ''}">${w ? `${x.wait} d` : ''}</small></div>`; }).join('')}</div>`;
+  if (D.days == null || !D.target) return bars;
+  const top = Math.max(D.days, D.target) * 1.25, at = (v) => ((v / top) * 100).toFixed(2);
+  return `${bars}<div class="ktgt rp-medt" title="Target: median ${D.target} days to admission"><div class="ktgt-track" aria-hidden="true"><i style="width:${at(D.days)}%"></i><s style="left:${at(D.target)}%;right:auto"></s></div>
+    <div class="ktgt-n"><span class="ktgt-in"><span class="ktgt-a"><span class="ktgt-who">Median time to admission</span> <strong>${cRepGo(D.over, D.days)}</strong> days</span><span class="ktgt-b"><span class="ktgt-sep"> · </span><span class="ktgt-key" aria-hidden="true"></span>target <strong class="ktgt-goal">${D.target}</strong></span></span></div></div>`;
+}
 const cRepBlock = (title, basis, body, extra = '') => `<section class="ksec rp-block"><div class="ksh"><h2>${title}</h2><span class="kt2">${basis}</span>${extra}</div>${body}</section>`;
 
 // THE ECHO: the Home card, the same label and figure, as the chapter's head (and in B, the tab).
@@ -7581,7 +7608,7 @@ function cRepBody(id, M) {
     const top = Math.max(1, ...D.byProgramme.map((x) => x.days));
     const prog = D.byProgramme.length ? `<div class="kbars">${D.byProgramme.map((x) => { const [l, gap] = cRepLabel('programme', x.value);
       return `<div class="kbar rp-rate" tabindex="0" role="button" data-v="${x.days}" data-coh="${x.k}" data-tip="${esc(l)}|${x.days} days|median of ${x.people}" data-kgo="cohort|${x.k}"><span class="kbl">${gap ? `<span class="c-gap">${esc(l)}</span>` : esc(l)}</span><span class="kbt"><i style="width:${Math.max(3, (x.days / top) * 100)}%"></i></span><b>${x.days}</b></div>`; }).join('')}</div>` : '<p class="c-empty rp-none">Nobody in this period.</p>';
-    return `<div class="c-rgrid">${cRepBlock('Spread', `days to admission · admitted ${pw}`, cRepBars(rows, 'spread', 'admitted ' + M.pw))}
+    return `${cRepBlock('Pipeline', `people added · ${pw}`, cRepPipe(D))}<div class="c-rgrid">${cRepBlock('Spread', `days to admission · admitted ${pw}`, cRepBars(rows, 'spread', 'admitted ' + M.pw))}
       ${cRepBlock('By programme', `median days · admitted ${pw}`, prog)}</div>`;
   }
   if (id === 'now') {

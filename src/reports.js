@@ -120,6 +120,56 @@ export async function maturedSteps(db, p, opts) {
   return { ...basis, steps };
 }
 
+// ---------------------------------------------------------- the pipeline --
+// PIPELINE + 14-DAY TARGET (the owner's pick A "funnel rows", 07.12.2026: "the full pipeline so we can see where people
+// fall off or wait"). Over the people who ARRIVED in the period (no matured cutoff: this is where everyone got to), one
+// row per stage in config.stageOrder: how many REACHED it, ever (the maturedSteps rule: where they are now is that stage
+// or later, they were ever moved to it, or they are admitted; the first stage is everybody), and the median days they
+// stayed in it. A stay runs from the day they entered the stage (the first stage: their arrival; any other: the first
+// status event to it) to their next status event, or to today while they are still in it. A stay with no known start
+// (a stage set by an import, no event) is left out of the median, never read as 0. Not proceeding people count in the
+// stages they passed through. A person = their records merged (peopleGroups); the ids are each person's earliest record.
+export async function pipeline(db, p, { now = new Date() } = {}) {
+  const [inR, rArgs] = inP('created_at', p);
+  const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${REAL_PEOPLE} people WHERE ${inR}`).all(...rArgs);
+  const byEarliest = (a, b) => String(a.created_at || '￿').localeCompare(String(b.created_at || '￿')) || String(a.id).localeCompare(String(b.id));
+  const groups = peopleGroups(all).map((g) => [...g].sort(byEarliest)).sort((a, b) => String(a[0].id).localeCompare(String(b[0].id)));
+  const moves = new Map();   // person_id -> their status events, oldest first
+  if (all.length) {
+    const rows = await db.prepare(`SELECT person_id, new_value, occurred_at FROM events WHERE kind = 'status' AND new_value IS NOT NULL
+      AND person_id IN (SELECT id FROM ${REAL_PEOPLE} people WHERE ${inR}) ORDER BY occurred_at, id`).all(...rArgs);
+    for (const r of rows) { if (!moves.has(r.person_id)) moves.set(r.person_id, []); moves.get(r.person_id).push(r); }
+  }
+  const first = ORDER[0];
+  const one = (pp, stage) => {
+    if (stage === first) return true;
+    if (stage === 'Admitted' && pp.admitted_at) return true;
+    const later = fromStage(stage);
+    return later.includes(pp.status) || !!pp.admitted_at || (moves.get(pp.id) || []).some((m) => later.includes(m.new_value));
+  };
+  // the days one record stayed in a stage, or null when its start (or its end) is not known
+  const stay = (pp, stage) => {
+    const ev = moves.get(pp.id) || [];
+    const i = stage === first ? -1 : ev.findIndex((m) => m.new_value === stage);
+    const from = stage === first ? pp.created_at : (i >= 0 ? ev[i].occurred_at : null);
+    if (!from) return null;
+    const next = ev.slice(i + 1).find((m) => m.new_value !== stage && m.occurred_at >= from);
+    const to = next ? next.occurred_at : (pp.status === stage ? now.toISOString() : null);
+    if (!to) return null;
+    const d = Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+    return Number.isFinite(d) && d >= 0 ? d : null;
+  };
+  const stages = ORDER.map((id) => {
+    const won = groups.filter((g) => g.some((pp) => one(pp, id)));
+    // Admitted is the end of the line: nobody waits in it
+    const waits = id === 'Admitted' ? [] : won.map((g) => { for (const pp of g) { const d = stay(pp, id); if (d != null) return { id: g[0].id, d }; } return null; })
+      .filter(Boolean).sort((a, b) => a.d - b.d);
+    return { id, reached: won.length, reachedIds: won.map((g) => g[0].id),
+      waitDays: waits.length ? waits[Math.floor(waits.length / 2)].d : null, waitOf: waits.length, waitIds: waits.map((w) => w.id) };
+  });
+  return { of: groups.length, stages };
+}
+
 // ---------------------------------------------------------- first reply --
 // FIRST-REPLY TIME (the owner, 07.10.2026; benchmark: UPCEA 2025, median 3 h 18 min). Over the REAL enquiries of the
 // period (Inbox rows a provider sent: email to edu@ and calls; not filtered, not set aside) that arrived at least
@@ -280,6 +330,7 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
       admitDays: durations,         // each of them, in days (sorted): Home draws them as a strip (05.11.2026)
     },
     steps: stepRates,
+    pipeline: await pipeline(db, p),   // Reports > Median time to admission, the funnel rows (07.12.2026)
     trend: months,
     trendByProgramme: byProgramme,   // the same twelve months per programme (Home's Programme picker, 13.11.2026)
     programmes,
