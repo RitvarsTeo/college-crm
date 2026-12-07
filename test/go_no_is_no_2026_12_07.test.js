@@ -90,3 +90,19 @@ test('calendar chip: a No from one director beats an undecided list', async () =
   assert.match(c.text, /^GO: No \(/);
   assert.doesNotMatch(c.text, /still to decide/);
 });
+
+// his "Cant you just do it?" (07.12.2026): a list person filed by company name (not linked to an Intake contact) is found by email,
+// so the Calendars label reads the real list and not "GO: not on a list"
+test('companiesOnLists finds a person filed by company name through the email', async () => {
+  const db = await openDb();
+  const id = Number((await db.prepare(`INSERT INTO tc_companies (name, name_key, country, status, created_at) VALUES (?,?,?,?,?)`).run('Deltaway Example UAB', nameKey('Deltaway Example UAB'), 'Lithuania', 'not_contacted', at)).lastInsertRowid);
+  await db.prepare(`INSERT INTO tc_company_contacts (company_id, name, email, ch_contact_id, created_at) VALUES (?,?,?,?,?)`).run(id, 'Eva Example', 'eva@deltaway.example', 'intake:x1', at);
+  await db.prepare(`INSERT INTO tc_go_stage2 (ch_contact_id, sender, name, first_name, company, position, country, email, link_code, gone, loaded_at, loaded_by)
+    VALUES (?,?,?,?,?,?,?,?,?,0,?,?)`).run('CH-OTHER', 'DS', 'Eva Example', 'Eva', 'Deltaway', '', 'Lithuania', 'eva@deltaway.example', 'nnD1', at, 'test');
+  const before = await db.prepare('SELECT COUNT(*) AS n FROM tc_go_company_picks').get();
+  const L = (await ml.companiesOnLists(db)).get(id) || [];
+  assert.equal(L.length, 1);
+  assert.equal(L[0].code, 'DS');
+  assert.equal(L[0].decision, null);
+  assert.deepEqual(await db.prepare('SELECT COUNT(*) AS n FROM tc_go_company_picks').get(), before);
+});

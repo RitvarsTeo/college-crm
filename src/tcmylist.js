@@ -718,15 +718,26 @@ export async function cardRows(db, codes) {
 export async function companiesOnLists(db) {
   const cos = new Map((await cachedAll(db, 'companies', 'SELECT id, name, country, address, city FROM tc_companies WHERE archived_at IS NULL')).map((c) => [Number(c.id), c]));
   const picks = new Map((await db.prepare('SELECT sender, company_key, decision, way FROM tc_go_company_picks').all()).map((p) => [p.sender + '|' + p.company_key, p]));
+  // A PERSON FILED BY COMPANY NAME (his "Cant you just do it?" 07.12.2026, the Calendars label): a list row whose person is not
+  // linked to an Intake contact is found by the email, when that email belongs to one Intake company only. Read only.
+  const byMail = new Map();
+  for (const k of await db.prepare("SELECT LOWER(email) AS e, company_id FROM tc_company_contacts WHERE archived_at IS NULL AND email IS NOT NULL AND email <> ''").all()) {
+    const id = Number(k.company_id);
+    if (!cos.has(id)) continue;
+    byMail.set(k.e, byMail.has(k.e) && byMail.get(k.e) !== id ? 0 : id);
+  }
   const out = new Map();
   for (const s of S2()) {
     const seen = new Set();
     for (const r of await rowsOf(db, s.code)) {
       const key = keyOf(r, cos);
-      if (!key.startsWith('id:') || seen.has(key)) continue;
-      seen.add(key);
+      const viaMail = key.startsWith('id:') ? 0 : byMail.get(String(r.email || '').trim().toLowerCase()) || 0;
+      if (!key.startsWith('id:') && !viaMail) continue;
+      const idKey = viaMail ? 'id:' + viaMail : key;
+      if (seen.has(idKey)) continue;
+      seen.add(idKey);
       const p = picks.get(s.code + '|' + key) || {};
-      const id = Number(key.slice(3));
+      const id = Number(idKey.slice(3));
       if (!out.has(id)) out.set(id, []);
       out.get(id).push({ code: s.code, name: s.name || s.code, decision: p.decision || null, way: wayNorm(p.decision, p.way) });
     }
