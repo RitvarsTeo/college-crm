@@ -51,6 +51,9 @@ const count = async (db, sql, ...args) => (await db.prepare(sql).get(...args)).n
 // EU / NON-EU (his pick 07.12.2026, src/eu.js): the period may carry one side's people (report({ eu })); every query
 // below reads PP(p) in place of every real person, so each figure, the trend and the download follow the switch.
 const PP = (p) => (p && p.people) || REAL_PEOPLE;
+// the fewest people a median or rate is shown over on one side of the EU switch (MASTER 07.12.2026): the small-sample line
+// the app already has (benchmarks.minN, 20), else 10
+export const MIN_GROUP = Number(CFG.benchmarks && CFG.benchmarks.minN) || 10;
 
 // ---------------------------------------------------------- conversion, MATURED --
 // THE ONE DEFINITION (the owner, 05.10.2026: "Conversion counts only MATURED people, everywhere"). Conversion =
@@ -171,7 +174,8 @@ export async function pipeline(db, p, { now = new Date() } = {}) {
     const waits = id === 'Admitted' ? [] : won.map((g) => { for (const pp of g) { const d = stay(pp, id); if (d != null) return { id: g[0].id, d }; } return null; })
       .filter(Boolean).sort((a, b) => a.d - b.d);
     return { id, reached: won.length, reachedIds: won.map((g) => g[0].id),
-      waitDays: waits.length ? waits[Math.floor(waits.length / 2)].d : null, waitOf: waits.length, waitIds: waits.map((w) => w.id) };
+      // one side of the EU switch: a median wait over fewer than MIN_GROUP people is left out (MASTER 07.12.2026)
+      waitDays: waits.length && !(p.euIn && waits.length < MIN_GROUP) ? waits[Math.floor(waits.length / 2)].d : null, waitOf: waits.length, waitIds: waits.map((w) => w.id) };
   });
   return { of: groups.length, stages };
 }
@@ -302,7 +306,16 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
     .map((r) => Math.round((Date.parse(r.admitted_at) - Date.parse(r.created_at)) / 86400000))
     .filter((d) => Number.isFinite(d) && d >= 0)
     .sort((a, b) => a - b);
-  const median = durations.length ? durations[Math.floor(durations.length / 2)] : null;
+  let median = durations.length ? durations[Math.floor(durations.length / 2)] : null;
+  // A SMALL GROUP SHOWS NO MEDIAN OR RATE (MASTER 07.12.2026, his rule "no figure that makes us look bad": no early or tiny
+  // counts). On one side of the EU switch only: a median over fewer than MIN_GROUP people, or a conversion over fewer than
+  // MIN_GROUP matured people or with nobody admitted yet, is left out (null) and the screen shows nothing, never a 0%.
+  // MIN_GROUP is the small-sample line the app already uses (benchmarks.minN).
+  let convHidden = false, medianHidden = false;
+  if (euSide) {
+    if (durations.length < MIN_GROUP) { median = null; medianHidden = durations.length > 0; }
+    if (conv.of < MIN_GROUP || !conv.admitted) convHidden = conv.of > 0;
+  }
 
   // Twelve months of arrivals and admissions, for the trend.
   const months = [];
@@ -367,19 +380,23 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
     euSplit,
     summary: {
       newLeads, arrived, applications, admitted, activeApplicants, overdue, noNextAction,
-      conversionPct: conversion,
+      conversionPct: convHidden ? null : conversion,
+      conversionHidden: convHidden,   // a small group on one side of the EU switch (MIN_GROUP): the screen shows nothing
+      medianHidden,
+      minGroup: MIN_GROUP,
       maritimeGraduates: maritime,
-      conversionOf: conversion === null ? `no one ${conv.who} in this period`
+      conversionOf: convHidden ? `fewer than ${MIN_GROUP} people to show a rate`
+        : conversion === null ? `no one ${conv.who} in this period`
         : `${conv.admitted} of ${conv.of} people ${conv.who}`,
       // the working, for the screen: a calculated number sits next to its sum, and the basis in words
-      conversionA: conv.admitted,
-      conversionB: conv.of,
+      conversionA: convHidden ? null : conv.admitted,
+      conversionB: convHidden ? null : conv.of,
       conversionWho: conv.who,
       conversionDays: conv.days,
       conversionCutoff: conv.cutoff,
       medianDaysToAdmission: median,
       medianOf: durations.length,   // the people with a known first contact the median is over
-      admitDays: durations,         // each of them, in days (sorted): Home draws them as a strip (05.11.2026)
+      admitDays: medianHidden ? [] : durations,   // each of them, in days (sorted): Home draws them as a strip (05.11.2026)
     },
     steps: stepRates,
     funnel: await pipeline(db, p),   // Reports > Median time to admission, the funnel rows (07.12.2026); never the word on screen (test/modes)

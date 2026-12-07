@@ -4646,7 +4646,7 @@ function cHomeB(D) {
       <!-- Leads first, then Admitted (the owner, 05.11.2026: "shouldnt leads be before admitted? chronology much?") -->
       <div><span>Leads</span><b>${s.newLeads ?? 0}</b><small>${esc(cScopeWord())}</small>${ly(D.lastYear && D.lastYear.leads)}${cWave(done, 'newLeads', 'leads')}<a class="kgo" href="#/reports" onclick="cGoReportYear('leads');return false">Reports →</a></div>
       <div class="khero"><span>Admitted</span><b>${D.admitted.length}</b><small>${esc(cScopeWord())}${D.undated.length ? ` · <a class="rp-go" href="#/people" onclick="cGoHomeUndated();return false">${D.undated.length} without a date</a>` : ''}</small>${ly(D.lastYear && D.lastYear.admitted)}${goal ? cTargetBars({ ...goal, off: null }, goal.rows.length, 0) : ''}${cWave(done, 'admitted', 'admitted')}<a class="kgo" href="#/reports" onclick="cGoReportYear('admitted');return false">Reports →</a></div>
-      <div><span>Conversion</span><b>${s.conversionPct == null ? '-' : s.conversionPct + '%'}</b><small>${s.conversionA ?? 0} / ${s.conversionB ?? 0} ${esc(s.conversionWho || 'who arrived')}${cReachedWords(D.steps.leadToApplication, (n, which) => `<a class="rp-go" href="#/people" data-n="${n}" onclick="cGoHomeReached('${which}');return false">${n}</a>`)}</small>${ly(D.lastYear && D.lastYear.conversion)}${cConvBar(s.conversionPct, D.lastYear && D.lastYear.conversion)}<a class="kgo" href="#/reports" onclick="cGoReportYear('conversion');return false">Reports →</a></div>
+      <div><span>Conversion</span><b>${s.conversionPct == null ? '-' : s.conversionPct + '%'}</b><small>${s.conversionHidden ? esc(s.conversionOf) : `${s.conversionA ?? 0} / ${s.conversionB ?? 0} ${esc(s.conversionWho || 'who arrived')}`}${s.conversionHidden ? '' : cReachedWords(D.steps.leadToApplication, (n, which) => `<a class="rp-go" href="#/people" data-n="${n}" onclick="cGoHomeReached('${which}');return false">${n}</a>`)}</small>${ly(D.lastYear && D.lastYear.conversion)}${cConvBar(s.conversionPct, D.lastYear && D.lastYear.conversion)}<a class="kgo" href="#/reports" onclick="cGoReportYear('conversion');return false">Reports →</a></div>
       <div><span>Median time to admission</span><b>${s.medianDaysToAdmission == null ? '-' : s.medianDaysToAdmission} <em>days</em></b><small>first contact to admission${s.medianOf ? ` · ${s.medianOf} people with a known first contact` : ''}</small>${cDaysSplit(s.admitDays)}<a class="kgo" href="#/reports" onclick="cGoReportYear('median');return false">Reports →</a></div>
     </div>
     <div class="m-scene kb-charts">
@@ -7555,7 +7555,8 @@ function cRepModel(r, people, cfg, today, month = '') {
     .sort((x, y) => y.pct - x.pct || y.b - x.b);
   const stops = (cfg.stages || []).map((s) => s.id).filter((id) => id !== 'Admitted');
   const conversion = {
-    pct: pct(won.length, ripe.length), who, days: S.conversionDays,
+    // a small group on one side of the EU switch: the server leaves the rate out and the card shows nothing (MASTER 07.12.2026)
+    pct: S.conversionHidden ? null : pct(won.length, ripe.length), hidden: S.conversionHidden ? S.conversionOf : '', who, days: S.conversionDays,
     won: fig('conversion:admitted', `Leads · ${pw} · ${who} · admitted`, won), base: fig('conversion:matured', `Leads · ${pw} · ${who}`, ripe),
     // Reached Application on the card (B, 07.10.2026): the server's step, its own ids
     reached: r.steps && r.steps.leadToApplication && r.steps.leadToApplication.of > 0 ? { step: r.steps.leadToApplication,
@@ -7583,7 +7584,7 @@ function cRepModel(r, people, cfg, today, month = '') {
     .filter((x) => Number.isFinite(x.d) && x.d >= 0).sort((a, b) => a.d - b.d);
   const med = (xs) => (xs.length ? xs[Math.floor(xs.length / 2)].d : null);
   const median = {
-    days: med(durs), over: fig('median', `Admitted · ${pw} · with both dates`, durs.map((x) => x.p)),
+    days: S.medianHidden ? null : med(durs), hidden: !!S.medianHidden, over: fig('median', `Admitted · ${pw} · with both dates`, durs.map((x) => x.p)),
     spread: C_REP_SPREAD.map(([lo, hi]) => ({ lo, hi, ...fig(`median:spread:${lo}`, `Admitted · ${pw} · ${hi === Infinity ? lo + '+ days' : lo + '-' + hi + ' days'} to admission`,
       durs.filter((x) => x.d >= lo && x.d <= hi).map((x) => x.p)) })),
     byProgramme: [...groups(durs, (x) => val(x.p.programme)).entries()].map(([value, xs]) => ({ value, days: med(xs), people: xs.length,
@@ -7755,7 +7756,7 @@ function cRepEcho(id, M) {
   if (id === 'applications' && Mo) return { label: 'Applications', fig: cRepGo(Mo.apps),
     small: `in ${esc(Mo.word)}${Mo.appPeople.n !== Mo.apps.n ? ` · ${cRepGo(Mo.appPeople)} ${Mo.appPeople.n === 1 ? 'person' : 'people'}` : ''}` };
   if (id === 'conversion') return { label: 'Conversion', fig: C.pct == null ? '-' : cRepGo(C.won, C.pct + '%'),
-    small: `${cRepGo(C.won)} / ${cRepGo(C.base)} ${esc(C.who)}${C.reached ? cReachedWords(C.reached.step, (n, which) => cRepGo(which === 'reached' ? C.reached.won : C.reached.of)) : ''}` };
+    small: C.hidden ? esc(C.hidden) : `${cRepGo(C.won)} / ${cRepGo(C.base)} ${esc(C.who)}${C.reached ? cReachedWords(C.reached.step, (n, which) => cRepGo(which === 'reached' ? C.reached.won : C.reached.of)) : ''}` };
   if (id === 'median') return { label: 'Median time to admission', fig: D.days == null ? '-' : `${cRepGo(D.over, D.days)} <em>days</em>`, small: 'first contact to admission' };
   if (id === 'now') return { label: 'Where everyone is now', fig: `${cRepGo(N.everyone)} <em>people</em>`,
     small: `<span class="rp-split"><i class="o"></i>Open ${cRepGo(N.open)}</span><span class="rp-split"><i class="a"></i>Admitted ${cRepGo(N.admitted)}</span><span class="rp-split"><i class="n"></i>Not proceeding ${cRepGo(N.closed)}</span>` };
@@ -7780,9 +7781,10 @@ function cRepBody(id, M) {
   if (id === 'conversion') {
     // "Reached - Application or beyond" (everyone added, by where they are NOW) is gone: the matured Lead to application
     // row above is the one figure for it (the owner's rule, "Nothing should be duplicated. Its confusing", 06.10.2026).
+    // a small group on one side of the EU switch: no rates at all, so no row reads 0% (MASTER 07.12.2026)
     return `${cRepBench(C.bench)}<div class="c-rgrid">${cRepBlock('Where the rest are now', `people added · ${pw}`, cRepBars(C.stoppedAt, 'stage', 'added ' + M.pw))}
-      ${cRepBlock('By programme', `admitted · ${esc(C.who)} · ${pw}`, cRepRates(C.byProgramme, 'programme'))}
-      ${cRepBlock('By channel', `admitted · ${esc(C.who)} · ${pw}`, cRepRates(C.byChannel, 'channel'))}</div>`;
+      ${C.hidden ? '' : `${cRepBlock('By programme', `admitted · ${esc(C.who)} · ${pw}`, cRepRates(C.byProgramme, 'programme'))}
+      ${cRepBlock('By channel', `admitted · ${esc(C.who)} · ${pw}`, cRepRates(C.byChannel, 'channel'))}`}</div>`;
   }
   if (id === 'median') {
     const rows = D.spread.map((x) => ({ value: x.hi === Infinity ? `${x.lo}+ days` : `${x.lo}-${x.hi} days`, k: x.k, n: x.n }));
@@ -7790,7 +7792,7 @@ function cRepBody(id, M) {
     const prog = D.byProgramme.length ? `<div class="kbars">${D.byProgramme.map((x) => { const [l, gap] = cRepLabel('programme', x.value);
       return `<div class="kbar rp-rate" tabindex="0" role="button" data-v="${x.days}" data-coh="${x.k}" data-tip="${esc(l)}|${x.days} days|median of ${x.people}" data-kgo="cohort|${x.k}"><span class="kbl">${gap ? `<span class="c-gap">${esc(l)}</span>` : esc(l)}</span><span class="kbt"><i style="width:${Math.max(3, (x.days / top) * 100)}%"></i></span><b>${x.days}</b></div>`; }).join('')}</div>` : '<p class="c-empty rp-none">Nobody in this period.</p>';
     return `${cRepBlock('Stage by stage', `people added · ${pw}`, cRepPipe(D))}<div class="c-rgrid">${cRepBlock('Spread', `days to admission · admitted ${pw}`, cRepBars(rows, 'spread', 'admitted ' + M.pw))}
-      ${cRepBlock('By programme', `median days · admitted ${pw}`, prog)}</div>`;
+      ${D.hidden ? '' : cRepBlock('By programme', `median days · admitted ${pw}`, prog)}</div>`;
   }
   if (id === 'now') {
     const max = Math.max(1, ...N.grid.flatMap((r) => r.cells.map((c) => c.n)));
