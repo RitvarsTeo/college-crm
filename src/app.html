@@ -14276,7 +14276,7 @@ function tcCalDraw() {
     const who = [showOwner ? r.ownerName : '', r.how === 'post' ? 'by mail' : 'by hand'].filter(Boolean).join(' · ');
     return `<div class="tcml-t tcc-t${r.done ? ' tcc-done' : ''}" data-id="${Number(r.id)}"><b>${esc(r.name)}</b>
       ${r.address ? `<small class="tcc-ad">${esc(r.address).replace(/\n/g, '<br>')}</small>` : ''}
-      <div class="tcc-chips"><span class="tcc-chip cal">${esc(cal)}</span><span class="tcc-chip${goCls}">${esc(r.go.text)}</span></div>
+      <div class="tcc-chips"><span class="tcc-chip cal">${esc(cal)}</span><span class="tcc-chip${goCls}">${esc(r.go.text)}</span>${r.printed && r.go.kind !== 'printed' ? '<span class="tcc-chip inv">+ printed invitation</span>' : ''}</div>
       <small class="tcc-who">${esc(who)}</small>
       <div class="tcc-row"><label class="tcc-tick"><input type="checkbox"${r.done ? ' checked' : ''} onchange="tcCalDone(${Number(r.id)}, this.checked)"> Done</label>
         <button type="button" class="tcc-chg" onclick="tcCalEdit(${Number(r.id)})">Change</button></div>
@@ -14285,8 +14285,9 @@ function tcCalDraw() {
   $('#view').innerHTML = `<div class="c-head"><div><div class="tcc-title"><h1>My calendars</h1>${tcCalSwitch('cal', goHash, '#/tc/calendars/' + encodeURIComponent(D.key))}</div>
       <p class="c-crumb">${esc(D.name)} · ${tcN(D.rows.length)} ${D.rows.length === 1 ? 'company' : 'companies'}</p></div></div>
     ${T_CAL.error ? `<div class="tcml-note" role="alert">${esc(T_CAL.error)}</div>` : ''}${lists}
-    <div class="tcml-figs tcc-figs">${fig('all', F.all)}${fig('printed', F.printed)}<div class="tcml-stack">${fig('only', F.only)}${fig('missing', F.missing)}</div>${fig('off', F.notOnList)}${fig('done', F.done)}</div>
+    <div class="tcml-figs tcc-figs">${fig('all', F.all)}${fig('printed', F.printed)}<div class="tcml-stack">${fig('only', F.only)}${F.missing ? fig('missing', F.missing) : ''}</div>${fig('off', F.notOnList)}${fig('done', F.done)}</div>
     ${kindRow}
+    ${T_CAL.filter === 'printed' ? `<div class="tcml-pcbar"><a class="btn sm" href="/api/tc/calendars/printed.xlsx?owner=${encodeURIComponent(D.key)}" download>Download Excel</a></div>` : ''}
     ${T_CAL.filter !== 'all' ? `<div class="tcml-showing" role="status">Showing: <b>${esc(TCC_FIGS[T_CAL.filter])}</b> · ${tcN(shown.length)} ${shown.length === 1 ? 'company' : 'companies'} · <button type="button" class="tcml-showall" onclick="T_CAL.filter='all';tcCalDraw()">Show all</button></div>` : ''}
     <div class="tcml-find"><input id="tcCalQ" class="c-search" type="search" placeholder="Search a company or an address" aria-label="Search the calendars" autocomplete="off" value="${esc(T_CAL.q)}" oninput="tcCalSearch(this.value)"></div>
     <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : '<p class="tcml-none">No company here.</p>'}</div>`;

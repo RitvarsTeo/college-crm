@@ -142,11 +142,12 @@ test('the list: own rows + All; the printed boxes; every fact changeable, each c
   const L = await cal.calList(db, mailOf('MC'), { me: mc });
   assert.deepEqual(L.lists, [mailOf('MC')], 'a user opens only their own list');
   assert.deepEqual(L.rows.map((r) => r.key).sort(), ['LT:10', 'LV:4', 'LV:6']);
-  // missing: Alpha is on a list without printed; Echo and Foxtrot are visited by hand (his rule: everyone visited by hand)
-  assert.deepEqual(L.figures, { all: 3, printed: 0, only: 3, missing: 3, notOnList: 1, done: 0 });
+  // his rule 07.12.2026 "Visi kuriem būs kalendārs būs arī fizisks uzaicinājums": every calendar takes a printed invitation (no No here)
+  assert.deepEqual(L.figures, { all: 3, printed: 3, only: 0, missing: 0, notOnList: 1, done: 0 });
   const alpha = L.rows.find((r) => r.key === 'LV:4');
   assert.equal(alpha.go.text, 'GO: digital (Māris)');
-  assert.equal(alpha.needsPrinted, true);
+  assert.equal(alpha.printed, true);
+  assert.equal(alpha.needsPrinted, false);
   const other = (await cal.calList(db, MARINA, { me: { email: MARINA } })).rows.find((r) => r.key === 'LV:5');
   await assert.rejects(cal.editRow(db, other.id, { calendars: 5 }, 'Māris Cīrulis', { me: mc }), (e) => e.status === 403);
   await assert.rejects(cal.editRow(db, alpha.id, { calendars: 1000 }, 'x', { me: mc }), /0 to 999/);

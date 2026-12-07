@@ -256,7 +256,11 @@ export async function calList(db, key, { me = null, admin = false } = {}) {
   const rows = all.filter((r) => pick === 'everyone' || keyOfRow(r) === pick || (r.owner_email === 'all' && !String(pick).startsWith('sheet:') && pick !== 'post'))
     .map((r) => {
       const L = go.get(Number(r.company_id)) || [];
-      const printed = Boolean(r.company_id) && printedOn(L);
+      // HIS RULE 07.12.2026 ("Tak jau teicu!"): "Visi kuriem būs kalendārs būs arī fizisks uzaicinājums": every calendar takes a
+      // printed invitation with it, except a company a director said No to and nobody invited ("Tur kur ir nē, tur ir nē!").
+      // Display and export only: no list pick is written, the directors' own Invite / No stay as they are.
+      const goNo = L.some((l) => l.decision === 'no') && !L.some((l) => l.decision === 'invite');
+      const printed = !goNo;
       const onList = L.length > 0;
       return { id: Number(r.id), key: r.source_key, name: r.name, company: r.company_name || '', companyId: r.company_id ? Number(r.company_id) : null,
         owner: r.owner_email || '', ownerName: r.owner_email === 'all' ? 'All' : r.owner_email ? nameOf.get(r.owner_email) || r.owner_email : r.owner_sheet || '',
@@ -265,7 +269,7 @@ export async function calList(db, key, { me = null, admin = false } = {}) {
         done: Boolean(r.done_at), doneAt: r.done_at || null, doneBy: r.done_by || '',
         go: goChip(r, L), printed, onList,
         // his rule 07.12.2026: a printed invitation for every company on a list that gets a calendar, and everyone visited by hand
-        needsPrinted: !printed && (onList || r.how === 'hand'),
+        needsPrinted: false,
         // not on any list yet while the calendar owner is a director: his own decision (07.12.2026, "Not on a GO list yet")
         notOnList: !onList && isDirector(r.owner_email) };
     }).sort((a, b) => a.name.localeCompare(b.name, 'lv', { sensitivity: 'base' }));

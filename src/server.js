@@ -4211,6 +4211,21 @@ const handleRequest = async (req, res) => {
       if (key && !tccal.mayOpenCal(me, admin, key)) return json(res, 403, { error: 'This list is not yours.' });
       return json(res, 200, await tccal.calList(db, key, { me, admin }));
     }
+    // THE PRINTED INVITATIONS WITH THE CALENDARS (his rule 07.12.2026 "Visi kuriem būs kalendārs būs arī fizisks uzaicinājums"):
+    // the rows of the list shown whose calendar takes a printed invitation, as Excel; the same access as the list. Nothing is written.
+    if (p === '/api/tc/calendars/printed.xlsx' && req.method === 'GET') {
+      const me = await currentUser(req), admin = Boolean(await adminOf(req));
+      const key = tccal.calKey(url.searchParams.get('owner'));
+      if (key && !tccal.mayOpenCal(me, admin, key)) return json(res, 403, { error: 'This list is not yours.' });
+      const L = await tccal.calList(db, key, { me, admin });
+      if (!L.key) return json(res, 403, { error: 'There is no list for this account.' });
+      const name = `Printed invitations with calendars ${localDate()}.xlsx`;
+      const file = rowsToXlsx([['Company', 'Address', 'Country', 'How', 'Calendar owner', 'Calendars', 'Gifts', 'Grand Opening'],
+        ...L.rows.filter((r) => r.printed).map((r) => [r.name, r.address, r.country, r.how === 'post' ? 'By mail' : 'By hand', r.ownerName, r.calendars, r.gifts, r.go.text])],
+        { bold: [0], sheetName: 'Printed invitations', title: name });
+      res.writeHead(200, { 'content-type': XLSX_TYPE, 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${name}"` });
+      return res.end(file);
+    }
     if (p === '/api/tc/calendars/row' && req.method === 'POST') {
       const me = await currentUser(req), admin = Boolean(await adminOf(req));
       const b = await body(req);

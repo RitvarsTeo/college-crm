@@ -106,3 +106,13 @@ test('companiesOnLists finds a person filed by company name through the email', 
   assert.equal(L[0].decision, null);
   assert.deepEqual(await db.prepare('SELECT COUNT(*) AS n FROM tc_go_company_picks').get(), before);
 });
+
+// his rule 07.12.2026 "Visi kuriem būs kalendārs būs arī fizisks uzaicinājums": the export route exists behind the list's own access
+test('the printed invitations export is read only and checks the list access', () => {
+  const SRV = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+  const i = SRV.indexOf("p === '/api/tc/calendars/printed.xlsx'");
+  assert.ok(i > 0);
+  const block = SRV.slice(i, SRV.indexOf('return res.end(file);', i));
+  assert.match(block, /mayOpenCal\(me, admin, key\)/);
+  assert.doesNotMatch(block, /INSERT|UPDATE|DELETE/);
+});
