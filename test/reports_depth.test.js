@@ -302,3 +302,20 @@ test('the period is read in one function: the corner years, or one month of them
   const html = fnBody('function cRepHtml(');
   assert.doesNotMatch(html, /c-periodbar|cReportPreset|cReportDates|type="date"/, 'the period bar is gone');
 });
+
+// 07.12.2026 (the owner: "median time of admission radas viens un tas pats menesim un gadam, wtf?"): Reports counted the
+// people the SIS created (one date, so 0 days) while Home's server rule leaves them out. Both now use the server's rule.
+test('the Reports median leaves out the people the SIS created, like the server (07.12.2026)', async () => {
+  const { db } = await data();
+  const adm = await db.prepare('SELECT id, admitted_at FROM people WHERE admitted_at IS NOT NULL ORDER BY id').all();
+  assert.ok(adm.length >= 4, 'the seed has admitted people');
+  for (const p of adm.slice(0, Math.ceil(adm.length / 2)))   // half of them: made by the SIS, first contact = admission
+    await db.prepare("UPDATE people SET first_channel = 'sis', created_at = ? WHERE id = ?").run(p.admitted_at, p.id);
+  const people = await db.prepare('SELECT * FROM people').all();
+  for (const period of [{ from: `${year()}-01-01` }, { from: '2000-01-01', to: localDate() }]) {
+    const r = await report(db, period);
+    const M = load().X.cRepModel(r, people, CFG, localDate());
+    assert.equal(M.median.days, r.summary.medianDaysToAdmission, 'Reports = Home');
+    assert.ok(!JSON.parse(JSON.stringify(M.median.over.ids || [])).some((id) => adm.slice(0, Math.ceil(adm.length / 2)).some((p) => p.id === id)), 'no SIS-made person behind the figure');
+  }
+});

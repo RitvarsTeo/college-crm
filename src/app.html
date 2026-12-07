@@ -7342,8 +7342,10 @@ function cRepModel(r, people, cfg, today) {
         won: fig(`conversion:step:${b.step}:reached`, `Leads · ${pw} · ${who} · reached ${cStage(s.to)}`, s.reachedIds.map((id) => ({ id }))) })),
   };
 
-  // 4 MEDIAN TIME TO ADMISSION (first contact to admitted, for the people admitted in the period)
-  const durs = people.filter((p) => p.admitted_at && inP(p.admitted_at))
+  // 4 MEDIAN TIME TO ADMISSION (first contact to admitted, for the people admitted in the period). The server's ONE rule
+  // (src/reports.js, 05.11.2026): a person the SIS created has one date, so their first contact IS their admission and
+  // would read 0 days; they are left out here too, so Reports and Home show the same median (fix 07.12.2026).
+  const durs = people.filter((p) => p.admitted_at && inP(p.admitted_at) && (p.first_channel || '') !== 'sis')
     .map((p) => ({ p, d: Math.round((Date.parse(p.admitted_at) - Date.parse(p.created_at)) / 86400000) }))
     .filter((x) => Number.isFinite(x.d) && x.d >= 0).sort((a, b) => a.d - b.d);
   const med = (xs) => (xs.length ? xs[Math.floor(xs.length / 2)].d : null);
