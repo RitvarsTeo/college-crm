@@ -242,6 +242,12 @@ export async function submittedInPeriod(db, p) {
 // A breakdown is always a count per value, plus an explicit "not recorded" row,
 // because a blank in a report reads as zero when it really means unknown.
 // over PEOPLE (11.11.2026): each merged person once, under their value (mergedPeople), so the rows add up to the total
+// ONE ROW PER CHANNEL NAME (MASTER 07.12.2026): a value that is another name for a channel (config channelAliases: gmail ->
+// Email, klatiene -> In person) is that channel's key here; the same rule as Reports' chan() in src/app.html. Display only.
+export function channelRow(v) {
+  const a = v == null ? null : (CFG.channelAliases || {})[String(v).trim()];
+  return (a && Object.keys(CFG.channels || {}).find((c) => CFG.channels[c] === a)) || v;
+}
 function breakdownOf(people, column) {
   const m = new Map();
   for (const pp of people) { const k = pp[column] == null || String(pp[column]).trim() === '' ? '(not recorded)' : String(pp[column]).trim(); m.set(k, (m.get(k) || 0) + 1); }
@@ -408,7 +414,8 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
       programme: breakdownOf(arrivedP, 'programme'),
       studyForm: breakdownOf(arrivedP, 'study_form'),
       education: breakdownOf(arrivedP, 'education'),
-      source: breakdownOf(arrivedP, 'source_channel'),
+      // one row per channel name (MASTER 07.12.2026): an alias (gmail -> Email) counts in its channel's row, as on Reports
+      source: breakdownOf(arrivedP.map((pp) => ({ ...pp, source_channel: channelRow(pp.source_channel) })), 'source_channel'),
       nationality: breakdownOf(arrivedP, 'nationality'),
       // where everyone is now, in PEOPLE (11.11.2026): each person once, in the place of mergedPeople
       stage: breakdownOf(mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, status FROM ${PP(p)} people`).all()), 'status'),

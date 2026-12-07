@@ -7487,6 +7487,11 @@ function cRepModel(r, people, cfg, today, month = '') {
   const coh = {}; let seq = 0;
   const fig = (name, label, list) => { const k = 'q' + (++seq); coh[k] = { name, label, ids: list.map((p) => p.id) }; return { k, n: list.length }; };
   const val = (v) => (v == null || String(v).trim() === '' ? '(not recorded)' : String(v).trim());
+  // ONE ROW PER CHANNEL NAME (MASTER 07.12.2026): a value that is another name for a channel (config channelAliases:
+  // gmail -> Email, klatiene -> In person, website_form -> Website) sits in that channel's row, never a second row with
+  // the same name. Display only: the stored value stays as it is.
+  const chan = (v) => { const x = val(v), a = cfg.channelAliases && cfg.channelAliases[x];
+    const k = a && Object.keys(cfg.channels || {}).find((c) => cfg.channels[c] === a); return k || x; };
   const said = (v) => (v === '(not recorded)' ? 'not recorded' : v);
   const groups = (list, keyOf) => { const m = new Map(); list.forEach((p) => { const k = keyOf(p); if (!m.has(k)) m.set(k, []); m.get(k).push(p); }); return m; };
   // a breakdown: one row per value, biggest first; `keep` lists values that stay even at zero (the programmes)
@@ -7518,7 +7523,7 @@ function cRepModel(r, people, cfg, today, month = '') {
     byTime: T.list.map((x) => ({ ...x, ...fig(`admitted:${T.grain}:${x.key}`, `Admitted · ${x.tip}`,
       once.filter((p) => inB(p.admitted_at, x))) })),
     byProgramme: rows('admitted:programme', `Admitted · ${pw}`, adm, (p) => val(p.programme), progs),
-    byChannel: rows('admitted:channel', `Admitted · ${pw} · came from`, adm, (p) => val(p.source_channel)),
+    byChannel: rows('admitted:channel', `Admitted · ${pw} · came from`, adm, (p) => chan(p.source_channel)),
   };
 
   // 2 LEADS (a lead is a PERSON added to Intake in the period, never an Inbox row)
@@ -7531,7 +7536,7 @@ function cRepModel(r, people, cfg, today, month = '') {
     all: fig('leads', `Leads · ${pw} · people added`, arr),
     byTime: T.list.map((x) => ({ ...x, ...fig(`leads:${T.grain}:${x.key}`, `Leads · people added · ${x.tip}`,
       arr.filter((p) => inB(p.created_at, x))) })),
-    byChannel: rows('leads:channel', `Leads · ${pw} · came from`, arr, (p) => val(p.source_channel)),
+    byChannel: rows('leads:channel', `Leads · ${pw} · came from`, arr, (p) => chan(p.source_channel)),
     byProgramme: rows('leads:programme', `Leads · ${pw}`, arr, (p) => val(p.programme), progs),
     byStudyForm: rows('leads:studyForm', `Leads · ${pw}`, arr, (p) => val(p.study_form)),
     byEducation: rows('leads:education', `Leads · ${pw}`, arr, (p) => val(p.education)),
@@ -7564,7 +7569,7 @@ function cRepModel(r, people, cfg, today, month = '') {
       won: fig('conversion:reached', `Leads · ${pw} · ${who} · reached Submitted application`, r.steps.leadToApplication.reachedIds.map((id) => ({ id }))) } : null,
     stoppedAt: stops.map((id) => ({ value: id, ...fig(`conversion:now:${id}`, `Leads · ${pw} · now ${cStage(id)}`, arr.filter((p) => p.status === id && !p.admitted_at)) })).filter((x) => x.n),
     byProgramme: rate('conversion:programme', `Leads · ${pw} · ${who}`, ripe, (p) => val(p.programme)),
-    byChannel: rate('conversion:channel', `Leads · ${pw} · ${who} · came from`, ripe, (p) => val(p.source_channel)),
+    byChannel: rate('conversion:channel', `Leads · ${pw} · ${who} · came from`, ripe, (p) => chan(p.source_channel)),
     // BENCHMARKS (variant A, the owner 06.10.2026). Each row is a config.benchmarks row WITH its source, set against the
     // server's matured step rate (src/reports.js maturedSteps): the dot is the server's figure, and the dot and the
     // working open exactly the ids the server counted. A row without a source, or without its step, is never drawn.
