@@ -31,6 +31,8 @@ const WHOLE = {
   'src/areas.js|crm_user_areas|user_id, area': [1, SMALL],
   'src/areas.js|crm_users|id, email, display_name, role, active, l': [1, SMALL],
   'src/areas.js|crm_users|id, role': [1, SMALL],
+  'src/contactstats.js|pbx_calls,people|c.uniqueid, c.called_at, c.queue, c.call': [1, 'KNOWN: the Calls page who-answered table (pick 6A, 07.12.2026), on opening it; ~250 calls since 05.10. To fix: count in SQL'],
+  'src/contactstats.js|tc_mail|thread_id, direction, from_name, at': [1, 'KNOWN: the same table, Training Centre emails (pick 6A, 07.12.2026), four short columns. To fix: count in SQL'],
   'src/db.js|${this.insertTable}|setval(pg_get_serial_sequence(), GREATES': [1, INTERNAL],
   'src/feedback.js|help_faq_opens|faq_id, opens': [1, SMALL + ' (one row per Help question)'],
   'src/helpvideos.js|help_videos|name, size_bytes, updated_by, updated_at': [1, 'the list of clips, no clip bytes (patch 212); a handful of rows'],

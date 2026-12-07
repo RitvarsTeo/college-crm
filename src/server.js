@@ -41,6 +41,7 @@ import * as gate from './gate.js';
 import { redirectTarget } from './apporigin.js';
 import * as callpop from './callpop.js';
 import { callMetrics } from './callmetrics.js';
+import { contactStats } from './contactstats.js';
 import { CONFIG as INTAKE_CONFIG } from './intake.js';
 import { moveCheck } from './stagemove.js';
 import { scopeRanges, rangesSql, yearsOf } from './yearscope.js';
@@ -1658,6 +1659,14 @@ const handleRequest = async (req, res) => {
     // Signed in like every route here; read only; never a caller's number.
     if (req.method === 'GET' && p === '/api/calls/metrics') {
       return json(res, 200, await callMetrics(db, { menu: Object.values(INTAKE_CONFIG.phoneMenu || {}) }));
+    }
+    // CALLS AND EMAILS, WHO ANSWERED (his pick 6A, 07.12.2026; src/contactstats.js): one definition, two doors. /api/calls/stats is
+    // Academy (the area gate), /api/tc/contact-stats is Training Centre (the area gate: no TC area, no TC figures). Read only.
+    if (req.method === 'GET' && (p === '/api/calls/stats' || p === '/api/tc/contact-stats')) {
+      try {
+        return json(res, 200, await contactStats(db, { side: p === '/api/calls/stats' ? 'academy' : 'tc', kind: url.searchParams.get('kind') || 'calls',
+          from: url.searchParams.get('from'), to: url.searchParams.get('to'), cfg: INTAKE_CONFIG }));
+      } catch (err) { return json(res, 400, { error: err.message }); }
     }
 
     // THE PHONE SYSTEM PUSHES CALL EVENTS HERE (Q6, 04.10.2026; TeleGroup's format 23.11.2026).

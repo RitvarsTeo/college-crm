@@ -1714,6 +1714,10 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .ib-aside:hover{color:var(--ink)}
   /* TELEPHONE CALLS (20.11.2026, his pick B): three cards, the middle one in focus */
   html.ui-c .cm-range{color:var(--t3);font-weight:600;margin:4px 0 0}
+  /* calls and emails, who answered (his pick 6A, 07.12.2026) */
+  html.ui-c .cs-box{margin-top:28px} html.ui-c .cs-switch{display:flex;gap:8px;flex-wrap:wrap} html.ui-c .cs-switch .c-seg{margin-bottom:8px}
+  html.ui-c .cs-period{color:var(--t3);font-weight:600;margin:2px 0 4px} html.ui-c .cs-table .n{text-align:right}
+  html.ui-c .cs-n{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   html.ui-c .cm-b{outline:none} html.ui-c .cm-row{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:18px;align-items:stretch}
   html.ui-c .cm-card{background:var(--surface,#fff);border-radius:16px;box-shadow:var(--c-card-lift);border-top:3px solid #29a8df;padding:22px 24px;display:flex;flex-direction:column;min-width:0}
   html.ui-c .cm-card.side{opacity:.55;transform:scale(.94);cursor:pointer} html.ui-c .cm-card.side .cm-big{font-size:48px}
@@ -5299,10 +5303,12 @@ async function viewCallsC() {
   const M = await api('/api/calls/metrics');
   C_CM = { M, i: (C_CM && C_CM.i) || 0 };
   cCallsDraw();
+  cCsLoad();
 }
 function cCallsDraw() {
   const M = C_CM.M;
-  if (M.empty) { $('#view').innerHTML = '<div class="c-head"><div><h1>Telephone calls</h1></div></div><div class="c-sheet c-empty">No calls yet.</div>'; return; }
+  // no call cards yet: only the who-answered table, which says "No calls." itself, so an empty line never sits beside numbers (MASTER 07.12.2026)
+  if (M.empty) { $('#view').innerHTML = '<div class="c-head"><div><h1>Telephone calls</h1></div></div><div id="cs-box" class="cs-box"></div>'; cCsDraw(); return; }
   const n = C_CM_KEYS.length, i = C_CM.i;
   const card = (k, side) => { const c = cCmCard(k, M);
     return `<div class="cm-card${side ? ' side' : ''}"${side ? ` role="button" tabindex="0" onclick="cCallsGo(${Number(C_CM_KEYS.indexOf(k))})"` : ''}><button type="button" class="cm-big" onclick="event.stopPropagation();cCallsList(${esc(JSON.stringify(k))})" title="The calls behind it">${esc(c.big)}</button>`
@@ -5312,7 +5318,49 @@ function cCallsDraw() {
       <div class="cm-row">${card(C_CM_KEYS[(i + n - 1) % n], true)}${card(C_CM_KEYS[i], false)}${card(C_CM_KEYS[(i + 1) % n], true)}</div>
       <div class="cm-nav"><button type="button" class="cm-arrow" aria-label="Previous" onclick="cCallsGo(C_CM.i-1)">‹</button>
         <div class="cm-dots">${C_CM_KEYS.map((k, j) => `<button type="button" class="${j === i ? 'on' : ''}" aria-label="${esc(cCmCard(k, M).label)}" onclick="cCallsGo(${Number(j)})"></button>`).join('')}</div>
-        <button type="button" class="cm-arrow" aria-label="Next" onclick="cCallsGo(C_CM.i+1)">›</button></div></div>`;
+        <button type="button" class="cm-arrow" aria-label="Next" onclick="cCallsGo(C_CM.i+1)">›</button></div></div>
+    <div id="cs-box" class="cs-box"></div>`;
+  cCsDraw();
+}
+// CALLS AND EMAILS, WHO ANSWERED (his pick 6A, 07.12.2026; src/contactstats.js): Academy | Training Centre, Calls | Emails, the period
+// once, then one row per button (or mail category): how many, who it is meant for, who answered (biggest first). The count opens them.
+let C_CS = { side: 'academy', kind: 'calls', S: null };
+async function cCsLoad() {
+  const path = (C_CS.side === 'tc' ? '/api/tc/contact-stats' : '/api/calls/stats') + '?kind=' + encodeURIComponent(C_CS.kind);
+  try { C_CS.S = await api(path); } catch { C_CS.S = { error: true }; }
+  cCsDraw();
+}
+function cCsPick(k, v) { if (C_CS[k] === v) return; C_CS[k] = v; C_CS.S = null; cCsDraw(); cCsLoad(); }
+const cCsDate = (d) => (d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '');
+function cCsDraw() {
+  const box = $('#cs-box'); if (!box) return;
+  const S = C_CS.S, calls = C_CS.kind === 'calls';
+  const seg = (k, opts) => `<span class="c-seg">${opts.map(([v, l]) => `<button type="button" aria-pressed="${C_CS[k] === v}" onclick="cCsPick(${esc(JSON.stringify(k))}, ${esc(JSON.stringify(v))})">${esc(l)}</button>`).join('')}</span>`;
+  const sides = [['academy', 'Academy'], ...(cAreas().includes('tc') ? [['tc', 'Training Centre']] : [])];
+  let body = '';
+  if (!S) body = '<p class="cs-period">Loading...</p>';
+  else if (S.error) body = '<p class="cs-period">Could not load.</p>';
+  else {
+    const meant = S.rows.some((r) => r.meantFor && r.meantFor.length);
+    const rows = S.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="n">${r.count ? `<button type="button" class="cs-n" onclick="cCsList(${esc(JSON.stringify(r.key))})">${esc(String(r.count))}</button>` : '0'}</td>`
+      + (meant ? `<td>${esc((r.meantFor || []).join(', '))}</td>` : '')
+      + `<td>${r.answeredBy.map((a) => `${esc(a.name)} ${esc(String(a.n))}`).join(' · ')}</td></tr>`).join('');
+    body = (S.from ? `<p class="cs-period">${esc(cCsDate(S.from))} - ${esc(cCsDate(S.to))}</p>` : '')
+      + (S.rows.length && S.total ? `<table class="ktable cs-table"><thead><tr><th>${calls ? 'Button' : 'Mail'}</th><th class="n">${calls ? 'Calls' : 'Emails'}</th>${meant ? '<th>Meant for</th>' : ''}<th>Answered by</th></tr></thead><tbody>${rows}</tbody></table>`
+        : `<p class="c-empty">No ${calls ? 'calls' : 'emails'}.</p>`);
+  }
+  box.innerHTML = `<div class="cs-switch">${seg('side', sides)}${seg('kind', [['calls', 'Calls'], ['emails', 'Emails']])}</div>${body}`;
+}
+// a row's count: those calls or emails, newest first, in the side drawer (the calls list's look)
+function cCsList(key) {
+  const S = C_CS.S, r = S && S.rows.find((x) => x.key === key); if (!r) return;
+  const t = (iso) => { const x = fmtDateTime(iso) || ''; return x.slice(8, 10) + '.' + x.slice(5, 7) + ' ' + x.slice(11, 16); };
+  const calls = C_CS.kind === 'calls';
+  const one = (c) => `<li class="ib-call${c.answered ? '' : ' is-missed'}"><span>${esc(t(c.at))}</span>${c.personId ? `<a href="#/person/${esc(c.personId)}" onclick="closeModal()">${esc(c.name || 'Open')}</a>` : ''}`
+    + `<b>${c.answered ? 'Answered' + (c.by ? ' by ' + esc(c.by) : '') : (calls ? 'Missed' : 'No reply yet')}</b></li>`;
+  $('#modal').innerHTML = `<div class="tw-back" onclick="closeModal()"></div><aside class="tw-drawer" role="dialog" aria-modal="true" aria-label="${esc(r.label)}">
+    <button type="button" class="tc-kx" aria-label="Close" onclick="closeModal()">✕</button><h2>${esc(r.label)}</h2><p class="tw-sub">${r.items.length} ${calls ? (r.items.length === 1 ? 'call' : 'calls') : (r.items.length === 1 ? 'email' : 'emails')}</p>
+    <ul class="ib-calls cm-list">${r.items.map(one).join('')}</ul></aside>`;
 }
 function cCallsGo(j) { if (!C_CM) return; const n = C_CM_KEYS.length; C_CM.i = ((j % n) + n) % n; cCallsDraw(); }
 // every figure has legs: the calls behind it, newest first, in the side drawer

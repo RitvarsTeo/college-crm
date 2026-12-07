@@ -1083,6 +1083,14 @@
     "edu@novikontas.org"
   ],
   "_needsYouFor": "The owner, 05.11.2026: Needs you on Home is for CRD only - Ieva, Arina, Marina (poma@), Laura Skirmante and the shared Admissions account (edu@); Tetiana once she has an account. Not for anyone else, admins included. A copy without sign-in shows it.",
+  "callButtons": [
+    { "button": 1, "label": "Admissions", "meantFor": ["Ieva"] },
+    { "button": 2, "label": "Students", "meantFor": ["Laura"] },
+    { "button": 3, "label": "Other", "meantFor": ["Arina", "Tetiana"] }
+  ],
+  "nameAliases": { "Tetiana": ["Tetjana"], "Marina": [] },
+  "callStatsFrom": "2026-10-05",
+  "_callButtons": "The owner 07.12.2026 (pick 6A): who each phone button is meant for, shown as Meant for next to Answered by on the Calls page (src/contactstats.js). The queue comes from phoneMenu by the same button number. nameAliases: names the phone system sends that are the same person (first name, any case). callStatsFrom: the first day of real calls (05.10.2026, MASTER 07.12.2026); the Calls table starts there.",
   "phoneMenu": {
     "1": {
       "role": "Admissions",
