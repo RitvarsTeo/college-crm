@@ -382,7 +382,7 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
       admitDays: durations,         // each of them, in days (sorted): Home draws them as a strip (05.11.2026)
     },
     steps: stepRates,
-    pipeline: await pipeline(db, p),   // Reports > Median time to admission, the funnel rows (07.12.2026)
+    funnel: await pipeline(db, p),   // Reports > Median time to admission, the funnel rows (07.12.2026); never the word on screen (test/modes)
     submitted: await submittedInPeriod(db, p),   // the month cards (7A, 07.12.2026)
     trend: months,
     trendByProgramme: byProgramme,   // the same twelve months per programme (Home's Programme picker, 13.11.2026)

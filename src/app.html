@@ -7591,8 +7591,8 @@ function cRepModel(r, people, cfg, today, month = '') {
       .sort((a, b) => a.days - b.days),
     // PIPELINE (the owner's pick A, 07.12.2026): one row per stage, the people of the period who ever reached it and
     // the median days they stayed in it, both the server's (src/reports.js pipeline); the target is config's, never here
-    pipeline: ((r.pipeline || {}).stages || []).map((x) => ({ id: x.id, wait: x.waitDays, waitOf: x.waitOf,
-      ...fig(`pipeline:${x.id}`, `Leads · ${pw} · reached ${cStage(x.id)}`, (x.reachedIds || []).map((id) => ({ id }))) })).filter((x) => x.n),
+    funnel: ((r.funnel || {}).stages || []).map((x) => ({ id: x.id, wait: x.waitDays, waitOf: x.waitOf,
+      ...fig(`funnel:${x.id}`, `Leads · ${pw} · reached ${cStage(x.id)}`, (x.reachedIds || []).map((id) => ({ id }))) })).filter((x) => x.n),
     target: cfg.targets && Number(cfg.targets.medianDays) > 0 ? Number(cfg.targets.medianDays) : null,
   };
 
@@ -7731,7 +7731,7 @@ function cRepCols(rows, what) {
 // longest in the mustard. Under it the median time to admission against the target line from config (targets.medianDays).
 // A stage nobody reached is not drawn; a stay nobody has a start for shows nothing, never 0.
 function cRepPipe(D) {
-  const rows = D.pipeline || [];
+  const rows = D.funnel || [];
   if (!rows.length) return '<p class="c-empty rp-none">Nobody in this period.</p>';
   const max = Math.max(1, ...rows.map((x) => x.n));
   const long = Math.max(-1, ...rows.map((x) => (x.wait == null ? -1 : x.wait)));
@@ -7789,7 +7789,7 @@ function cRepBody(id, M) {
     const top = Math.max(1, ...D.byProgramme.map((x) => x.days));
     const prog = D.byProgramme.length ? `<div class="kbars">${D.byProgramme.map((x) => { const [l, gap] = cRepLabel('programme', x.value);
       return `<div class="kbar rp-rate" tabindex="0" role="button" data-v="${x.days}" data-coh="${x.k}" data-tip="${esc(l)}|${x.days} days|median of ${x.people}" data-kgo="cohort|${x.k}"><span class="kbl">${gap ? `<span class="c-gap">${esc(l)}</span>` : esc(l)}</span><span class="kbt"><i style="width:${Math.max(3, (x.days / top) * 100)}%"></i></span><b>${x.days}</b></div>`; }).join('')}</div>` : '<p class="c-empty rp-none">Nobody in this period.</p>';
-    return `${cRepBlock('Pipeline', `people added · ${pw}`, cRepPipe(D))}<div class="c-rgrid">${cRepBlock('Spread', `days to admission · admitted ${pw}`, cRepBars(rows, 'spread', 'admitted ' + M.pw))}
+    return `${cRepBlock('Stage by stage', `people added · ${pw}`, cRepPipe(D))}<div class="c-rgrid">${cRepBlock('Spread', `days to admission · admitted ${pw}`, cRepBars(rows, 'spread', 'admitted ' + M.pw))}
       ${cRepBlock('By programme', `median days · admitted ${pw}`, prog)}</div>`;
   }
   if (id === 'now') {
@@ -8923,8 +8923,7 @@ async function route() {
   if (typeof T_ML !== 'undefined' && T_ML && tcHashTc(location.hash).startsWith('#/tc/mylist')) T_ML.hash = location.hash;
   const full = location.hash || START();
   const [hash, qs] = full.split('?');
-  if (UI === 'c') cRouteState(hash, qs);   // Q61: the view comes back exactly as it was left
-  if (UI === 'c' && typeof cDrawScope === 'function') cDrawScope();   // the EU switch shows on Home, Reports and the Journey only (07.12.2026)
+  if (UI === 'c') cRouteState(hash, qs); if (UI === 'c' && typeof cDrawScope === 'function') cDrawScope();   // Q61: the view comes back as it was left; the EU switch shows on Home, Reports and the Journey only (07.12.2026)
   // TWO HALVES (19.10.2026): the start page, People and access and the Training Centre half are drawn by cAreaRoute.
   if (UI === 'c' && await cAreaRoute(hash)) return;
   drawIcons();

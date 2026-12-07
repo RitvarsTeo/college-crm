@@ -76,7 +76,7 @@ test('server: median days in each stage; an unknown start is left out, never 0; 
 test('server: /api/report carries the pipeline; the median to admission keeps the SIS rule', async () => {
   const db = await fixture();
   const r = await report(db, { from: '2026-10-01', to: '2026-11-30' });
-  assert.ok(r.pipeline && r.pipeline.stages.length === CFG.stageOrder.length);
+  assert.ok(r.funnel && r.funnel.stages.length === CFG.stageOrder.length);
   assert.equal(r.summary.medianOf, 2, 'a and e: d (SIS) is left out');
 });
 
@@ -108,10 +108,10 @@ test('page: funnel rows on one scale, each a click to its people, the longest st
   const X = load();
   const M = X.cRepModel(r, people, CFG, '2026-11-21');
   assert.equal(M.median.days, r.summary.medianDaysToAdmission, 'one median, the server\'s rule');
-  assert.deepEqual(M.median.pipeline.map((x) => [x.id, x.n]), [['New', 5], ['Contacted', 4], ['Follow-up', 3], ['Application', 2], ['Admitted', 2]]);
-  for (const x of M.median.pipeline) assert.deepEqual(M.coh[x.k].ids, r.pipeline.stages.find((s) => s.id === x.id).reachedIds, 'the row opens exactly its people');
+  assert.deepEqual(M.median.funnel.map((x) => [x.id, x.n]), [['New', 5], ['Contacted', 4], ['Follow-up', 3], ['Application', 2], ['Admitted', 2]]);
+  for (const x of M.median.funnel) assert.deepEqual(M.coh[x.k].ids, r.funnel.stages.find((s) => s.id === x.id).reachedIds, 'the row opens exactly its people');
   const html = X.cRepBody('median', M);   // report() runs to today: f is still in Follow-up, so its stay grows
-  assert.ok(html.indexOf('<h2>Pipeline</h2>') >= 0 && html.indexOf('<h2>Pipeline</h2>') < html.indexOf('<h2>Spread</h2>'), 'the top block of the chapter');
+  assert.ok(html.indexOf('<h2>Stage by stage</h2>') >= 0 && html.indexOf('<h2>Stage by stage</h2>') < html.indexOf('<h2>Spread</h2>'), 'the top block of the chapter');
   const rows = [...html.matchAll(/<div class="kbar" tabindex="0" role="button" data-n="(\d+)" data-coh="(q\d+)"[^>]*data-kgo="cohort\|\2"><span class="kbl">([^<]+)<\/span><span class="kbt"><i style="width:([\d.]+)%"><\/i><\/span><b>\d+<\/b><small class="rp-wait( late)?">([^<]*)<\/small>/g)];
   assert.deepEqual(rows.map((m) => [m[3], m[1], m[6], !!m[5]]), [['New', '5', '2 d', false], ['Contacted', '4', '5 d', false],
     ['Follow-up', '3', `${Math.round((Date.now() - Date.parse(D('10-12'))) / 86400000)} d`, true], ['Submitted application', '2', '10 d', false], ['Admitted', '2', '', false]]);
@@ -124,10 +124,10 @@ test('page: funnel rows on one scale, each a click to its people, the longest st
 
 test('page: a stage nobody reached is not drawn; no median or no target draws no target line', () => {
   const X = load();
-  assert.match(X.cRepPipe({ pipeline: [] }), /Nobody in this period/);
-  const one = X.cRepPipe({ pipeline: [{ id: 'New', n: 3, k: 'q1', wait: null }], days: null, target: 14 });
+  assert.match(X.cRepPipe({ funnel: [] }), /Nobody in this period/);
+  const one = X.cRepPipe({ funnel: [{ id: 'New', n: 3, k: 'q1', wait: null }], days: null, target: 14 });
   assert.doesNotMatch(one, /ktgt/);
   assert.match(one, /<small class="rp-wait"><\/small>/, 'an unknown stay shows nothing, never 0');
-  const M = { pipeline: [{ id: 'New', n: 3, k: 'q1', wait: 2 }], days: 20, target: null, over: { k: 'q9', n: 1 } };
+  const M = { funnel: [{ id: 'New', n: 3, k: 'q1', wait: 2 }], days: 20, target: null, over: { k: 'q9', n: 1 } };
   assert.doesNotMatch(X.cRepPipe(M), /ktgt/);
 });
