@@ -70,5 +70,6 @@ test('the menu order and the Today name', () => {
 });
 test('the lines Intake writes on a person\'s History say Intake', () => {
   assert.match(read('src', 'intake.js'), /body: 'The Intake admissions journey ends here\. The record stays for reporting\.'/);
-  assert.match(read('src', 'sync.js'), /body: 'The Intake stage is unchanged\.'/);
+  // 07.12.2026: a withdrawal now closes them ("Intake follows the SIS."); a rejection still leaves the stage
+  assert.match(read('src', 'sync.js'), /body: r\.status === 'withdrawn' \? 'Intake follows the SIS\.' : 'The Intake stage is unchanged\.'/);
 });

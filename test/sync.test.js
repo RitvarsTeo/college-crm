@@ -280,15 +280,20 @@ test('sis: matriculated moves the person to Admitted and stamps the date of the 
   assert.notEqual(row.admitted_at, NOW.toISOString());
 });
 
-test('sis: a stage never moves backwards, and a closed person is never reopened', async () => {
+// Was "a closed person is never reopened" until 07.12.2026: his decision "SIS wins" reopens them when the SIS says admitted
+// or matriculated. A submitted record still never reopens a closed person, and nothing moves backwards.
+test('sis: a stage never moves backwards; a closed person reopens only when the SIS says admitted or matriculated (07.12.2026)', async () => {
   const db = await fresh();
   const ahead = await person(db, { email: 'jonas@example.com', status: 'Admitted' });
   const closed = await person(db, { name: 'Anna', email: 'anna@example.com', status: 'Not proceeding' });
+  const closed2 = await person(db, { name: 'Ella', email: 'ella@example.com', status: 'Not proceeding' });
   await syncSis(db, { now: NOW, env: ON, fetchImpl: fakeSis([[
     app(), app({ reference: 'ref-2', applicationId: 'app-2', email: 'anna@example.com', status: 'admitted' }),
+    app({ reference: 'ref-3', applicationId: 'app-3', email: 'ella@example.com', status: 'submitted' }),
   ]]).fetchImpl });
   assert.equal((await db.prepare('SELECT status FROM people WHERE id = ?').get(ahead.id)).status, 'Admitted', 'a submitted SIS record never pulls an admitted person back');
-  assert.equal((await db.prepare('SELECT status FROM people WHERE id = ?').get(closed.id)).status, 'Not proceeding');
+  assert.equal((await db.prepare('SELECT status FROM people WHERE id = ?').get(closed.id)).status, 'Application', 'SIS admitted: Intake follows');
+  assert.equal((await db.prepare('SELECT status FROM people WHERE id = ?').get(closed2.id)).status, 'Not proceeding', 'SIS submitted: the team\'s closing stands');
 });
 
 test('sis: an applicant already waiting in New Leads goes to the Inbox once, not every five minutes', async () => {
@@ -331,14 +336,24 @@ test('sis: an Inbox item a person archived is never raised again', async () => {
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM people').get()).n, 0, 'and nobody is created');
 });
 
-test('sis: rejected or withdrawn is written on the timeline, and the stage is left to a human', async () => {
+// 07.12.2026 (his decision "SIS wins"): a withdrawal closes them as "Withdrew application"; a rejection is still written
+// on the timeline and the stage is left to a human.
+test('sis: withdrawn closes them (07.12.2026); rejected is written on the timeline and left to a human', async () => {
   const db = await fresh();
   const p = await person(db, { email: 'jonas@example.com' });
   await syncSis(db, { now: NOW, env: ON, fetchImpl: fakeSis([[app()]]).fetchImpl });
   await syncSis(db, { now: NOW, env: ON,
     fetchImpl: fakeSis([[app({ status: 'withdrawn', changedAt: '2026-09-28T08:00:00.000Z' })]]).fetchImpl });
-  assert.equal((await db.prepare('SELECT status FROM people WHERE id = ?').get(p.id)).status, 'Application');
+  const w = await db.prepare('SELECT status, closed_reason FROM people WHERE id = ?').get(p.id);
+  assert.deepEqual({ ...w }, { status: 'Not proceeding', closed_reason: 'Withdrew application' });
   assert.ok((await events(db, p.id)).some((e) => e.subject === 'SIS: NAV application withdrawn'));
+  const db2 = await fresh();
+  const r = await person(db2, { email: 'jonas@example.com' });
+  await syncSis(db2, { now: NOW, env: ON, fetchImpl: fakeSis([[app()]]).fetchImpl });
+  await syncSis(db2, { now: NOW, env: ON,
+    fetchImpl: fakeSis([[app({ status: 'rejected', changedAt: '2026-09-28T08:00:00.000Z' })]]).fetchImpl });
+  assert.equal((await db2.prepare('SELECT status FROM people WHERE id = ?').get(r.id)).status, 'Application');
+  assert.ok((await events(db2, r.id)).some((e) => e.subject === 'SIS: NAV application rejected'));
 });
 
 test('sis: the furthest application wins when a person applied to two programmes', async () => {
