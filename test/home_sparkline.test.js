@@ -72,3 +72,20 @@ test('the line takes its colour from the mode tokens, never a fixed hex', () => 
   assert.match(css, /stroke:var\(--t3\)/, 'the leads line is the muted ink, not a second accent');
   assert.ok(!/#[0-9a-fA-F]{3,6}/.test(css), 'no hard-coded colour: both modes come from the tokens');
 });
+
+// 07.12.2026 (the owner: "nav erti, ka ir jatrapa precizi uz pasa skaitla lai paradas statistika"): the whole month column
+// is the hover and tap target, not only the small number.
+test('each month on the Home waves is a full-height column you can hover or tap (07.12.2026)', async () => {
+  const fs = await import('node:fs'); const vm = await import('node:vm');
+  const APP = fs.readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
+  const fn = (name) => { const i = APP.indexOf(name); return APP.slice(i, APP.indexOf('\n}\n', i) + 2); };
+  const ctx = { esc: (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
+    C_MONTHS: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] };
+  vm.runInNewContext(fn('function cWave(months, key, chapter) {') + '\nthis.cWave = cWave;', ctx);
+  const html = ctx.cWave([{ month: '2026-09', admitted: 3 }, { month: '2026-10', admitted: 7 }, { month: '2026-11', admitted: 5 }], 'admitted', 'admitted');
+  const cols = [...html.matchAll(/<a class="kwc" href="#\/reports" style="left:([\d.]+)%;width:([\d.]+)%"/g)];
+  assert.equal(cols.length, 3, 'one column per month');
+  assert.ok(cols.every((m) => Number(m[2]) === 50), 'each column is as wide as the gap between months');
+  assert.equal((html.match(/<span class="kwn"/g) || []).length, 3, 'the number sits inside its column');
+  assert.match(APP, /\.kwave \.kwc\{position:absolute;top:-4px;height:88px/, 'the column runs the full height of the wave');
+});

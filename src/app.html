@@ -3689,8 +3689,10 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c #view .kwave svg{position:absolute;left:0;top:0;width:100%;height:64px;overflow:visible}
   html.ui-c #view .kwave path.l{fill:none;stroke:#29a8df;stroke-width:2;vector-effect:non-scaling-stroke}
   html.ui-c #view .kwave path.a{fill:rgba(41,168,223,.16);stroke:none}
-  html.ui-c #view .kwave .kwn{position:absolute;transform:translateX(-50%);font-size:10.5px;font-weight:600;color:var(--ink);line-height:1;text-decoration:none}
-  html.ui-c #view .kwave .kwn:hover{color:#29a8df}
+  html.ui-c #view .kwave .kwc{position:absolute;top:-4px;height:88px;transform:translateX(-50%);display:block;border-radius:6px;text-decoration:none;z-index:1}
+  html.ui-c #view .kwave .kwc:hover,html.ui-c #view .kwave .kwc:focus-visible{background:rgba(41,168,223,.10)}
+  html.ui-c #view .kwave .kwn{position:absolute;left:50%;margin-top:4px;transform:translateX(-50%);font-size:10.5px;font-weight:600;color:var(--ink);line-height:1;text-decoration:none}
+  html.ui-c #view .kwave .kwc:hover .kwn,html.ui-c #view .kwave .kwc:focus-visible .kwn{color:#29a8df}
   html.ui-c #view .kmed{margin:16px 2px 6px}
   html.ui-c #view .kmed-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:rgba(41,168,223,.1)}
   html.ui-c #view .kmed-bar i{display:block;height:100%}
@@ -4712,9 +4714,9 @@ function cWave(months, key, chapter) {
   const letter = (m) => C_MONTHS[Number(m.month.slice(5)) - 1].slice(0, 1);
   return `<div class="kwave" role="img" aria-label="${esc(months.map((m, i) => `${C_MONTHS[Number(m.month.slice(5)) - 1]} ${v[i]}`).join(', '))}">
     <svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="${d} L100,${H} L0,${H} Z"/><path class="l" d="${d}"/></svg>
-    ${pts.map((p, i) => `<a class="kwn" href="#/reports" style="left:${p[0].toFixed(2)}%;top:${(p[1] - 14).toFixed(1)}px"
-      title="${esc(C_MONTHS[Number(months[i].month.slice(5)) - 1])}: open it in Reports"
-      onclick="cGoReportMonth(${esc(JSON.stringify(String(chapter || '')))}, ${esc(JSON.stringify(months[i].month))});return false">${v[i]}</a>`).join('')}
+    ${pts.map((p, i) => `<a class="kwc" href="#/reports" style="left:${p[0].toFixed(2)}%;width:${(100 / (n - 1)).toFixed(2)}%"
+      title="${esc(C_MONTHS[Number(months[i].month.slice(5)) - 1])}: ${v[i]} · open it in Reports" aria-label="${esc(C_MONTHS[Number(months[i].month.slice(5)) - 1])} ${v[i]}, open it in Reports"
+      onclick="cGoReportMonth(${esc(JSON.stringify(String(chapter || '')))}, ${esc(JSON.stringify(months[i].month))});return false"><span class="kwn" style="top:${(p[1] - 14).toFixed(1)}px">${v[i]}</span></a>`).join('')}
     <div class="kwm">${months.map((m) => `<span>${letter(m)}</span>`).join('')}</div></div>`;
 }
 
