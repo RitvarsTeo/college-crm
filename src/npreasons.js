@@ -8,6 +8,9 @@ import { REAL_PEOPLE } from './realpeople.js';
 import { emailShown, isEmailChannel } from './emailtext.js';
 
 export const CONFIRM_FIELD = 'reason_confirmed';
+// the actor on the rows imported from the Admissions sheet (src/sheetsync.js OLD_IMPORT, src/real.js); kept here so this
+// module does not pull in the sheet sync
+export const SHEET_IMPORT = 'ADMISSIONS DATABASE';
 export const NO_RESPONSE = 'No response';
 export const WITHDREW = 'Withdrew application';
 export const NO_RESPONSE_REFUSED = 'They wrote to us after our last message, so "No response" does not fit. Pick the reason they gave.';
@@ -61,6 +64,8 @@ export function suggestReason(c, reasons) {
     const parts = [c.outEmails && plural(c.outEmails, 'email'), c.outCalls && plural(c.outCalls, 'call'), c.outOther && plural(c.outOther, 'message')].filter(Boolean);
     return res(`We ${verb} ${outs === 1 ? 'once' : outs + ' times'} since ${dm(c.firstOut)}, no answer`, NO_RESPONSE, `${parts.join(', ')}, no answer`);
   }
+  // the team's own note from the Admissions sheet: shown as a note, never "from them", and it suggests nothing
+  if (c.note) return res(`Note ${dm(c.note.at)}: "${clip(c.note.text, 70)}"`);
   return res('No messages either way');
 }
 
@@ -87,9 +92,16 @@ async function correspondence(db, scope) {
     else { of(r.person_id)._mail += 1; out(r.person_id, r.at); }
   }
   for (const r of await db.prepare(`SELECT person_id, called_at AS at FROM pbx_calls WHERE person_id ${scope.sql}`).all(...scope.args)) inbound(r.person_id, r.at, '', 'phone');
-  for (const r of await db.prepare(`SELECT person_id, kind, channel, direction, origin, occurred_at AS at, body FROM events
+  for (const r of await db.prepare(`SELECT person_id, kind, channel, direction, origin, actor, occurred_at AS at, body FROM events
       WHERE person_id ${scope.sql} AND (direction IN ('in', 'out') OR (kind = 'call' AND origin = 'manual'))`).all(...scope.args)) {
     const ch = String(r.channel || '');
+    // A ROW FROM THE ADMISSIONS SHEET (MASTER 07.12.2026): its text is the team's own note on the first contact, never a
+    // message from them, so it is kept as a note ("Note 08.01: ...") and never counts as a reply
+    if (r.actor === SHEET_IMPORT) {
+      const c = of(r.person_id), text = String(r.body || '').trim();
+      if (text && (!c.note || String(r.at) > String(c.note.at))) c.note = { at: r.at, text };
+      continue;
+    }
     if (r.direction === 'in') {
       if (['call', 'channel', 'email'].includes(r.kind) && !['sis', 'mailchimp'].includes(ch)) inbound(r.person_id, r.at, r.body, ch);
     } else if (r.kind === 'call') { of(r.person_id).outCalls += 1; out(r.person_id, r.at); }
