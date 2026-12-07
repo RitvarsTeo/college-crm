@@ -14283,7 +14283,7 @@ function tcCalDraw() {
       ${r.done && r.doneAt ? `<small class="tcc-when">${esc([r.doneBy, tcMlTime(r.doneAt)].filter(Boolean).join(' · '))}</small>` : ''}</div>`;
   };
   $('#view').innerHTML = `<div class="c-head"><div><div class="tcc-title"><h1>My calendars</h1>${tcCalSwitch('cal', goHash, '#/tc/calendars/' + encodeURIComponent(D.key))}</div>
-      <p class="c-crumb">${esc(D.name)} · ${tcN(D.rows.length)} ${D.rows.length === 1 ? 'company' : 'companies'} · from Planning of customers</p></div></div>
+      <p class="c-crumb">${esc(D.name)} · ${tcN(D.rows.length)} ${D.rows.length === 1 ? 'company' : 'companies'}</p></div></div>
     ${T_CAL.error ? `<div class="tcml-note" role="alert">${esc(T_CAL.error)}</div>` : ''}${lists}
     <div class="tcml-figs tcc-figs">${fig('all', F.all)}${fig('printed', F.printed)}<div class="tcml-stack">${fig('only', F.only)}${fig('missing', F.missing)}</div>${fig('off', F.notOnList)}${fig('done', F.done)}</div>
     ${kindRow}
