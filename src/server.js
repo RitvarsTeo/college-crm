@@ -4303,9 +4303,17 @@ const handleRequest = async (req, res) => {
       if (key && !tccal.mayOpenCal(me, admin, key)) return json(res, 403, { error: 'This list is not yours.' });
       const L = await tccal.calList(db, key, { me, admin });
       if (!L.key) return json(res, 403, { error: 'There is no list for this account.' });
-      const name = `Printed invitations with calendars ${localDate()}.xlsx`;
-      const file = rowsToXlsx([['Company', 'Address', 'Country', 'How', 'Calendar owner', 'Calendars', 'Gifts', 'Grand Opening'],
-        ...L.rows.filter((r) => r.printed).map((r) => [r.name, r.address, r.country, r.how === 'post' ? 'By mail' : 'By hand', r.ownerName, r.calendars, r.gifts, r.go.text])],
+      // + the companies invited with a printed invitation on a Grand Opening list that have no calendar (07.12.2026: a company with
+      // no people, as the new Lithuania + Estonia ones, prints from here too)
+      const extra = await tccal.printedFromLists(db, L.key, new Set(L.rows.map((r) => r.companyId).filter(Boolean)));
+      const name = `Printed invitations ${localDate()}.xlsx`;
+      // a row for a person or an internal team prints with no company name (his pick 07.12.2026): the name is only the label;
+      // about 10 % extra blank invitations, one line with the count (his pick 07.12.2026)
+      const lines = [...L.rows.filter((r) => r.printed).map((r) => [tccal.noNameOnSticker(r) ? '' : r.name, r.address, r.country, r.how === 'post' ? 'By mail' : 'By hand', r.ownerName, r.calendars, r.gifts, r.go.text, 'Calendar', tccal.noNameOnSticker(r) ? r.name : '']),
+        ...extra.map((r) => [r.name, r.address, r.country, r.how, '', 0, 0, r.go, 'Grand Opening list', ''])];
+      const blank = Math.ceil(lines.length * 0.1);
+      const file = rowsToXlsx([['Company', 'Address', 'Country', 'How', 'Calendar owner', 'Calendars', 'Gifts', 'Grand Opening', 'From', 'Label (internal)'],
+        ...lines, ['', '', '', 'Blank, no company', '', blank, 0, '', 'Blank', `${blank} blank invitations`]],
         { bold: [0], sheetName: 'Printed invitations', title: name });
       res.writeHead(200, { 'content-type': XLSX_TYPE, 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${name}"` });
       return res.end(file);

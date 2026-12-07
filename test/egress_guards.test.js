@@ -88,7 +88,9 @@ const WHOLE = {
   'src/tcmylist.js|tc_go_company_picks|sender, company_key, decision': [1, GO],
   'src/tcmylist.js|tc_go_drafts|sender, state': [1, GO],
   // the Calendars list (07.12.2026): the Grand Opening picks once per list view (a few hundred rows); the import's own reads, a script run by hand
-  'src/tcmylist.js|tc_go_company_picks|sender, company_key, decision, way': [1, GO],
+  'src/tcmylist.js|tc_go_company_picks|sender, company_key, decision, way': [2, GO],
+  'src/tcautoinvite.js|tc_companies|id, name, archived_at': [1, 'the calendar auto-invite (scripts/calendar_auto_invite_2026_12_07.mjs, by hand): which companies are live; ~2 000 rows'],
+  'src/tcautoinvite.js|tc_go_stage2|ch_contact_id': [1, 'the calendar auto-invite (by hand): who is on a Grand Opening list already, so nobody is put on twice'],
   'src/tccal.js|tc_calendar_deliveries|source_key': [1, 'the calendar import (scripts/import_calendars.mjs, by hand): which sheet rows are in already; ~210 rows'],
   'src/tccal.js|tc_go_stage2|ch_contact_id': [1, 'the calendar import (by hand): who is on a Grand Opening list already, so nobody is put on twice'],
   'src/tcreadcache.js|tc_companies,tc_companies,tc_companies,tc_companies|(SELECT COUNT()': [1, CACHED],

@@ -216,6 +216,39 @@ export function goChip(row, lists) {
   return { kind: 'no', text: 'GO: not invited' };
 }
 
+// HIS PICK 07.12.2026: these calendar rows (internal, persons) get a printed invitation with no company name on it; the row's own
+// name stays only as an internal label in the Excel
+export const NO_NAME_ON_STICKER = ['Meitenes Ofisaa LT', 'Meitenes Studentes', 'Mūsu Meitenes Ofisaa', 'Mediki Instruktores', 'Juridiska',
+  'Visas koledžas', 'Andra Forvaters', 'Andris Taxi', 'Chropenko', 'Zeltiņš', 'Māra The Coach', 'Gunita Ogriņa'];
+// the sheet spells some of them its own way ("Muusu Meitenes Ofisaa", "Meitenes Ofisaa LT (Vinas atbrauc uz vietas)"): compared
+// without accents, a doubled letter once, from the start of the name
+export const foldName = (n) => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(.)\1/g, '$1').replace(/\s+/g, ' ').trim();
+const NO_NAME = NO_NAME_ON_STICKER.map(foldName);
+export const noNameOnSticker = (row) => !row.companyId && NO_NAME.some((n) => foldName(row.name).startsWith(n));
+
+/** THE PRINTED INVITATIONS FROM THE GRAND OPENING LISTS (07.12.2026, his picks "Izveidot Intake" and the calendar auto-invite):
+ *  a company invited with a printed invitation (printed, in person or by mail) that has no calendar row, also one with no people on
+ *  any list, so it prints from the same Excel. key 'everyone' = every list; a person's key = their own list; anything else none.
+ *  Read only. */
+export async function printedFromLists(db, key, skipIds = new Set()) {
+  const S = S2(), names = S.map((s) => s.name);
+  const codes = key === 'everyone' ? S.map((s) => s.code) : S.filter((s) => String(s.email || '').toLowerCase() === String(key || '').toLowerCase()).map((s) => s.code);
+  if (!codes.length) return [];
+  const rows = await db.prepare(`SELECT p.sender, p.company_key, p.way, c.id, c.name, c.country, c.address, c.city FROM tc_go_company_picks p
+      JOIN tc_companies c ON 'id:' || c.id = p.company_key AND c.archived_at IS NULL
+    WHERE p.decision = 'invite' AND p.sender IN (${codes.map(() => '?').join(',')}) ORDER BY c.name`).all(...codes);
+  const by = new Map();
+  for (const r of rows) {
+    const parts = String(r.way || '').split(',');
+    const how = parts.includes('in_person') ? 'In person' : parts.includes('post') ? 'By mail' : parts.includes('printed') ? 'Printed' : '';
+    if (!how || skipIds.has(Number(r.id))) continue;
+    const s = S.find((x) => x.code === r.sender) || { name: r.sender };
+    if (!by.has(Number(r.id))) by.set(Number(r.id), { name: r.name, address: [r.address, r.city].filter(Boolean).join(', '), country: r.country || '', how, lists: [] });
+    by.get(Number(r.id)).lists.push(shortName(s.name, names));
+  }
+  return [...by.values()].map((x) => ({ ...x, go: `GO: printed invitation (${x.lists.join(', ')})` }));
+}
+
 // ---------------------------------------------------------------------------------------------------------- the list --
 
 const DIRECTORS = () => new Set(S2().map((s) => String(s.email || '').toLowerCase()));
