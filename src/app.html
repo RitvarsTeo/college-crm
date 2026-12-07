@@ -7036,6 +7036,10 @@ function cStageByMail(p) {
   const m = /from the email of (\d\d\.\d\d)/.exec(String(last.body || ''));
   return `<p class="c-hint c-bymail">Set by Intake from the email${m ? ' of ' + esc(m[1]) : ''} · <button type="button" class="ib-undo" onclick="cUndoStage(${esc(JSON.stringify(String(p.id ?? '')))}, ${Number(last.id)})">Undo</button></p>`;
 }
+async function cUndoIntake(pid, eventId) {
+  try { await post(`/api/people/${encodeURIComponent(pid)}/undo-intake`, { event: eventId }); await viewPersonC(pid); }
+  catch (e) { alert(e.message); }
+}
 async function cUndoStage(pid, eventId) {
   try { await post(`/api/people/${encodeURIComponent(pid)}/undo-stage`, { event: eventId }); await viewPersonC(pid); }
   catch (e) { alert(e.message); }
@@ -7052,7 +7056,17 @@ async function viewPersonC(id) {
   const tl = cOnePlace(p);   // one place: History and the emails in one list (patch 157)
   // a stage Intake set from an email (email automation 2): marked, with what happened and Undo while it still holds
   const byMail = (e) => cIntakeMove(e);
-  const ev = (e) => `<div class="c-evt${byMail(e) ? ' c-evt-mail' : ''}">
+  // 07.12.2026: a step Intake closed from the correspondence, or our email it joined to them: what happened, and Undo
+  // while it still holds (the step still closed by Intake; the email still on them)
+  const byIntake = (e) => e && e.actor === 'Intake' && e.origin === 'automatic' && (e.field === 'task_closed' || e.field === 'mail_linked');
+  const stillHolds = (e) => (e.field === 'task_closed'
+    ? (p.tasks || []).some((x) => String(x.id) === String(e.old_value) && x.done_at && String(x.outcome || '').startsWith('Closed by Intake'))
+    : true);
+  const intakeUndo = (e) => (stillHolds(e) ? ` <button type="button" class="btn sm ghost" onclick="cUndoIntake(${esc(JSON.stringify(String(p.id ?? '')))}, ${Number(e.id)})">Undo</button>` : '');
+  const ev = (e) => byIntake(e) ? `<div class="c-evt c-evt-mail">
+      <div class="c-evt-when">${cStamp(e.occurred_at)} · Intake · <span class="c-auto">set by Intake</span></div>
+      <div class="c-evt-what">${esc(e.subject || '')}</div>
+      <div class="c-evt-body">${esc(String(e.body || '').replace(/ - set by Intake$/, ''))}${intakeUndo(e)}</div></div>` : `<div class="c-evt${byMail(e) ? ' c-evt-mail' : ''}">
       <div class="c-evt-when">${cStamp(e.occurred_at)}${e.actor ? ' · ' + esc(actorName(e.actor)) : ''}${e.channel ? ' · ' + esc(channelLabel(e.channel)) : ''}${byMail(e) ? ' · <span class="c-auto">set by Intake from the email</span>' : e.origin === 'automatic' ? ' · <span class="c-auto">automatic</span>' : ''}</div>
       <div class="c-evt-what">${esc(e.subject || e.kind || '')}</div>
       ${byMail(e) && e.body ? `<div class="c-evt-body">${esc(String(e.body).replace(/^set by Intake from the email of [\d.]+\.\s*/, ''))}${p.status === e.new_value ? ` <button type="button" class="btn sm ghost" onclick="cUndoStage(${esc(JSON.stringify(String(p.id ?? '')))}, ${Number(e.id)})">Undo</button>` : ''}</div>` : ''}

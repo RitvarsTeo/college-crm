@@ -148,9 +148,12 @@ export async function afterOurReply(db, { inboundId = null, personId = null, sen
     } else if (card && card.person_id) pid = pid || card.person_id;
   }
   if (!pid) return { done: false, processed };
+  // 07.12.2026: our mail from before the card had a person joins them; the question we answered is done
+  if (inboundId) await linkThreadMail(db, pid, { inboundId, at });
+  const closed = await closeAnswered(db, pid, { answeredAt: sentAt, how: 'We replied by email', at });
   const stage = await stageFromMail(db, pid, 'Contacted', { emailAt: sentAt, why: 'We replied.', at });
   const step = await followUpAfterReply(db, pid, sentAt, at);
-  return { done: true, personId: pid, processed, stage, step };
+  return { done: true, personId: pid, processed, stage, step, closed };
 }
 
 /** Called when a known person's email lands on their profile: after a reply of ours, they wrote back -> Follow-up. */
@@ -162,6 +165,89 @@ export async function afterTheirAnswer(db, { personId, at, body = '' } = {}) {
   if (!ours || !ours.t) return { moved: false, why: 'we have not replied' };
   const topic = topicOf(body);
   return stageFromMail(db, personId, 'Follow-up', { emailAt: at, why: topic ? `They wrote back and asked about ${topic}.` : 'They wrote back.', at: nowIso() });
+}
+
+// --------------------------------------- tasks follow the correspondence --
+// HIS RULE 07.12.2026: "the tasks and levels should match the intake from the correspondance ... make sure that the stages
+// are automatically completed for the people in intake". Nobody ticks an answered question by hand:
+//   - our reply (edu@'s sent mail, a colleague's own mailbox) closes the open "Answer the question" they wrote before it;
+//   - an answered call with them closes "Answer the question" and "Call back" from before the call;
+//   - a person who becomes Admitted or Not proceeding has their open steps closed (closeOnFinish);
+//   - our sent mail in a conversation that later became somebody's lead is linked to that person (linkThreadMail).
+// Each is one History line by Intake, with Undo (undoIntake). Only steps from BEFORE the reply close: a person who wrote
+// again after it keeps their new step.
+export const TASK_CLOSED = 'task_closed';
+export const MAIL_LINKED = 'mail_linked';
+export const ANSWERED_LABEL = 'Answer the question';   // = intake.js ANSWER_STEP (kept here: intake.js imports this file)
+export const CALL_BACK_LABEL = 'Call back';            // = intake.js CALL_BACK_STEP
+const CLOSED_OUTCOME = (how) => `Closed by Intake: ${how}`;
+
+/** Close the open steps of the given labels that were due at or before `answeredAt`. Returns how many closed. */
+export async function closeAnswered(db, personId, { answeredAt, how, labels = [ANSWERED_LABEL], at = nowIso() } = {}) {
+  if (!personId || !answeredAt || !labels.length) return 0;
+  const open = await db.prepare(`SELECT id, label, due_at FROM tasks WHERE person_id = ? AND done_at IS NULL
+    AND label IN (${labels.map(() => '?').join(',')}) ORDER BY id`).all(personId, ...labels);
+  let n = 0;
+  for (const t of open) {
+    if (t.due_at && Date.parse(t.due_at) > Date.parse(answeredAt)) continue;   // they wrote again after our answer
+    await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(answeredAt, CLOSED_OUTCOME(how), t.id);
+    await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: BY,
+      subject: `Done: ${t.label}`, body: `${how} ${dm(answeredAt)} - set by Intake`,
+      field: TASK_CLOSED, oldValue: String(t.id), newValue: 'done' });
+    n++;
+  }
+  return n;
+}
+
+/** A person who became Admitted or Not proceeding: every step still open is closed, one History line each. */
+export async function closeOnFinish(db, personId, status, { by = BY, at = nowIso() } = {}) {
+  if (!['Admitted', 'Not proceeding'].includes(status)) return 0;
+  const open = await db.prepare('SELECT id, label FROM tasks WHERE person_id = ? AND done_at IS NULL ORDER BY id').all(personId);
+  for (const t of open) {
+    await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(at, CLOSED_OUTCOME(`the person is ${status}`), t.id);
+    await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: BY,
+      subject: `Done: ${t.label}`, body: `The person is ${status}${by && by !== BY ? ' (' + by + ')' : ''} - set by Intake`,
+      field: TASK_CLOSED, oldValue: String(t.id), newValue: 'done' });
+  }
+  return open.length;
+}
+
+/** Our sent mail stored before its conversation had a person (the card was still waiting) gets that person now. */
+export async function linkThreadMail(db, personId, { inboundId = null, threadKey = null, at = nowIso() } = {}) {
+  if (!personId || (!inboundId && !threadKey)) return 0;
+  const conds = [], args = [];
+  if (inboundId) { conds.push('inbound_id = ?'); args.push(Number(inboundId)); }
+  if (threadKey) { conds.push('thread_key = ?'); args.push(String(threadKey)); }
+  const rows = await db.prepare(`SELECT id, sent_at, subject FROM mail_sent WHERE person_id IS NULL AND (${conds.join(' OR ')}) ORDER BY sent_at`).all(...args);
+  for (const m of rows) {
+    await db.prepare('UPDATE mail_sent SET person_id = ? WHERE id = ? AND person_id IS NULL').run(personId, m.id);
+    await logEvent(db, { personId, kind: 'note', direction: 'note', at, origin: AUTOMATIC, actor: BY,
+      subject: 'Our email joined this person', body: `The email of ${dm(m.sent_at)}${m.subject ? ' "' + String(m.subject).slice(0, 80) + '"' : ''} is in their conversation - set by Intake`,
+      field: MAIL_LINKED, oldValue: String(m.id), newValue: personId });
+  }
+  return rows.length;
+}
+
+/** Undo one task close or mail link Intake made (a History line by Intake). */
+export async function undoIntake(db, personId, eventId, by, at = nowIso()) {
+  if (!by) return { error: 'who is undoing this?' };
+  const e = await db.prepare(`SELECT id, field, old_value, subject FROM events WHERE id = ? AND person_id = ? AND origin = 'automatic'
+    AND actor = ? AND field IN (?, ?)`).get(Number(eventId), personId, BY, TASK_CLOSED, MAIL_LINKED);
+  if (!e) return { error: 'not something Intake did' };
+  if (e.field === TASK_CLOSED) {
+    const t = await db.prepare('SELECT id, label, done_at, outcome FROM tasks WHERE id = ? AND person_id = ?').get(Number(e.old_value), personId);
+    if (!t || !t.done_at || !String(t.outcome || '').startsWith('Closed by Intake')) return { error: 'the step has changed since; change it by hand' };
+    await db.prepare('UPDATE tasks SET done_at = NULL, outcome = NULL WHERE id = ?').run(t.id);
+    await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: MANUAL, actor: by,
+      subject: `Open again: ${t.label}`, body: 'Undo of the step Intake closed' });
+    return { ok: true };
+  }
+  const m = await db.prepare('SELECT id FROM mail_sent WHERE id = ? AND person_id = ?').get(Number(e.old_value), personId);
+  if (!m) return { error: 'the email has changed since' };
+  await db.prepare('UPDATE mail_sent SET person_id = NULL WHERE id = ?').run(m.id);
+  await logEvent(db, { personId, kind: 'note', direction: 'note', at, origin: MANUAL, actor: by,
+    subject: 'Our email taken off this person', body: 'Undo of the email Intake joined' });
+  return { ok: true };
 }
 
 // ------------------------------------------------------------------- Undo --

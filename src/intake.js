@@ -22,7 +22,7 @@ import { rangesSql } from './yearscope.js';
 import { markFor, markedWhy, contactKeys, MARKS, phoneThread, emailKey } from './phonefilter.js';
 import { emailBodyFor, isEmailChannel, cleanEmailBody, emailShown } from './emailtext.js';
 import { n3Names } from './n3dir.js';
-import { afterOurReply, afterTheirAnswer } from './mailauto.js';   // Academy email automation (24.11.2026)
+import { afterOurReply, afterTheirAnswer, linkThreadMail } from './mailauto.js';   // Academy email automation (24.11.2026)
 
 // the email automation never stops mail from being stored: a failure there is logged and the mail is kept
 async function automation(what, fn) {
@@ -998,6 +998,8 @@ export async function qualify(db, id, { qualification, personId, createPerson, b
   await logEvent(db, { personId: pid, kind: 'note', channel: item.channel, direction: 'in', at,
     origin: MANUAL, actor: by, subject: `Qualified from ${item.channel} as ${qualification}`,
     body: note || item.suggestion_why });
+  // 07.12.2026 (full correspondence on the card): our replies in this conversation, stored while it waited, join them
+  if (isEmailChannel(item.channel)) await automation('mail link', () => linkThreadMail(db, pid, { inboundId: id, threadKey: item.thread_key, at }));
 
   // HISTORY WITH PEOPLE (the owner, 14.10.2026: "we need some history with people in our app"): every earlier set-aside
   // of this number or address goes onto the person's History with its date, who and reason - once, however often the

@@ -2517,6 +2517,15 @@ const handleRequest = async (req, res) => {
       if (r.error) return json(res, 400, { error: r.error });
       return json(res, 200, await personRow(id, await actorOf(req, b)));
     }
+    // 07.12.2026: undo one step Intake closed, or one email Intake joined to a person (src/mailauto.js undoIntake)
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/undo-intake$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req);
+      const r = await mailAuto.undoIntake(db, id, b.event, await actorOf(req, b));
+      if (r.error) return json(res, 400, { error: r.error });
+      return json(res, 200, await personRow(id, await actorOf(req, b)));
+    }
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/undo-auto$/.test(p)) {
       const b = await body(req);
       const r = await mailAuto.undoCard(db, Number(p.split('/')[3]), await actorOf(req, b));

@@ -15,6 +15,7 @@
 
 import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
 import * as staffMail from './staffmail.js';
+import { closeAnswered, closeOnFinish, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
 import { processTcMail } from './tcmailauto.js';
 import { onePersonFor, normEmail, normPhone, isOwnAddress } from './identity.js';
@@ -190,6 +191,8 @@ export async function storeCall(db, r, mode, at, out, { historyOnly = false, eve
     if (r.picked_up) {
       await db.prepare('UPDATE people SET last_contact_at = ? WHERE id = ? AND (last_contact_at IS NULL OR last_contact_at < ?)')
         .run(r.created_at, personId, r.created_at);
+      // 07.12.2026 (his rule: tasks follow the correspondence): we spoke, so their question and call-back from before are done
+      if (!historyOnly) await closeAnswered(db, personId, { answeredAt: r.created_at, how: 'We spoke on the phone', labels: [ANSWERED_LABEL, CALL_BACK_LABEL], at });
     } else if (!historyOnly) {
       // A KNOWN LEAD RANG AND NOBODY ANSWERED: that is work for today (Ritvars 02.10.2026, "they get
       // recorded for needs action which is today"). Due when they rang, because they have waited since
@@ -511,6 +514,8 @@ async function advanceTo(db, personId, target, at, why, admittedAt = null) {
   await logEvent(db, { personId, kind: 'status', direction: 'note', at, origin: AUTOMATIC, actor: 'SIS',
     subject: `Status: ${person.status} -> ${target}`, body: why + dated,
     field: 'status', oldValue: person.status, newValue: target });
+  // 07.12.2026: finished means finished, also when the SIS finishes them (the hand path does this in server.js)
+  await closeOnFinish(db, personId, target, { by: 'SIS', at });
   return { from: person.status, to: target };
 }
 
