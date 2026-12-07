@@ -7315,7 +7315,8 @@ function cRepBuckets(label, today) {
 // THE MODEL: every figure on the page, each with the people it counts. Pure: the report r (/api/report, for the
 // period and the twelve months), the people rows, the config, today. Definitions are the report's own (src/reports.js)
 // except Admitted, which is Home's card: admitted people with an admission date in the period.
-function cRepModel(r, people, cfg, today) {
+// `month` = 'YYYY-MM' when one month is chosen on Reports (the month cards, 7A 07.12.2026), else ''.
+function cRepModel(r, people, cfg, today, month = '') {
   // the period's ranges (Q59: a set of years can be 2024 + 2026, two ranges), the axis over its span cut to them
   const R = (r.period.ranges || [[r.period.from, r.period.to]]).map(([a, b]) => [Date.parse(a), Date.parse(b)]);
   const inP = (d) => { const t = d ? Date.parse(d) : NaN; return R.some(([a, b]) => t >= a && t < b); };
@@ -7449,7 +7450,19 @@ function cRepModel(r, people, cfg, today) {
     grid: stages.map((st) => ({ stage: st, cells: cols.map((c) => { const ps = all.filter((p) => p.status === st && val(p.programme) === c);
       return ps.length ? { col: c, ...fig(`now:${st}:${c}`, `${cStage(st)} · ${c === '(not recorded)' ? 'programme not recorded' : c}`, ps) } : { col: c, n: 0 }; }) })),
   };
-  return { pw, grain: T.grain, coh, admitted, leads, conversion, median, now };
+  // 6 THE MONTH CARDS (the owner's pick 7A, 07.12.2026): one month is too short for Conversion (60+ days), so with a month
+  // chosen its card reads Submitted applications, and the Applications card gets its count. Both are the server's
+  // (src/reports.js submittedInPeriod), so every figure opens exactly the people it counts. A whole year: nothing changes.
+  const U = r.submitted;
+  const mon = /^\d{4}-\d{2}$/.test(month || '') && U ? (() => {
+    const word = C_MONTHS_LONG[Number(month.slice(5)) - 1];
+    const ps = U.people || [];
+    const ap = fig('applications:submitted', `Applications · ${pw} · submitted`, (U.appPeople || []).map((id) => ({ id })));
+    return { word, people: fig('submitted', `Submitted applications · ${pw}`, ps),
+      byProgramme: rows('submitted:programme', `Submitted applications · ${pw}`, ps, (p) => val(p.programme), progs),
+      apps: { ...ap, n: Number(U.applications) || 0 }, appPeople: ap };
+  })() : null;
+  return { pw, grain: T.grain, coh, admitted, leads, conversion, median, now, month: mon };
 }
 
 // REACHED APPLICATION in the Conversion card (the owner picked "B in the card", 07.10.2026), on Home and on Reports word
@@ -7575,6 +7588,10 @@ function cRepEcho(id, M) {
   if (id === 'admitted') return { label: 'Admitted', fig: cRepGo(A.all), small: `${esc(M.pw)} · admission date${A.undated.n ? ` · +${cRepGo(A.undated)} undated` : ''}`,
     more: A.target ? cTargetBars(A.target, A.all.n, A.target.off ? A.target.off.n : 0, (cls, x, v) => cRepGo(cls === 'all' ? A.all : A.target.off, v)) : '' };
   if (id === 'leads') return { label: 'Leads', fig: cRepGo(L.all), small: `${esc(M.pw)} · people added` };
+  const Mo = M.month;   // one month chosen (7A, 07.12.2026)
+  if (id === 'conversion' && Mo) return { label: 'Submitted applications', fig: cRepGo(Mo.people), small: `in ${esc(Mo.word)}` };
+  if (id === 'applications' && Mo) return { label: 'Applications', fig: cRepGo(Mo.apps),
+    small: `in ${esc(Mo.word)}${Mo.appPeople.n !== Mo.apps.n ? ` · ${cRepGo(Mo.appPeople)} ${Mo.appPeople.n === 1 ? 'person' : 'people'}` : ''}` };
   if (id === 'conversion') return { label: 'Conversion', fig: C.pct == null ? '-' : cRepGo(C.won, C.pct + '%'),
     small: `${cRepGo(C.won)} / ${cRepGo(C.base)} ${esc(C.who)}${C.reached ? cReachedWords(C.reached.step, (n, which) => cRepGo(which === 'reached' ? C.reached.won : C.reached.of)) : ''}` };
   if (id === 'median') return { label: 'Median time to admission', fig: D.days == null ? '-' : `${cRepGo(D.over, D.days)} <em>days</em>`, small: 'first contact to admission' };
@@ -7596,6 +7613,8 @@ function cRepBody(id, M) {
     ${cRepBlock('Study form', `${pw} · people added`, cRepBars(L.byStudyForm, 'studyForm', 'added ' + M.pw))}
     ${cRepBlock('Education', `${pw} · ${cRepGo(L.eduRecorded)} recorded`, cRepBars(L.byEducation, 'education', 'added ' + M.pw), `<span class="rp-chip">maritime school ${cRepGo(L.maritime)}</span>`)}
     ${cRepBlock('Nationality', `${pw} · ${cRepGo(L.natRecorded)} recorded`, cRepBars(L.byNationality, 'nationality', 'added ' + M.pw))}</div>`;
+  if (id === 'conversion' && M.month) return cRepBlock('By programme', `${pw} · submitted applications`,
+    cRepBars(M.month.byProgramme, 'programme', 'submitted ' + M.pw));   // the month's open tab is never blank (7A, 07.12.2026)
   if (id === 'conversion') {
     // "Reached - Application or beyond" (everyone added, by where they are NOW) is gone: the matured Lead to application
     // row above is the one figure for it (the owner's rule, "Nothing should be duplicated. Its confusing", 06.10.2026).
@@ -7687,7 +7706,7 @@ async function viewReportsC() {
     cPeopleRows(P.month ? `y=${Number(P.month.slice(0, 4))}&m=${Number(P.month.slice(5))}` : '')]);
   const lbl = String(r.period.label || ''), cut = lbl.indexOf(' to ');
   const [from, to] = cut < 0 ? [lbl, ''] : [lbl.slice(0, cut), lbl.slice(cut + 4)];
-  const M = cRepModel(r, people, CFG, cTodayIso());
+  const M = cRepModel(r, people, CFG, cTodayIso(), P.month || '');
   C_REP_COH = M.coh;
   $('#view').innerHTML = cRepHtml(M, from, to);
   cWireCharts();

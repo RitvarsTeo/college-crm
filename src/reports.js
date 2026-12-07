@@ -13,6 +13,7 @@ import { REAL_PEOPLE, countPeople, arrivedByPlace, peopleGroups, mergedPeople } 
 import { SIS_HOLDS_SQL, SIS_DRAFT_SQL } from './lifecycle.js';
 import { localDate, localDateTime, localMidnight, dayStartOf, dayAfterStartOf, todayStart, tomorrowStart } from './bizday.js';
 import { yearsOf, yearRanges, rangesSql } from './yearscope.js';
+import { handTyped } from './sisdates.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -196,6 +197,39 @@ export async function firstReply(db, p, { now = new Date() } = {}) {
     ofIds: known.map((r) => r.id), reachedIds: done.map((r) => r.id) };
 }
 
+// ---------------------------------------------------------- submitted in the period --
+// MONTH CARDS (the owner's pick 7A, 07.12.2026): with one month chosen on Reports, Conversion (which needs 60+ days) reads
+// "Submitted applications" and the Applications card gets its count. SUBMITTED = the SIS's own submittedAt on an
+// application, the one dated step the SIS sends (src/lifecycle.js). A person the SIS does not date (moved to Submitted
+// application by hand) counts by the day they were moved there (a status event to Application). A record staff typed
+// into the SIS in one go (src/sisdates.js handTyped) is an existing student, never a submission; a reference a person set
+// aside is not an applicant (src/applications.js). Counts people once (mergedPeople); ids are each person's earliest record.
+export async function submittedInPeriod(db, p) {
+  const R = (p.ranges || [[p.from, p.to]]).map(([a, b]) => [Date.parse(a), Date.parse(b)]);
+  const inR = (v) => { const t = v ? Date.parse(v) : NaN; return R.some(([a, b]) => t >= a && t < b); };
+  let sis = []; let aside = [];
+  try {
+    sis = await db.prepare(`SELECT reference, application_id, person_id, registered_at, submitted_at, changed_at, admitted_on
+      FROM sis_applicants WHERE submitted_at IS NOT NULL AND submitted_at <> ''`).all();
+    aside = await db.prepare(`SELECT DISTINCT sa.reference FROM sis_applicants sa JOIN inbound i ON i.id = sa.inbound_id
+      WHERE i.state = 'archived' AND NOT EXISTS (SELECT 1 FROM sis_applicants s2 WHERE s2.reference = sa.reference AND s2.person_id IS NOT NULL)`).all();
+  } catch { /* a database without the SIS tables yet: nothing held */ }
+  const off = new Set(aside.map((a) => a.reference));
+  const real = sis.filter((r) => !off.has(r.reference) && !handTyped(r) && !Number.isNaN(Date.parse(r.submitted_at)));
+  const apps = real.filter((r) => r.application_id && inR(r.submitted_at));
+  const sisDated = new Set(real.filter((r) => r.person_id).map((r) => r.person_id));
+  const moved = (await db.prepare(`SELECT DISTINCT person_id, occurred_at FROM events WHERE kind = 'status' AND new_value = 'Application'`).all())
+    .filter((e) => !sisDated.has(e.person_id) && inR(e.occurred_at)).map((e) => e.person_id);
+  const subIds = new Set([...real.filter((r) => r.person_id && inR(r.submitted_at)).map((r) => r.person_id), ...moved]);
+  const appIds = new Set(apps.filter((r) => r.person_id).map((r) => r.person_id));
+  // only the people behind these dates are read (egress: no whole-table read), merged among themselves
+  const ids = [...new Set([...subIds, ...appIds])];
+  const everyone = ids.length ? mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, programme FROM ${REAL_PEOPLE} people
+    WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids)) : [];
+  const pick = (ids) => everyone.filter((pp) => pp.records.some((id) => ids.has(id))).map((pp) => ({ id: pp.id, programme: pp.programme }));
+  return { people: pick(subIds), applications: apps.length, appPeople: pick(appIds).map((pp) => pp.id) };
+}
+
 // A breakdown is always a count per value, plus an explicit "not recorded" row,
 // because a blank in a report reads as zero when it really means unknown.
 // over PEOPLE (11.11.2026): each merged person once, under their value (mergedPeople), so the rows add up to the total
@@ -331,6 +365,7 @@ export async function report(db, { from, to, years, asOfEnd = false } = {}) {
     },
     steps: stepRates,
     pipeline: await pipeline(db, p),   // Reports > Median time to admission, the funnel rows (07.12.2026)
+    submitted: await submittedInPeriod(db, p),   // the month cards (7A, 07.12.2026)
     trend: months,
     trendByProgramme: byProgramme,   // the same twelve months per programme (Home's Programme picker, 13.11.2026)
     programmes,
