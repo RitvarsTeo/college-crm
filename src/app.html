@@ -7490,7 +7490,8 @@ function cRepModel(r, people, cfg, today, month = '') {
   // ONE ROW PER CHANNEL NAME (MASTER 07.12.2026): a value that is another name for a channel (config channelAliases:
   // gmail -> Email, klatiene -> In person, website_form -> Website) sits in that channel's row, never a second row with
   // the same name. Display only: the stored value stays as it is.
-  const chan = (v) => { const x = val(v), a = cfg.channelAliases && cfg.channelAliases[x];
+  // an empty channel and 'unknown' both read "Not recorded": one row (MASTER 07.12.2026, his "Yes, merge")
+  const chan = (v) => { const x = val(v) === '(not recorded)' ? 'unknown' : val(v), a = cfg.channelAliases && cfg.channelAliases[x];
     const k = a && Object.keys(cfg.channels || {}).find((c) => cfg.channels[c] === a); return k || x; };
   const said = (v) => (v === '(not recorded)' ? 'not recorded' : v);
   const groups = (list, keyOf) => { const m = new Map(); list.forEach((p) => { const k = keyOf(p); if (!m.has(k)) m.set(k, []); m.get(k).push(p); }); return m; };

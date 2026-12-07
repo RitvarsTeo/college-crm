@@ -66,3 +66,18 @@ test('Admitted, Leads and Conversion by channel: one Email row (email + gmail), 
   assert.equal(Number(stored.n), 2, 'the stored values stay');
   await db.close();
 });
+
+// his "Yes, merge" 07.12.2026: live Reports showed "Not recorded" 39 (unknown) and "not recorded" 1 (empty) as two rows
+test('Leads by channel: an empty channel and unknown are one Not recorded row', async () => {
+  const db = await openDb(':memory:');
+  const add = (id, ch) => db.prepare(`INSERT INTO people (id, name, email, programme, status, created_at, source_channel)
+    VALUES (?,?,?,?,?,?,?)`).run(id, 'Person ' + id, id + '@example.com', 'NAV', 'New', '2026-06-01T09:00:00.000Z', ch);
+  await add('u1', 'unknown'); await add('u2', 'unknown'); await add('u3', null); await add('u4', 'phone');
+  const r = await report(db, { years: [2026] });
+  const people = await db.prepare('SELECT * FROM people').all();
+  const M = load().X.cRepModel(r, people, CFG, localDate());
+  const rows = Object.fromEntries(M.leads.byChannel.map((x) => [x.value, x.n ?? x.b]));
+  assert.equal(rows.unknown, 3);
+  assert.ok(!('(not recorded)' in rows), 'no second row');
+  await db.close();
+});
