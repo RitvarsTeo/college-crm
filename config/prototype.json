@@ -409,6 +409,17 @@
     ],
     "_note": "Patch 214 (01.12.2026, his pick 'A: own meter'): who gets the email when the Supabase organisation's database traffic passes 2.5 GB and 4 GB in a billing month (from the 20th). Display names of active accounts; the address is read from the account, never written here. src/egressreport.js"
   },
+  "notify": {
+    "on": true,
+    "to": [
+      { "name": "Marina", "email": "poma@novikontas.org" },
+      { "name": "Ieva", "email": "ieva.gudaneca@novikontas.org" }
+    ],
+    "events": { "message": true, "overdue": true, "sisNew": true, "withdrew": true },
+    "waitMinutes": 30,
+    "maxAgeHours": 24,
+    "_note": "His pick 07.12.2026: an email right away to Marina and Ieva (Admissions) on four events: a new message waits, a task is overdue, a new SIS application, a person withdrew. Short email (picture section 5, option A). Fill in each email address here; an empty address gets nothing. Sent from edu@ once its Gmail sign-in can send; until then the emails wait in the outbox and Channels says 'edu@ is not connected for sending yet'. waitMinutes: how long a message waits for an answer before the email; maxAgeHours: older ones are never sent late. src/notify.js"
+  },
   "_admins": "The three admins are Aigars, Ritvars and Marina. Admin is a LEVEL OF ACCESS, and the prototype has no login, so picking a name in the sidebar is a setting and not an identity check. Being an admin is not the same as being able to read the feedback inbox - see feedbackReaders, which is deliberately a shorter list.",
   "historyHonesty": "There is no login in this prototype. Who you are is a setting in the sidebar, not a check. The admin rule is shown so it can be judged, not enforced - that waits for authentication.",
   "editPolicy": {

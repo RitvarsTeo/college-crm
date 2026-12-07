@@ -10665,7 +10665,7 @@ function chListHtml(rows, env, ctx = {}) {
     const rules = c.direction === 'manual' ? f.filters : [...f.filters, ...(ctx.filtersAll || [])];
     // LinkedIn's answer to Subscribe leads (07.10.2026), one line; the button is on its Settings and check page
     const sub = c.channel === 'linkedin' ? chLinkedInLine((ctx.runs || {}).linkedin_subscription)
-      : c.channel === 'gmail' ? chLabelLine((ctx.runs || {}).gmail) : '';
+      : c.channel === 'gmail' ? chLabelLine((ctx.runs || {}).gmail) + chNotifyLine(ctx.notify) : '';
     return chOpen(`<b>${esc(c.label)}</b><span class="chk ${st.cls}">${esc(st.word)}</span>`,
       `<span class="chfigs">${figs}${f.pullSub ? chFig(f.pull, f.pullSub, 'is-pull') : ''}${asOf}</span>${chTags(rules)}${sub}
       <a href="#/channels/${esc(c.channel)}" class="chgo">Settings and check &rsaquo;</a>`);
@@ -10676,6 +10676,13 @@ function chListHtml(rows, env, ctx = {}) {
 function chLinkedInLine(run) {
   const d = run && run.detail;
   return d && d.line ? `<span class="chline${d.ok ? '' : ' is-fail'}">${esc(d.line)}${run.at ? ' &middot; ' + esc(chWhen(run.at) || '') : ''}</span>` : '';
+}
+
+// Notifications to Admissions (his pick 07.12.2026, src/notify.js): how many emails wait to go out from edu@, and why, in one line.
+function chNotifyLine(n) {
+  if (!n) return '';
+  const text = 'Notifications to Admissions: ' + n.queued + ' waiting' + (n.line ? ' · ' + n.line : '');
+  return `<span class="chline${n.line ? ' is-fail' : ''}">${esc(text)}</span>`;
 }
 
 // Q91 (13.10.2026): which edu@ label(s) the last pull took as Admissions (looked up, never guessed), or that none was found.
@@ -10741,7 +10748,7 @@ async function viewChannels(which) {
   if (which) return viewChannel(which);
   const d = await api('/api/admin/channels');
   const env = d.environment || null;
-  const ctx = { schedule: d.schedule, runs: d.runs, sis: d.sis, filtersAll: d.filtersAll };
+  const ctx = { schedule: d.schedule, runs: d.runs, sis: d.sis, filtersAll: d.filtersAll, notify: d.notify };
   // Q28 (05.10.2026): centred white cards, the shared cards rule (.c-sheet); the title where every page has it.
   $('#view').innerHTML = `<p class="c-crumb"><a href="#/help">Help center</a></p><div class="c-head"><div><h1>Channels</h1></div></div>
     <div class="c-sheet c-chcard chinfo">${chListHtml(d.channels || [], env, ctx)}</div>

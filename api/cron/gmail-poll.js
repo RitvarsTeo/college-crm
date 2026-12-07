@@ -19,6 +19,7 @@ import { MAILBOX } from '../../lib/gmail.js';
 import { cronDb } from '../../src/crondb.js';
 import { inWorkHours } from '../../src/bizday.js';
 import { syncGmail } from '../../src/sync.js';
+import { notifyTick } from '../../src/notify.js';
 
 export default async function handler(req, res) {
   const method = req.method || 'GET';
@@ -48,8 +49,14 @@ export default async function handler(req, res) {
     // syncGmail, not runPoll: runPoll only reads; syncGmail puts every message through the gmail
     // adapter into New Leads, keeps the since-last-run bookmark, and reads the channel switch
     // (Channels screen first, CHANNEL_MODE_GMAIL second). Fixed 30.09.2026 (Session C, C3).
-    const result = await syncGmail(await cronDb(process.env, 'cron:gmail-poll'));
-    sendJson(res, result.ok || result.ran === false ? 200 : 502, { channel: 'gmail', mailbox: MAILBOX, ...result });
+    const db = await cronDb(process.env, 'cron:gmail-poll');
+    const result = await syncGmail(db);
+    // notifications to Admissions (his pick 07.12.2026, src/notify.js): after the mail and the replies are read, find a
+    // message still waiting and a step overdue, then send what waits (edu@'s sign-in; without send it waits and says so).
+    // A failure here never costs the poll its result.
+    let notify;
+    try { notify = await notifyTick(db); } catch (err) { notify = { ok: false, why: 'the notifications run failed' }; console.error('[notify] run failed'); }
+    sendJson(res, result.ok || result.ran === false ? 200 : 502, { channel: 'gmail', mailbox: MAILBOX, ...result, notify });
   } catch (err) {
     // Never echo the message: a Google error can quote the request.
     sendJson(res, 500, { ok: false, ran: true, error: 'the poll failed', channel: 'gmail' });

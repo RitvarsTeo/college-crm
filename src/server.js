@@ -74,6 +74,7 @@ import * as tcgomail from './tcgomail.js';
 import * as tctickets from './tctickets.js';
 import * as tcimport from './tcimport.js';
 import { REAL_PEOPLE } from './realpeople.js';
+import { outboxStatus } from './notify.js';
 import * as samepeople from './samepeople.js';
 import * as tcweek from './tcweek.js';
 import * as tcgoogle from './tcgoogle.js';
@@ -1796,6 +1797,8 @@ const handleRequest = async (req, res) => {
             env: process.env, checks: await latestChecks(), handshakes: await handshakeRows(),
             countsByChannel: await channelCounts() }).concat(integrationStatuses()),
           runs: await syncRuns(),
+          // notifications to Admissions (his pick 07.12.2026, src/notify.js): how many wait in the outbox and why. Read only.
+          notify: await outboxStatus(db),
           // Q27 (05.10.2026): the pull times and the SIS chain for the Channels figures. Data only.
           schedule: CHANNELS.schedule || null,
           filtersAll: CHANNELS.filtersAll || [],

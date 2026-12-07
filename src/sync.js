@@ -31,6 +31,7 @@ import { recordSisLifecycle } from './lifecycle.js';
 import { sisAdmissionDate, handTyped } from './sisdates.js';
 import { localDate } from './bizday.js';
 import { intakeProgramme, unknownProgramme } from './programmes.js';
+import { sisEventOf, queueSis } from './notify.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -1095,6 +1096,10 @@ async function storeSisRow(db, raw, at, stats) {
     r.reference, r.application_id, r.given_name, r.family_name, r.email, r.phone, r.programme_code,
     r.status, r.registered_at, r.submitted_at, r.changed_at, r.admitted_on || null, at);
   stats.stored++;
+  // notifications to Admissions (his pick 07.12.2026): a new submitted application, a withdrawal. Kept on the run and
+  // queued after the record is placed, so the email can open the person (src/notify.js)
+  const ev = sisEventOf(old, r, { now: new Date(at) });
+  if (ev) Object.defineProperty(stats, 'notify', { value: [...(stats.notify || []), ev], enumerable: false, configurable: true, writable: true });
   // a closing status on a person we already know goes on their timeline
   if (old && old.person_id && old.status !== r.status && SIS_CLOSING.includes(r.status)) {
     await logEvent(db, { personId: old.person_id, kind: 'status', direction: 'note', at, origin: AUTOMATIC,
@@ -1117,6 +1122,7 @@ export async function receiveSisApplication(db, raw, { now = new Date(), env = p
   const stats = { stored: 0, linked: 0, moved: 0, inbox: 0, created: 0, noted: 0, facts: 0, undated: 0 };
   if (!(await storeSisRow(db, r, at, stats))) return { ok: true, outcome: 'repeat', mode };
   await placeSisReference(db, r.reference, { at, mode, stats });
+  try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS event not queued'); }
   const outcome = stats.created ? 'created'
     : stats.undated && !stats.linked && !stats.moved ? 'undated'
     : stats.linked || stats.moved || stats.facts || stats.noted ? 'linked'
@@ -1152,6 +1158,7 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
   const refs = new Set([...touched, ...open.map((o) => o.reference)]);
 
   for (const reference of refs) await placeSisReference(db, reference, { at, mode, stats });
+  try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS events not queued'); }
 
   // Only a complete run moves the bookmark; an incomplete one asks again next time.
   const value = got.complete ? newest : since;

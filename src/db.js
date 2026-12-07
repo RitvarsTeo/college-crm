@@ -1373,6 +1373,27 @@ CREATE TABLE IF NOT EXISTS egress_meter (
   calls INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, source)
 );
+
+-- NOTIFICATIONS TO ADMISSIONS (his pick 07.12.2026, email right away to Marina and Ieva; src/notify.js): one row per event,
+-- written once (dedupe_key), sent by the sender step with edu@'s Gmail sign-in. The email is short (option A): the subject,
+-- one line and an Open in Intake link, never the message text. status: queued | sending | sent | cancelled | stale | failed.
+CREATE TABLE IF NOT EXISTS notify_outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dedupe_key TEXT NOT NULL UNIQUE,  -- 'message:<inbound id>', 'overdue:<task id>:<due_at>', 'sisNew:<ref>:<app>', 'withdrew:<ref>:<app>'
+  event TEXT NOT NULL,              -- message | overdue | sisNew | withdrew
+  person_id TEXT,
+  ref TEXT,                         -- the inbound id, task id or SIS reference the event is about
+  to_list TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  html TEXT NOT NULL,
+  plain TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT,
+  status TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  detail TEXT
+);
+CREATE INDEX IF NOT EXISTS notify_outbox_status ON notify_outbox (status, id);
 `;
 
 // A test opens this in memory. The server opens a file, because a prototype that
