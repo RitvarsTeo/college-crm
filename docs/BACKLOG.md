@@ -21,6 +21,11 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   real screen first, then build.
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
+- `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for
+  Admissions. Lead only from a real conversation; training@ mail and hidden copies (BCC) never Academy; answered with no
+  write-back = set aside automatically as answered with information (not a lead, not a reject); a forward to the agent =
+  Sent to agent automatically; a forward is never "we replied". Every automatic decision listed with Undo. Dry run on
+  real mail before release.
 - `BUILT` 80f475a: an edu@ reply makes a lead only when the sorting said lead (or the person is
   already known). Awaiting release.
 - `SAID` Admissions asked to take Ayoub Bk, Fabricio De Souza and Jacek Matwiejczyk off the leads.
