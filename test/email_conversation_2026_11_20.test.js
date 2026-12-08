@@ -36,7 +36,7 @@ async function setup() {
   await db.prepare("INSERT INTO people (id,name,email,status,owner,created_at) VALUES ('p2','Jānis Ozols','janis@example.lv','New','Admissions',?)").run(ago(500));
   const add = async (o) => {
     const r = await db.prepare(`INSERT INTO inbound (channel, thread_key, external_id, received_at, surface_at, suggested, state, source, person_id, contact_email, contact_name, body)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run('gmail', o.thread, 'x' + Math.random(), o.at, o.at, 'raw', o.state, 'provider', o.person || null, o.email, o.name, o.body);
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run('gmail', o.thread, 'x' + Math.random(), o.at, o.at, o.sugg || 'lead', o.state, 'provider', o.person || null, o.email, o.name, o.body);
     return Number(r.lastInsertRowid ?? (await db.prepare('SELECT MAX(id) n FROM inbound').get()).n);
   };
   const lead = await add({ thread: 'T1', at: ago(50), state: 'qualified', person: 'p1', email: 'liene@example.lv', name: 'Liene Kalna', body: 'Vai var mainīt programmu?' });

@@ -31,8 +31,8 @@ async function db0() {
   const db = await openDb(':memory:');
   const add = async (o) => {
     const r = await db.prepare(`INSERT INTO inbound (channel, thread_key, external_id, received_at, surface_at, suggested, state, source, person_id,
-      contact_email, contact_name, body, processed_by, archive_reason) VALUES ('gmail',?,?,?,?,'raw',?,'provider',?,?,?,?,?,?)`)
-      .run(o.thread, 'x' + Math.random(), o.at, o.at, o.state || 'new', o.person || null, o.email, o.name || null, o.body, o.by || null, o.reason || null);
+      contact_email, contact_name, body, processed_by, archive_reason) VALUES ('gmail',?,?,?,?,?,?,'provider',?,?,?,?,?,?)`)
+      .run(o.thread, 'x' + Math.random(), o.at, o.at, o.sugg || 'lead', o.state || 'new', o.person || null, o.email, o.name || null, o.body, o.by || null, o.reason || null);
     const id = Number(r.lastInsertRowid ?? (await db.prepare('SELECT MAX(id) n FROM inbound').get()).n);
     await db.prepare(`INSERT INTO inbound_line (inbound_id, seq, channel, external_id, received_at, kind, body) VALUES (?,1,'gmail',?,?,'message',?)`).run(id, 'l' + id, o.at, o.body);
     if (o.prog) await db.prepare(`INSERT INTO field_values (inbound_id, field, value, provenance, recorded_at, recorded_by) VALUES (?, 'interest', ?, 'extracted', ?, 'machine')`).run(id, o.prog, o.at);
@@ -182,3 +182,31 @@ test('wired: routes behind sign-in, the screens as drawn', () => {
   assert.ok(APP.includes('<b>Connect your mailbox</b><span>so Intake sees your replies too. Only mail with students is kept.</span>'));
   assert.ok(APP.includes('set by Intake from the email</span>') && APP.includes('Set by Intake from the email${m ? \' of \' + esc(m[1]) : \'\'} · <button'));
 });
+
+// THE SORTING DECIDES (Ritvars 08.12.2026): five company emails edu@ answered had become Academy leads although the sorting
+// read them as unclear. Our reply makes a lead by itself only from a card the sorting read as a lead, from somebody already
+// in Intake, or from an email brought back as somebody willing to study; anything else waits in the Inbox for a person.
+test('8.12: an email the sorting read as unclear stays in the Inbox after our reply; no person is made', async () => {
+  const { db, add } = await db0();
+  const id = await add({ thread: 'TU', at: ago(30), email: 'crewing@example-shipmanagement.com', name: 'Example Crewing Ltd',
+    body: 'We would like information about tuition for our cadets.', sugg: 'unclear' });
+  await recordSentMail(db, sent('su', 'TU', ago(2), 'crewing@example-shipmanagement.com'));
+  const c = await cardOf(db, id);
+  assert.equal(c.state, 'new', 'waits for a person');
+  assert.equal(c.person_id, null);
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM people').get()).n), 0);
+});
+
+test('8.12: an unclear email from somebody already in Intake still joins them after our reply', async () => {
+  const { db, add } = await db0();
+  await db.prepare(`INSERT INTO people (id, name, email, status, created_at) VALUES ('pk', 'Known Person', 'known.person@gmail.com', 'Contacted', ?)`).run(ago(200));
+  const id = await add({ thread: 'TK', at: ago(30), email: 'known.person@gmail.com', name: 'Known Person', body: 'Thank you!', sugg: 'unclear' });
+  await recordSentMail(db, sent('sk', 'TK', ago(2), 'known.person@gmail.com'));
+  const c = await cardOf(db, id);
+  assert.equal(c.state, 'qualified'); assert.equal(c.person_id, 'pk');
+});
+
+test('8.12: the rule reads the sorting value', () => {
+  assert.match(SRC, /card\.suggested === 'lead' \|\| rescued \|\| card\.person_id/);
+});
+

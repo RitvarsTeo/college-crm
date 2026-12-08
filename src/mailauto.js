@@ -135,14 +135,21 @@ export async function afterOurReply(db, { inboundId = null, personId = null, sen
   if (!sentAt) return { done: false };
   let pid = personId || null, processed = null;
   if (inboundId) {
-    let card = await db.prepare('SELECT id, state, channel, person_id, contact_email, received_at, body, processed_by FROM inbound WHERE id = ?').get(Number(inboundId));
+    let card = await db.prepare('SELECT id, state, channel, person_id, contact_email, received_at, body, processed_by, suggested FROM inbound WHERE id = ?').get(Number(inboundId));
+    let rescued = false;
     // 5: set aside automatically, answered by edu@, and somebody willing to study -> back, then processed like any card
     if (card && card.state === 'filtered' && card.processed_by === 'machine' && EMAIL.includes(card.channel)
       && Date.parse(sentAt) > Date.parse(card.received_at) && willingToStudy({ email: card.contact_email, text: await textOf(db, card) }).back) {
       const back = await bringBack(db, card.id, { by: BY, at });
-      if (back && !back.error) card = { ...card, state: 'new' };
+      if (back && !back.error) { card = { ...card, state: 'new' }; rescued = true; }
     }
-    if (card && card.state === 'new' && EMAIL.includes(card.channel) && Date.parse(sentAt) > Date.parse(card.received_at)) {
+    // THE SORTING DECIDES (Ritvars 08.12.2026, after five company emails edu@ answered became Academy leads although the
+    // sorting had read them as unclear): our reply makes a lead by itself only from a card the sorting read as a lead, one
+    // from somebody already in Intake, or one brought back above as somebody willing to study. Anything else waits in the
+    // Inbox for a person, our reply or not.
+    const sortedLead = card && (card.suggested === 'lead' || rescued || card.person_id
+      || Boolean(await activePersonFor(db, { email: card.contact_email })));
+    if (card && card.state === 'new' && sortedLead && EMAIL.includes(card.channel) && Date.parse(sentAt) > Date.parse(card.received_at)) {
       processed = await processCard(db, card, sentAt, at);
       if (processed.personId) pid = processed.personId;
     } else if (card && card.person_id) pid = pid || card.person_id;
