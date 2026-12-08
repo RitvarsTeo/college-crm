@@ -878,7 +878,8 @@ export async function syncGmail(db, { now = new Date(), env = process.env, fetch
     const copy = tilda && !labelled && await websiteCopyOf(db, { requestId: shaped.tilda.requestId, email: it.email, phone: it.phone, at: it.receivedAt });
     const rules = copy ? { filterWhy: TILDA_COPY_WHY, studyRule: false }
       : labelled || tilda ? { noFilter: true }
-      : { filterWhy: emailFilterWhy(it.email), studyRule: true, listHeaders: shaped.listHeaders || null };
+      : { filterWhy: emailFilterWhy(it.email), studyRule: true, listHeaders: shaped.listHeaders || null,
+        recipients: Array.isArray(shaped.recipients) ? shaped.recipients : null };   // 08.12.2026 hidden copy = aside
     const r = await receive(db, { ...it, source: mode === 'live' ? 'provider' : 'simulated', ...rules,
       attachTo: await activePersonFor(db, it.email), joinOpenSender: true });
     if (labelled) out.labelled = (out.labelled || 0) + 1;

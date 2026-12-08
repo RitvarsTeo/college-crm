@@ -380,7 +380,7 @@ export async function receive(db, item) {
     }
     if (home && home.person_id) attachTo = home.person_id;
     // 20.10.2026: an agency or authority, then a newsletter or mass mail, then the study reading (emailRuleWhy below)
-    else filterWhy = agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
+    else filterWhy = hiddenCopyWhy(item.recipients) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
       // patch 221 (his pick 04.12.2026 "Fix it now"): an outside person whose mail shows study signals is never set aside by
       // the study reading alone; it goes to the Inbox. Agencies, mass mail, marks and the filters above keep their say.
       || studyWhyFor(item.email, item.body);
@@ -429,8 +429,10 @@ export async function receive(db, item) {
   } else if (filterWhy) {
     // A channel's own filter KEEPS the body (Ritvars 01.10.2026, decision 1d: "filtering never
     // means immediate body deletion"; a filtered body is kept 13 months from its newest line).
-    await db.prepare(`UPDATE inbound SET archive_reason = 'Filtered automatically',
-      archive_note = ?, processed_by = 'machine', processed_at = ? WHERE id = ?`).run(filterWhy, at, id);
+    // A hidden copy (08.12.2026) is set aside as what it is, Not a prospective student; Bring back works as for any filter.
+    await db.prepare(`UPDATE inbound SET archive_reason = ?,
+      archive_note = ?, processed_by = 'machine', processed_at = ? WHERE id = ?`)
+      .run(isHiddenCopyWhy(filterWhy) ? HIDDEN_COPY_REASON : 'Filtered automatically', filterWhy, at, id);
   }
 
   const stamp = db.prepare(`INSERT INTO field_values
@@ -1676,6 +1678,22 @@ export function emailStudyWhy(text, cfg) {
 // (config.emailFilter.agencyDomains, pmlp.gov.lv first: invitations and residence permits for foreign students, written
 // from many addresses, the officers' own included) is process mail, not a lead, whatever study words it carries. The
 // domain or any of its subdomains. Part of the edu@ email rule, so the Admissions label and a known person still win.
+// HIDDEN COPY = ASIDE (Ritvars 08.12.2026, "academy should have only prospective student talks in intake"; MASTER brief
+// after inbound 8544 Белгидросила: a course offer To one outside address, edu@ and training@ only as hidden copies). An
+// edu@ email where edu@ is in neither To nor Cc reached us as a hidden copy (Bcc) or through somebody else's list: it is
+// set aside by the machine as Not a prospective student, never a lead, never late; Bring back works. Asked only inside
+// the edu@ email rule, so a person already in Intake, a reply in a conversation we hold and labelled mail never meet it.
+// `recipients` unknown (null: an older shape, a simulation) = no ruling.
+export const HIDDEN_COPY_REASON = 'Not a prospective student';
+export function hiddenCopyWhy(recipients, cfg = CFG.emailFilter && CFG.emailFilter.hiddenCopy) {
+  if (!Array.isArray(recipients) || !cfg) return null;
+  const ours = (cfg.addressedTo || []).map((a) => String(a).toLowerCase().trim()).filter(Boolean);
+  if (!ours.length) return null;
+  const to = recipients.map((a) => String(a).toLowerCase().trim());
+  return ours.some((a) => to.includes(a)) ? null : cfg.why;
+}
+export const isHiddenCopyWhy = (why, cfg = CFG.emailFilter && CFG.emailFilter.hiddenCopy) => Boolean(cfg && why && why === cfg.why);
+
 export function agencyWhy(address, cfg = CFG.emailFilter) {
   const domain = String(address || '').toLowerCase().trim().split('@')[1] || '';
   if (!domain || !cfg) return null;

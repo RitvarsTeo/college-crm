@@ -1010,6 +1010,13 @@
     "ownAddresses": [
       "edu@novikontas.org"
     ],
+    "hiddenCopy": {
+      "addressedTo": [
+        "edu@novikontas.org"
+      ],
+      "why": "A hidden copy: edu@ is not in To or Cc"
+    },
+    "_hiddenCopy": "Ritvars 08.12.2026 (his pick \"Hidden copy = aside\", \"academy should have only prospective student talks in intake\"): an edu@ email where none of addressedTo is in To or Cc is set aside by the machine as Not a prospective student (src/intake.js hiddenCopyWhy). A person already in Intake, a reply in a conversation we hold and Admissions-labelled mail are never judged by it.",
     "_ownAddresses": "19.10.2026 (an Inbox card was our own reply from edu@, and Make a lead made a person of edu@): internalDomains plus ownAddresses plus gmail.mailbox are OUR OWN addresses (src/identity.js isOwnAddress). An email from one of them never opens an Inbox card: a reply in a conversation already in Intake joins it and counts as its first reply, anything else is set aside as Our own email, the Admissions label included. Make a lead never puts one on a person, and no duplicate check or known-person match is made on one. Add an address here when we send from one outside these domains.",
     "textPatterns": [
       { "match": "messaged you .{0,120}while you were away", "why": "a Google Chat notification" },
