@@ -14,6 +14,18 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 08.12.2026 - Admissions feedback: leads made from edu@ replies, and "Sent to agent"
+
+- `DECIDED` HIS PICK 08.12.2026 "Yes, picture first": a "Sent to agent" next step (Admissions
+  forwards a person to an agent, e.g. Rahul to Vinu; no follow-up tasks for us). Picture on the
+  real screen first, then build.
+- `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
+  edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
+- `BUILT` 80f475a: an edu@ reply makes a lead only when the sorting said lead (or the person is
+  already known). Awaiting release.
+- `SAID` Admissions asked to take Ayoub Bk, Fabricio De Souza and Jacek Matwiejczyk off the leads.
+  Shown to Ritvars side by side with the proposed action; nothing changed until he answers.
+
 ## 01.12.2026 - An answered call with no end event is still a call - patch 218 (HIS PICK 01.12.2026 "Yes, build it")
 
 TeleGroup sometimes never sends the end event (status_hangup) of an answered call: 25.11 1795594198.1649922 (ext 206),
