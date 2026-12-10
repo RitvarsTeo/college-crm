@@ -61,3 +61,43 @@ test('they write again in that conversation: the card comes back to the Inbox wi
   assert.equal(back.actor, 'Intake');
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM inbound_line WHERE inbound_id = ?').get(quiet)).n, 2, 'their new message is on it');
 });
+
+// AUDIT 10.12.2026 (fix B): the rule is reachable through the real path. A card the sorting read as unclear, from nobody in
+// Intake, that edu@ answers, stays waiting (the sorting decides, 08.12) with its first reply time; seven quiet days later
+// Intake sets it aside. A card the sorting read as a lead is never set aside by this rule.
+test('audit B: unclear card + our reply (the real sent-mail path) -> waits -> 7 quiet days -> set aside; a lead-sorted card never', async () => {
+  const { recordSentMail } = await import('../src/intake.js');
+  const { toSentShape } = await import('../lib/gmail.js');
+  const db = await openDb(':memory:');
+  const recv = ago(10);
+  await db.prepare(`INSERT INTO inbound (channel, thread_key, external_id, received_at, surface_at, suggested, state, source, contact_email, body)
+    VALUES ('gmail','tb','xb',?,?,'unclear','new','provider',?,'Cik maksā kopmītne?')`).run(recv, recv, SENDER);
+  const id = Number((await db.prepare('SELECT MAX(id) n FROM inbound').get()).n);
+  const sentAt = ago(9);
+  const b64 = (t) => Buffer.from(t, 'utf8').toString('base64url');
+  await recordSentMail(db, toSentShape({ id: 'sb', threadId: 'tb', labelIds: ['SENT'], internalDate: String(Date.parse(sentAt)),
+    payload: { headers: [{ name: 'Date', value: new Date(sentAt).toUTCString() }, { name: 'From', value: 'Academy <edu' + '@' + 'novikontas.org>' },
+      { name: 'To', value: SENDER }, { name: 'Subject', value: 'Re: kopmītne' }], parts: [{ mimeType: 'text/plain', body: { data: b64('120 EUR mēnesī.') } }] } }));
+  const mid = await db.prepare('SELECT state, person_id, first_reply_at FROM inbound WHERE id = ?').get(id);
+  assert.equal(mid.state, 'new', 'the sorting said unclear: our reply leaves it for a person');
+  assert.equal(mid.person_id, null);
+  assert.ok(mid.first_reply_at, 'the reply time is kept');
+  const lead = await card(db, { thread: 'tl', receivedDaysAgo: 9, repliedDaysAgo: 8 });
+  await db.prepare("UPDATE inbound SET suggested = 'lead' WHERE id = ?").run(lead);
+  assert.deepEqual(await asideAnsweredWithInfo(db, { now: NOW }), { setAside: 1 });
+  assert.equal((await row(db, id)).archive_reason, ANSWERED_INFO_REASON);
+  assert.equal((await row(db, lead)).state, 'new', 'a lead-sorted card is never set aside by this rule');
+});
+
+// AUDIT 10.12.2026 (data traffic, free tiers): the sweep rides the existing once-a-day lead-answers cron - one SELECT a
+// day - and is not in the 10-minute Gmail poll; no new cron.
+test('audit B traffic: once a day in the existing lead-answers cron, never in the Gmail poll', async () => {
+  const fs = await import('node:fs');
+  const cron = fs.readFileSync(new URL('../api/cron/lead-answers.js', import.meta.url), 'utf8');
+  const sync = fs.readFileSync(new URL('../src/sync.js', import.meta.url), 'utf8');
+  const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.match(cron, /await asideAnsweredWithInfo\(db\)/);
+  assert.ok(!sync.includes('asideAnsweredWithInfo'), 'not in the sync loop');
+  assert.equal(vercel.crons.find((c) => c.path === '/api/cron/lead-answers').schedule, '45 5 * * *', 'once a day');
+  assert.equal(vercel.crons.length, 8, 'no new cron');
+});

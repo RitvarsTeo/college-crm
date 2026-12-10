@@ -2492,7 +2492,8 @@ const handleRequest = async (req, res) => {
       // Q86 (Admissions, 12.10.2026, "b) cold"): Cold is dormant, not a refusal, so it may go without a reason
       if (b.status === 'Not proceeding' && !(b.closedTag === 'cold' && !b.reason)) {
         const allowed = CONFIG.closedReasons || [];
-        if (!b.reason || !allowed.includes(b.reason)) {
+        // audit 10.12.2026: internal reasons (closedReasonsInternal) are accepted, never offered in the dropdown
+        if (!b.reason || !(allowed.includes(b.reason) || (CONFIG.closedReasonsInternal || []).includes(b.reason))) {
           return json(res, 400, { error: 'A reason is required to stop working with somebody.', reasons: allowed });
         }
         if ((CONFIG.closedReasonNeedsNote || []).includes(b.reason) && !String(b.note || '').trim()) {
@@ -2817,8 +2818,13 @@ const handleRequest = async (req, res) => {
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/to-agent$/.test(p)) {
       const id = p.split('/')[3];
       const b = await body(req);
-      const person = await db.prepare('SELECT id, status FROM people WHERE id = ?').get(id);
+      const person = await db.prepare('SELECT id, status, agent_at FROM people WHERE id = ?').get(id);
       if (!person) return json(res, 404, { error: 'not found' });
+      // audit 10.12.2026: one mark per person (no second History line), and never on somebody finished or closed
+      if (person.agent_at) return json(res, 409, { error: 'Already sent to an agent. Undo it first to change it.' });
+      if (['Admitted', 'Not proceeding'].includes(person.status)) {
+        return json(res, 400, { error: `${person.status}: Sent to agent does not apply.` });
+      }
       const agent = String(b.agent || '').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
       const by = await actorOf(req, b);
       const now = nowIso();

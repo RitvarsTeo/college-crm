@@ -537,6 +537,8 @@
     "Duplicate",
     "Other"
   ],
+  "closedReasonsInternal": ["Only a draft in the SIS"],
+  "_closedReasonsInternal": "Audit 10.12.2026: reasons the server accepts but the Not proceeding dropdown never shows (the dropdown reads closedReasons / closedReasonsByStage only). 'Only a draft in the SIS' (src/sync.js DRAFT_ONLY_REASON) is set by an owner-approved set-aside, so the come-back (7617a99) is reachable without changing what Admissions see.",
   "closedReasonsByStage": {
     "New": ["No response", "Not eligible", "Programme not suitable", "Chose another institution", "Duplicate", "Other"],
     "Contacted": ["No response", "Chose another institution", "Changed study plans", "Programme not suitable", "Not eligible", "Timing / postponed", "Duplicate", "Other"],

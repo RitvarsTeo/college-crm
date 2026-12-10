@@ -105,3 +105,18 @@ async function recordSentMailWithAgents(db, m, agents, intake) {
   ef.agents = agents;
   try { return await intake.recordSentMail(db, m); } finally { ef.agents = was; }
 }
+
+// AUDIT 10.12.2026 (fix A): our "Fwd:" sent straight to the card's own contact is an answer to them, not a forward; the
+// subject prefixes are exact words, so a Russian "Пересдача:" (exam retake) is not a forward.
+test('audit A: a "Fwd:" to the card\'s own contact is a reply; "Пересдача:" is not a forward', async () => {
+  assert.equal(isForward({ subject: 'Fwd: price list', to: [STUDENT], contact: STUDENT }), false);
+  assert.equal(isForward({ subject: 'Fwd: price list', to: [COLLEAGUE], contact: STUDENT }), true);
+  assert.equal(isForward({ subject: 'Пересдача: 12.12', to: [AGENT] }), false);
+  assert.equal(isForward({ subject: 'Пересл: вопрос', to: [AGENT] }), true);
+  assert.equal(isForward({ subject: 'Fwdx: note', to: [AGENT] }), false);
+  const { db, id } = await withCard();
+  await recordSentMail(db, sent('s1', 't1', ago(1), STUDENT, 'Fwd: Documents you asked for'));
+  const c = await card(db, id);
+  assert.ok(c.first_reply_at, 'counts as our reply');
+  assert.ok(c.person_id, 'our reply makes the lead, as before');
+});

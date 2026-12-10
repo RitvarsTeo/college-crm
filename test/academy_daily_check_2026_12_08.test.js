@@ -56,3 +56,14 @@ test('the script is read only and always exits 0 (source pin)', () => {
   assert.doesNotMatch(src, /\b(INSERT|UPDATE|DELETE)\b/);
   assert.match(src, /process\.exitCode = 0/);
 });
+
+// AUDIT 10.12.2026 (fix G): the check also lists what Intake set aside by itself in the last 24 hours, with the reason.
+test('audit G: machine set-asides of the last 24 h are listed with their reason', () => {
+  const r = { ...academyCheck({ cards: [] }), asides: [
+    { id: 41, contact_name: 'Ravi Paraugs', contact_email: 'Ravi.Paraugs@example.com', processed_at: '2026-12-10T07:00:00.000Z', archive_reason: 'Answered with information', archive_note: 'We answered 02.12; no answer from them in 7 days' },
+    { id: 42, contact_name: 'Linda Paraugs', contact_email: 'linda.paraugs@example.com', processed_at: '2026-12-10T08:00:00.000Z', archive_reason: 'Not a prospective student', archive_note: null }] };
+  const lines = checkLines(r, '2026-12-10');
+  assert.equal(lines[0], 'ACADEMY DAILY CHECK 2026-12-10: 0 open cards, 0 people made in 7 days, 0 look like no student, 2 set aside by Intake in 24 h');
+  assert.equal(lines[1], 'ASIDE 41 10.12 Ravi Paraugs <ravi.paraugs@example.com>: Answered with information - We answered 02.12; no answer from them in 7 days');
+  assert.equal(lines[2], 'ASIDE 42 10.12 Linda Paraugs <linda.paraugs@example.com>: Not a prospective student');
+});

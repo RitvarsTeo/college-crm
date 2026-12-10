@@ -13,7 +13,7 @@
 //
 // Neither poller runs while its channel is off, and off is the default.
 
-import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine, asideAnsweredWithInfo } from './intake.js';
+import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
 import * as staffMail from './staffmail.js';
 import { closeAnswered, closeOnFinish, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
@@ -587,16 +587,22 @@ async function sisWithdrawn(db, personId, rows, at) {
 }
 
 // IEVA WINS (his pick 10.12.2026): an OLD matriculation = one the SIS dates (its own admission date, else the submit date;
-// never a hand-typed record's date, src/sisdates.js) in a calendar year (Riga) before the year of `at`.
+// never a hand-typed record's date, src/sisdates.js) in a calendar year (Riga) TWO OR MORE years before the year of `at`
+// (audit 10.12.2026: "the year before" made every 2026 matriculation old on 01.01.2027; two back = clearly old, so a
+// student from this or last year's intake always follows the SIS).
 export function oldMatriculation(r, at) {
   if (!r || r.status !== 'matriculated') return false;
   const d = sisAdmissionDate([r]);
-  return Boolean(d) && localDate(d).slice(0, 4) < localDate(at).slice(0, 4);
+  return Boolean(d) && Number(localDate(d).slice(0, 4)) <= Number(localDate(at).slice(0, 4)) - 2;
 }
-// A STAGE SET BY HAND: the person's latest stage change was made by a member of staff, not by the SIS, Intake or the machine.
-const MACHINE_ACTORS = ['SIS', 'Intake', 'machine', 'system'];
+// A STAGE SET BY HAND (audit 10.12.2026): only events that CHANGED the stage count (field 'status', old != new), so With
+// the SIS, Sent to agent, Undo and other status notes never decide it. Intake's own forward moves after it (a Done step,
+// our reply: actor Intake) follow somebody's work and are skipped; the latest remaining stage change decides - a member of
+// staff = by hand, the SIS or the machine = not.
+const MACHINE_ACTORS = ['SIS', 'machine', 'system'];
 export async function stageSetByHand(db, personId) {
-  const e = await db.prepare(`SELECT actor, origin FROM events WHERE person_id = ? AND kind = 'status'
+  const e = await db.prepare(`SELECT actor, origin FROM events WHERE person_id = ? AND field = 'status'
+    AND new_value IS NOT NULL AND (old_value IS NULL OR old_value <> new_value) AND COALESCE(actor, '') <> 'Intake'
     ORDER BY occurred_at DESC, id DESC`).get(personId);
   return Boolean(e && e.origin === MANUAL && e.actor && !MACHINE_ACTORS.includes(e.actor));
 }
@@ -1041,11 +1047,6 @@ export async function syncSent(db, { now = new Date(), env = process.env, fetchI
   for (const m of got.items || []) {
     const r = await recordSentMail(db, m, { at });
     if (r.stored) res.stored++; else if (r.repeat) res.repeat++; else res.skipped++;
-  }
-  // patch 222: answered with information, no write-back in seven days -> set aside by itself (src/intake.js)
-  if (got.ok) {
-    try { res.answeredAside = (await asideAnsweredWithInfo(db, { now })).setAside; }
-    catch (e) { res.answeredAsideError = String(e && e.message || e).slice(0, 200); }
   }
   // done: the bookmark is now; more left: up to the last message read (oldest first), so the next run carries on from there;
   // a refusal: unchanged, so the refused message is asked again

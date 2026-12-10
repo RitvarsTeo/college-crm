@@ -24,12 +24,11 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   With the SIS, with an optional agent name. No date. It closes the open steps, writes a History line, the person stays at
   their stage (not Not proceeding) and leaves Due / Today / Overdue / No next step. Journey > List: an "Agent" chip on the
   row and Next step > Agent filter.
-- `BUILT` academy/2026-12-10-agent: POST /api/people/<id>/to-agent (Academy only, sign-in required, security_guards e2),
-  people.agent_at + agent_name, AGENT_HOLDS_SQL next to SIS_HOLDS_SQL; test/sent_to_agent_2026_12_10.test.js. Awaiting
-  release. Next: the automatic part (a forward to the agent = Sent to agent by itself, patch 222).
+- `LIVE` release 234 (production d04ceaf, 10.12.2026): POST /api/people/<id>/to-agent (Academy only, sign-in required, security_guards e2),
+  people.agent_at + agent_name, AGENT_HOLDS_SQL next to SIS_HOLDS_SQL; test/sent_to_agent_2026_12_10.test.js.
 - `DECIDED` HIS PICK 10.12.2026 "Yes, add undo": a wrong Sent to agent is taken back on the person page ("Undo: not with an
   agent"); the mark goes with a History line, and with no open step the person is back on "No next step".
-- `BUILT` same branch: POST /api/people/<id>/not-agent (Academy only, sign-in, security_guards e2). Awaiting release.
+- `LIVE` release 234 (d04ceaf): POST /api/people/<id>/not-agent (Academy only, sign-in, security_guards e2).
 - `DECIDED` HIS PICK 10.12.2026 "Yes, build 222": the rest of patch 222, automatic (HIS RULE 08.12): a forward to the agent =
   Sent to agent by itself; a forward is never "we replied"; answered with information and no write-back = set aside by
   itself; mail To training@ with edu@ only in Cc never reaches Academy; a list of Intake's own decisions with Undo. Dry run
@@ -42,6 +41,19 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 - `DECIDED` HIS PICK 10.12.2026 "A: By Intake tab" (pictures _pictures/2026-12-10_agent/decisions_A/B): the list of
   Intake's own decisions is a third Inbox tab next to Waiting / Handled - every automatic decision (set aside, made a
   lead, Sent to agent, step closed, stage moved), filter by What and Week, each with Undo or Bring back.
+- `BUILT` 10.12.2026 audit fixes on academy/2026-12-10-agent (not yet released): a mail to the card's own contact is
+  always a reply, exact forward prefixes; Answered with information only for cards the sorting did not read as a lead;
+  "set by hand" = the latest real stage change by a person (Intake's forward moves skipped); old matriculation = two or
+  more calendar years back; "Only a draft in the SIS" is an internal Not proceeding reason (the server accepts it, the
+  dropdown does not show it); Sent to agent refused when already marked or Admitted / Not proceeding (its rail colour is
+  unchanged); Answered with information runs once a day in the existing 05:45 lead-answers cron (one SELECT a day; the
+  write-back check reads in the existing thread query, no extra call); the daily check (local) lists Intake's set-asides
+  of the last 24 h.
+- `DECIDED` HIS PICK 10.12.2026 "Show the line" (Admissions asked why some calls name who answered and some do not): an
+  answered call with no person named reads "Answered on <extension>"; no extension known stays "Answered".
+- `BUILT` same branch: the extension comes from the call's own answered event (call_events, unique index), read in the
+  existing call queries (Inbox, today's calls, Calls page); no new request.
+- `DECIDED` HIS PICK 10.12.2026 "Build it" (the By Intake tab, after "A: By Intake tab").
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
 - `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for

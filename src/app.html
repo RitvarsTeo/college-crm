@@ -5333,10 +5333,11 @@ function cCallLen(v) {
   const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = String(n % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
-// What happened to one call, as every call line says it (escaped): "Answered by <operator> · 2:05", "Missed · rang 0:25"
+// What happened to one call, as every call line says it (escaped): "Answered by <operator> · 2:05", with no person named
+// "Answered on <extension> · 2:05" (Admissions 10.12.2026, his pick "Show the line"), "Missed · rang 0:25"
 function cCallWhat(c) {
   const talk = cCallLen(c.talkSec), rang = cCallLen(c.durationSec);
-  return c.answered ? 'Answered' + (c.operator ? ' by ' + esc(c.operator) : '') + (talk ? ' · ' + esc(talk) : '')
+  return c.answered ? 'Answered' + (c.operator ? ' by ' + esc(c.operator) : c.answeredOn ? ' on ' + esc(c.answeredOn) : '') + (talk ? ' · ' + esc(talk) : '')
     : 'Missed' + (rang ? ' · rang ' + esc(rang) : '');
 }
 // THE CALL NOTE (14.10.2026): under an answered call, one line "What was it about?", typed after the call by whoever
@@ -5507,7 +5508,7 @@ function cCallsList(k) {
   const rows = M.calls.filter(pick).slice().reverse();
   const t = (iso) => { const x = fmtDateTime(iso) || ''; return x.slice(8, 10) + '.' + x.slice(5, 7) + ' ' + x.slice(11, 16); };
   const one = (c) => `<li class="ib-call${c.answered ? '' : ' is-missed'}"><span>${esc(t(c.at))}</span><span>${esc(c.line)}</span>${c.personId ? `<a href="#/person/${esc(c.personId)}" onclick="closeModal()">${esc(c.name || 'Open')}</a>` : ''}`
-    + `<b>${cCallWhat({ answered: c.answered, operator: c.operator, talkSec: null, durationSec: c.rangSec })}${c.answered && c.waitSec != null ? ' · rang ' + esc(cCallLen(c.waitSec) || '0:00') : ''}</b></li>`
+    + `<b>${cCallWhat({ answered: c.answered, operator: c.operator, answeredOn: c.answeredOn, talkSec: null, durationSec: c.rangSec })}${c.answered && c.waitSec != null ? ' · rang ' + esc(cCallLen(c.waitSec) || '0:00') : ''}</b></li>`
     + (!c.answered ? `<li class="ib-call-cb">${cCalledBack({ id: c.id, calledBackAt: c.calledBackAt, calledBackBy: c.calledBackBy })}</li>` : '');
   $('#modal').innerHTML = `<div class="tw-back" onclick="closeModal()"></div><aside class="tw-drawer" role="dialog" aria-modal="true" aria-label="The calls behind it">
     <button type="button" class="tc-kx" aria-label="Close" onclick="closeModal()">✕</button><h2>${esc(cCmCard(k, M).label)}</h2><p class="tw-sub">${rows.length} ${rows.length === 1 ? 'call' : 'calls'}</p>

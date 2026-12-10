@@ -27,8 +27,12 @@ try {
   const tcContacts = (await q(`SELECT DISTINCT lower(email) e FROM tc_company_contacts WHERE email IS NOT NULL AND email <> ''`)).map((r) => r.e);
   const tcMail = await q(`SELECT from_addr, at FROM tc_mail WHERE direction = 'in' AND at >= $1`, [new Date(Date.now() - 60 * 86400000).toISOString()]);
   const academyEmails = (await q(`SELECT DISTINCT lower(email) e FROM people WHERE email IS NOT NULL AND email <> ''`)).map((r) => r.e);
+  // audit 10.12.2026 (G): every card the MACHINE set aside in the last 24 hours, with its reason
+  const asides = await q(`SELECT id, contact_name, contact_email, processed_at, archive_reason, archive_note FROM inbound
+    WHERE state = 'filtered' AND processed_by = 'machine' AND processed_at >= $1 ORDER BY processed_at`, [new Date(Date.now() - 86400000).toISOString()]);
   await c.query('ROLLBACK');
-  for (const line of checkLines(academyCheck({ cards, people, tcContacts, tcMail, academyEmails }), today)) console.log(line);
+  const result = { ...academyCheck({ cards, people, tcContacts, tcMail, academyEmails }), asides };
+  for (const line of checkLines(result, today)) console.log(line);
 } catch (err) {
   console.log(`ACADEMY DAILY CHECK FAILED ${today}: ${String((err && err.message) || err).slice(0, 300)}`);
 } finally {

@@ -79,6 +79,15 @@ test('a running copy: Sent to agent closes the steps, keeps the stage, writes Hi
   assert.equal(st2, 200);
   assert.ok(r2.person.agent_at);
   assert.equal(r2.person.agent_name, null);
+  // audit 10.12.2026 (fix F): a second mark is refused - one History line only
+  const [st3] = await call(`/api/people/${other.id}/to-agent`, 'academy', { agent: 'Someone else' });
+  assert.equal(st3, 409, 'already marked');
+  const [, again] = await call(`/api/people/${other.id}`, 'academy');
+  assert.equal((again.timeline || []).filter((e) => e.subject === 'Sent to agent').length, 1, 'one History line');
+  // ... and never on somebody Not proceeding (or Admitted)
+  const [, np] = await call('/api/people', 'academy', { name: 'Closed Paraugs', email: 'closed.paraugs@example.com' });
+  await call(`/api/people/${np.id}/status`, 'academy', { status: 'Not proceeding', reason: 'Not eligible' });
+  assert.equal((await call(`/api/people/${np.id}/to-agent`, 'academy', {}))[0], 400, 'Not proceeding: refused');
   // the other half never reaches it
   assert.equal((await call(`/api/people/${id}/to-agent`, 'tc', {}))[0], 403);
   assert.equal((await call(`/api/people/${id}/not-agent`, 'tc', {}))[0], 403);

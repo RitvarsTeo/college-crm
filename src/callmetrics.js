@@ -39,7 +39,8 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
   const lastCall = rigaDay(last.m), yday = rigaDay(new Date(now.getTime() - 864e5).toISOString()), to = yday > lastCall ? yday : lastCall;
   const fromIso = new Date(Date.parse(to + 'T00:00:00Z') - days * 864e5).toISOString();
   const rows = await db.prepare(`SELECT c.uniqueid, c.caller_num, c.called_at, c.queue, c.picked_up, c.operator_name, c.duration_sec, c.talk_sec,
-      c.called_back_at, c.called_back_by, c.person_id, i.processed_at, pe.name AS person_name
+      c.called_back_at, c.called_back_by, c.person_id, i.processed_at, pe.name AS person_name,
+      (SELECT e.extension FROM call_events e WHERE e.call_id = c.uniqueid AND e.event = 'answered') AS answered_ext
     FROM pbx_calls c LEFT JOIN inbound i ON i.id = c.inbound_id LEFT JOIN people pe ON pe.id = c.person_id
     WHERE c.called_at >= ? ORDER BY c.called_at`).all(fromIso);
   const tasks = await db.prepare(`SELECT person_id, created_at, done_at FROM tasks WHERE label = 'Call back' AND done_at IS NOT NULL`).all();
@@ -64,7 +65,7 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
       else if (nowMs > lateAt) overdue = true;
     }
     return { id: r.uniqueid, at: r.called_at, day: rigaDay(r.called_at), hour: rigaHour(r.called_at), line: lineOf(r.queue), answered,
-      operator: r.operator_name || null, waitSec: wait, rangSec: answered ? null : (r.duration_sec == null ? null : Number(r.duration_sec)),
+      operator: r.operator_name || null, answeredOn: r.answered_ext || null, waitSec: wait, rangSec: answered ? null : (r.duration_sec == null ? null : Number(r.duration_sec)),
       calledBackAt: r.called_back_at || null, calledBackBy: r.called_back_by || null, overdue, personId: r.person_id || null, name: r.person_name || '' };
   });
   // the working days of the range, a day without calls included

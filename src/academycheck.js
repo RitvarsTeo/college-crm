@@ -54,6 +54,12 @@ export function academyCheck({ cards = [], people = [], tcContacts = [], tcMail 
 /** Plain lines for MASTER to read: one header, one line per flag. */
 export function checkLines(result, today) {
   const day = (s) => { const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
-  const head = `ACADEMY DAILY CHECK ${today}: ${result.checked.cards} open cards, ${result.checked.people} people made in 7 days, ${result.flagged.length} look like no student`;
-  return [head, ...result.flagged.map((f) => `${f.kind} ${f.id} ${day(f.at)} ${f.name} <${f.email}>: ${f.why.join('; ')}`)];
+  // audit 10.12.2026 (G): what Intake set aside by itself in the last 24 hours, with its reason, so a student set aside by
+  // mistake is seen the next morning (Bring back on the card). Only when the caller passes them.
+  const asides = Array.isArray(result.asides) ? result.asides : null;
+  const head = `ACADEMY DAILY CHECK ${today}: ${result.checked.cards} open cards, ${result.checked.people} people made in 7 days, ${result.flagged.length} look like no student${
+    asides ? `, ${asides.length} set aside by Intake in 24 h` : ''}`;
+  return [head, ...result.flagged.map((f) => `${f.kind} ${f.id} ${day(f.at)} ${f.name} <${f.email}>: ${f.why.join('; ')}`),
+    ...(asides || []).map((a) => `ASIDE ${a.id} ${day(a.processed_at)} ${a.contact_name || ''} <${String(a.contact_email || '').toLowerCase()}>: ${
+      [a.archive_reason, a.archive_note].filter(Boolean).join(' - ')}`)];
 }

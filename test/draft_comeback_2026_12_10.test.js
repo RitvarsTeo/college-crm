@@ -69,3 +69,17 @@ test('still only a draft: a person set aside as only a draft stays set aside', a
   await run(db, [app({ changedAt: '2026-12-03T07:00:00.000Z' })], '04');
   assert.equal((await me(db)).status, 'Not proceeding');
 });
+
+// AUDIT 10.12.2026, fix E (subtle rule, 10.12): the come-back must be reachable, but the Not proceeding dropdown does not
+// change. "Only a draft in the SIS" is an INTERNAL reason: the status route accepts it, the dropdown lists never show it.
+test('audit E: "Only a draft in the SIS" is accepted by the server but never offered in the dropdown', async () => {
+  const fs = await import('node:fs');
+  const cfg = JSON.parse(fs.readFileSync(new URL('../config/prototype.json', import.meta.url), 'utf8'));
+  const app = fs.readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
+  const server = fs.readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
+  assert.deepEqual(cfg.closedReasonsInternal, [DRAFT_ONLY_REASON]);
+  assert.ok(!cfg.closedReasons.includes(DRAFT_ONLY_REASON), 'not in the dropdown list');
+  for (const [stage, list] of Object.entries(cfg.closedReasonsByStage)) assert.ok(!list.includes(DRAFT_ONLY_REASON), 'not offered at ' + stage);
+  assert.ok(!app.includes('closedReasonsInternal'), 'the screen never reads the internal list');
+  assert.match(server, /\(CONFIG\.closedReasonsInternal \|\| \[\]\)\.includes\(b\.reason\)/, 'the status route accepts it');
+});

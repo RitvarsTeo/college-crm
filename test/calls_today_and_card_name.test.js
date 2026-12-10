@@ -45,9 +45,9 @@ test('1: today\'s calls (a Riga day) logged on a person, newest first, with only
   await storeCall(db, call({ uniqueid: 'u5', created_at: '2026-10-16T08:00:00.000Z', caller_num: '+37120000001' }), 'live', at, out());   // a stranger: Inbox card
   const rows = await callsTodayFromPeople(db, { now: NOW });
   assert.deepEqual(rows.map((r) => r.id), ['u2', 'u1', 'u3'], 'today only, newest first; a stranger has an Inbox card instead');
-  assert.deepEqual(rows[1], { id: 'u1', at: '2026-10-16T05:54:00.000Z', line: 'Student Coordinator', answered: true, operator: 'Laura',
+  assert.deepEqual(rows[1], { id: 'u1', at: '2026-10-16T05:54:00.000Z', line: 'Student Coordinator', answered: true, operator: 'Laura', answeredOn: null,
     talkSec: 125, durationSec: 140, calledBackAt: null, calledBackBy: null, personId: 'p1', name: 'Anna Ozola' });
-  assert.deepEqual(rows[0], { id: 'u2', at: '2026-10-16T07:10:00.000Z', line: 'Admissions', answered: false, operator: null,
+  assert.deepEqual(rows[0], { id: 'u2', at: '2026-10-16T07:10:00.000Z', line: 'Admissions', answered: false, operator: null, answeredOn: null,
     talkSec: 0, durationSec: 25, calledBackAt: null, calledBackBy: null, personId: 'p2', name: 'Janis Berzins' });
   assert.ok(rows.every((r) => !('caller_num' in r) && !('note' in r) && !JSON.stringify(r).includes('29111222')), 'never the number or the note');
   assert.deepEqual(await callsTodayFromPeople(db, { now: new Date('2026-10-17T10:00:00Z') }), [], 'a new day starts empty');

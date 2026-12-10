@@ -370,14 +370,18 @@ export async function receive(db, item) {
   let attachTo = item.attachTo || null;
   if (item.studyRule && !item.noFilter && !read.junk && !filterWhy && !attachTo) {
     // patch 222: they wrote back in a conversation Intake set aside as answered with information -> that card comes back
-    // to the Inbox and takes this message as a line (the join just below)
-    if (item.threadKey) {
-      const answered = await db.prepare(`SELECT id FROM inbound WHERE channel = ? AND thread_key = ? AND state = 'filtered'
-        AND archive_reason = ? ORDER BY id DESC`).get(item.channel, item.threadKey, ANSWERED_INFO_REASON);
-      if (answered) await bringBack(db, Number(answered.id), { by: 'Intake', at });
-    }
+    // to the Inbox and takes this message as a line (the join just below). Read in the SAME query as the thread's home card,
+    // so it adds no database call (audit 10.12.2026, free tiers).
     const home = item.threadKey ? await db.prepare(`SELECT id, body, state, person_id FROM inbound WHERE channel = ?
-      AND thread_key = ? AND state IN ('new', 'qualified') ORDER BY id DESC`).get(item.channel, item.threadKey) : null;
+      AND thread_key = ? AND (state IN ('new', 'qualified') OR (state = 'filtered' AND archive_reason = ?)) ORDER BY id DESC`)
+      .get(item.channel, item.threadKey, ANSWERED_INFO_REASON) : null;
+    if (home && home.state === 'filtered') {
+      const back = await bringBack(db, Number(home.id), { by: 'Intake', at });
+      if (back && !back.error) {
+        home.state = 'new';
+        home.body = ((await db.prepare('SELECT body FROM inbound WHERE id = ?').get(home.id)) || {}).body || home.body;
+      }
+    }
     if (home && home.state === 'new') {
       const line = item.body || '';
       await db.prepare('UPDATE inbound SET body = ? WHERE id = ?').run([home.body || '', line].filter(Boolean).join('\n'), home.id);
@@ -572,7 +576,8 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
 // talkSec / durationSec (14.10.2026): the talk time and the whole call in seconds, null when not known.
 export async function callsFor(db, inboundId) {
   const menu = Object.values(CFG.phoneMenu || {});
-  const rows = await db.prepare(`SELECT uniqueid, called_at, queue, picked_up, operator_name, duration_sec, talk_sec, note, note_by, called_back_at, called_back_by
+  const rows = await db.prepare(`SELECT uniqueid, called_at, queue, picked_up, operator_name, duration_sec, talk_sec, note, note_by, called_back_at, called_back_by,
+      (SELECT e.extension FROM call_events e WHERE e.call_id = pbx_calls.uniqueid AND e.event = 'answered') AS answered_ext
     FROM pbx_calls WHERE inbound_id = ? ORDER BY called_at DESC`).all(inboundId);
   return rows.map((c) => ({ ...callView(c, menu), note: c.note || null, noteBy: c.note_by || null }));
 }
@@ -581,6 +586,9 @@ function callView(c, menu) {
   const sec = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
   return { id: c.uniqueid, at: c.called_at, line: ((menu.find((m) => m && m.queue === c.queue) || {}).role) || c.queue,
     answered: Boolean(Number(c.picked_up)), operator: c.operator_name || null,
+    // Admissions 10.12.2026 (his pick "Show the line"): no person named = the extension it was answered on, from the call's own
+    // answered event (call_events, the unique (call_id, event) index), read in the same query
+    answeredOn: c.answered_ext || null,
     talkSec: sec(c.talk_sec), durationSec: sec(c.duration_sec),
     calledBackAt: c.called_back_at || null, calledBackBy: c.called_back_by || null };
 }
@@ -621,7 +629,9 @@ export async function callsTodayFromPeople(db, { now = new Date() } = {}) {
   const day = localDate(now);
   const [y, m, d] = day.split('-').map(Number);
   const rows = await db.prepare(`SELECT c.uniqueid, c.called_at, c.queue, c.picked_up, c.operator_name, c.duration_sec, c.talk_sec,
-      c.called_back_at, c.called_back_by, pe.id AS person_id, pe.name FROM pbx_calls c JOIN people pe ON pe.id = c.person_id
+      c.called_back_at, c.called_back_by, pe.id AS person_id, pe.name,
+      (SELECT e.extension FROM call_events e WHERE e.call_id = c.uniqueid AND e.event = 'answered') AS answered_ext
+    FROM pbx_calls c JOIN people pe ON pe.id = c.person_id
     WHERE c.person_id IS NOT NULL AND c.called_at >= ? AND c.called_at < ? ORDER BY c.called_at DESC, c.uniqueid`)
     .all(localMidnight(y, m, d), localMidnight(y, m, d + 1));
   return rows.map((c) => ({ ...callView(c, menu), personId: c.person_id, name: c.name || '' }));
@@ -1147,10 +1157,14 @@ export async function messagesFor(db, personId) {
 // in the subject, or sent only to our own addresses (a colleague, the agent) - stays in the conversation, but it is not a
 // reply: no first-reply time, no lead, no stage, no step. A forward to an agent in emailFilter.agents marks the person Sent
 // to agent by itself (src/mailauto.js afterForwardToAgent). The agents' addresses come from Admissions.
-const FORWARD_SUBJECT = /^\s*(fwd?|fw|wg|tr|pārs(ūt(īts|it)?)?|pars(ut)?|перес\S*)\s*:/i;
-export function isForward({ subject, to }) {
+// Audit 10.12.2026: a message that reaches the card's own contact is ALWAYS a reply, whatever its subject ("Fwd:" sent
+// straight back to the student is an answer). The subject prefixes are exact words, so "Пересдача:" is not a forward.
+const FORWARD_SUBJECT = /^\s*(fwd|fw|wg|tr|pārsūtīts|pārsūt|pars|пересл|перес)\s*:/i;
+export function isForward({ subject, to, contact = null }) {
+  const list = (to || []).filter(Boolean).map((a) => String(a).trim().toLowerCase());
+  const c = contact ? String(contact).trim().toLowerCase() : null;
+  if (c && list.includes(c)) return false;
   if (FORWARD_SUBJECT.test(String(subject || ''))) return true;
-  const list = (to || []).filter(Boolean);
   return list.length > 0 && list.every((a) => isOwnAddress(a));
 }
 export function agentFor(addresses, cfg = CFG.emailFilter && CFG.emailFilter.agents) {
@@ -1184,7 +1198,7 @@ export async function recordSentMail(db, m, { at = nowIso() } = {}) {
   await db.prepare(`INSERT INTO mail_sent (external_id, thread_key, sent_at, from_name, to_email, subject, body, attachments, person_id, inbound_id, stored_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(String(m.id), m.threadId || null, m.sentAt, m.fromName || null, toEmail || to[0] || null,
     m.subject ? String(m.subject).slice(0, 500) : null, m.body || null, JSON.stringify(m.attachments || []), personId, row ? Number(row.id) : null, at);
-  if (isForward({ subject: m.subject, to: m.to })) {
+  if (isForward({ subject: m.subject, to: m.to, contact: toEmail })) {
     const agent = agentFor(m.to);
     const fw = agent ? await automation('forward to the agent', () => afterForwardToAgent(db, { inboundId: row ? Number(row.id) : null, personId, sentAt: m.sentAt, agent })) : null;
     return { stored: true, forward: true, agent: agent ? agent.name || 'agent' : null,
@@ -1860,7 +1874,7 @@ export async function asideAnsweredWithInfo(db, { now = new Date(), days = ANSWE
   const before = new Date(now.getTime() - days * 86400000).toISOString();
   const rows = await db.prepare(`SELECT i.id, i.first_reply_at FROM inbound i
     WHERE i.channel IN ('gmail', 'email') AND i.state = 'new' AND i.person_id IS NULL
-      AND i.first_reply_at IS NOT NULL AND i.first_reply_at <= ?
+      AND i.first_reply_at IS NOT NULL AND i.first_reply_at <= ? AND (i.suggested IS NULL OR i.suggested <> 'lead')
       AND NOT EXISTS (SELECT 1 FROM inbound_line l WHERE l.inbound_id = i.id AND l.kind <> 'reply' AND l.received_at > i.first_reply_at)
     ORDER BY i.id`).all(before);
   if (!apply) return { would: rows.map((r) => Number(r.id)) };
