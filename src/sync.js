@@ -502,18 +502,25 @@ const STAGE_ORDER = () => CONFIG.stageOrder || ['New', 'Contacted', 'Follow-up',
 // SIS WINS (his decision 07.12.2026, "have to match!", popup "SIS wins"): when the SIS says admitted or matriculated,
 // Intake follows even out of Not proceeding (`overClosed`), with the History line saying so. This replaces the 11.11.2026
 // rule that the pull never moves Not proceeding. Otherwise forward only, as before.
-async function advanceTo(db, personId, target, at, why, admittedAt = null, { overClosed = false } = {}) {
-  const person = await db.prepare('SELECT status FROM people WHERE id = ?').get(personId);
+async function advanceTo(db, personId, target, at, why, admittedAt = null, { overClosed = false, submitted = false } = {}) {
+  const person = await db.prepare('SELECT status, closed_reason, owner FROM people WHERE id = ?').get(personId);
   if (!person || !target) return null;
   const order = STAGE_ORDER();
   const from = order.indexOf(person.status);
   const to = order.indexOf(target);
-  const reopen = person.status === 'Not proceeding' && overClosed;
+  // THE DRAFT COME-BACK (his pick 10.12.2026 "Build the come-back first"): a person closed with exactly DRAFT_ONLY_REASON
+  // reopens by itself once their SIS record is submitted or further. Any other closing keeps the 07.12 rule.
+  const draftBack = person.status === 'Not proceeding' && submitted && person.closed_reason === DRAFT_ONLY_REASON;
+  const reopen = person.status === 'Not proceeding' && (overClosed || draftBack);
   if (to < 0 || (person.status === 'Not proceeding' && !reopen) || (!reopen && from >= 0 && to <= from)) return null;
   await db.prepare('UPDATE people SET status = ? WHERE id = ?').run(target, personId);
   if (reopen) {
     await db.prepare('UPDATE people SET closed_tag = NULL WHERE id = ?').run(personId);
     why += '; the SIS wins over Not proceeding';
+  }
+  if (draftBack) {
+    await db.prepare('UPDATE people SET closed_reason = NULL, closed_note = NULL WHERE id = ?').run(personId);
+    why += '; they submitted after being set aside as only a draft';
   }
   if (target === 'Admitted' && admittedAt) {
     await db.prepare('UPDATE people SET admitted_at = COALESCE(admitted_at, ?) WHERE id = ?').run(admittedAt, personId);
@@ -525,7 +532,22 @@ async function advanceTo(db, personId, target, at, why, admittedAt = null, { ove
     field: 'status', oldValue: person.status, newValue: target });
   // 07.12.2026: finished means finished, also when the SIS finishes them (the hand path does this in server.js)
   await closeOnFinish(db, personId, target, { by: 'SIS', at });
-  return { from: person.status, to: target };
+  if (draftBack) await openFollowUp(db, personId, person.owner, at);
+  return { from: person.status, to: target, draftBack };
+}
+
+// Set aside as only a draft (his pick 10.12.2026): the closed_reason the come-back looks for, exactly.
+export const DRAFT_ONLY_REASON = 'Only a draft in the SIS';
+// The usual step Admissions sets on a person they work on: one open Follow up, due the day it opens, never a second one.
+async function openFollowUp(db, personId, owner, at) {
+  const open = await db.prepare("SELECT id FROM tasks WHERE person_id = ? AND done_at IS NULL AND label = 'Follow up'").get(personId);
+  if (open) return false;
+  const due = localDate(at) + 'T09:00:00.000Z';
+  await db.prepare('INSERT INTO tasks (person_id, label, due_at, owner, created_at) VALUES (?,?,?,?,?)')
+    .run(personId, 'Follow up', due, owner || 'Admissions', at);
+  await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: 'SIS',
+    subject: 'Next step: Follow up', body: `due ${localDate(at)}, ${owner || 'Admissions'} - they submitted in the SIS` });
+  return true;
 }
 
 // SIS WINS, the other two halves (his decision 07.12.2026):
@@ -614,7 +636,8 @@ async function applyToPerson(db, reference, personId, at, stats) {
   }
   const admittedAt = target === 'Admitted' ? sisAdmissionDate(rows.filter(counts)) : null;
   const overClosed = rows.some((r) => counts(r) && SIS_WINS_OVER_CLOSED.includes(r.status));
-  const moved = await advanceTo(db, personId, target, at, 'from the SIS: ' + rows.map(sisSentence).join('; '), admittedAt, { overClosed });
+  const submitted = rows.some((r) => counts(r) && SIS_RANK.includes(r.status));
+  const moved = await advanceTo(db, personId, target, at, 'from the SIS: ' + rows.map(sisSentence).join('; '), admittedAt, { overClosed, submitted });
   if (moved) stats.moved++;
   if (await sisProgramme(db, personId, rows, at)) stats.programme = (stats.programme || 0) + 1;
   if (await sisWithdrawn(db, personId, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;
