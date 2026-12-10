@@ -54,6 +54,8 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 - `BUILT` same branch: the extension comes from the call's own answered event (call_events, unique index), read in the
   existing call queries (Inbox, today's calls, Calls page); no new request.
 - `DECIDED` HIS PICK 10.12.2026 "Build it" (the By Intake tab, after "A: By Intake tab").
+- `BUILT` da75d1f By Intake tab (third Inbox choice, existing undo routes, read only when opened). `HELD` HIS PICK
+  10.12.2026 "Fixes only, hold tab": release up to c6dfddf (the fixes + the call line); the tab waits on its own commit.
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
 - `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for
