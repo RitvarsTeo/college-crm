@@ -33,7 +33,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   Sent to agent by itself; a forward is never "we replied"; answered with information and no write-back = set aside by
   itself; mail To training@ with edu@ only in Cc never reaches Academy; a list of Intake's own decisions with Undo. Dry run
   on real mail before release.
-- `BUILT` 10.12.2026 bcf1dc8 (not yet released): forward is never a reply; forward to an agent in emailFilter.agents =
+- `LIVE` release 235 (production c6dfddf, 10.12.2026 15:43) bcf1dc8: forward is never a reply; forward to an agent in emailFilter.agents =
   Sent to agent (list empty until Admissions gives the addresses); To training@ + Cc edu@ set aside; answered with
   information, quiet 7 days, set aside, a write-back brings it back. Production dry run: 21 forwards had counted as replies
   since 10.11 (4 became people); 0 cards to set aside today.
@@ -41,7 +41,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 - `DECIDED` HIS PICK 10.12.2026 "A: By Intake tab" (pictures _pictures/2026-12-10_agent/decisions_A/B): the list of
   Intake's own decisions is a third Inbox tab next to Waiting / Handled - every automatic decision (set aside, made a
   lead, Sent to agent, step closed, stage moved), filter by What and Week, each with Undo or Bring back.
-- `BUILT` 10.12.2026 audit fixes on academy/2026-12-10-agent (not yet released): a mail to the card's own contact is
+- `LIVE` release 235 (c6dfddf) audit fixes: a mail to the card's own contact is
   always a reply, exact forward prefixes; Answered with information only for cards the sorting did not read as a lead;
   "set by hand" = the latest real stage change by a person (Intake's forward moves skipped); old matriculation = two or
   more calendar years back; "Only a draft in the SIS" is an internal Not proceeding reason (the server accepts it, the
@@ -51,11 +51,13 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   of the last 24 h.
 - `DECIDED` HIS PICK 10.12.2026 "Show the line" (Admissions asked why some calls name who answered and some do not): an
   answered call with no person named reads "Answered on <extension>"; no extension known stays "Answered".
-- `BUILT` same branch: the extension comes from the call's own answered event (call_events, unique index), read in the
+- `LIVE` release 235 (c6dfddf): the extension comes from the call's own answered event (call_events, unique index), read in the
   existing call queries (Inbox, today's calls, Calls page); no new request.
 - `DECIDED` HIS PICK 10.12.2026 "Build it" (the By Intake tab, after "A: By Intake tab").
 - `BUILT` da75d1f By Intake tab (third Inbox choice, existing undo routes, read only when opened). `HELD` HIS PICK
   10.12.2026 "Fixes only, hold tab": release up to c6dfddf (the fixes + the call line); the tab waits on its own commit.
+  HIS PICK 10.12.2026 "Yes, without the tab" (asked "do we nee this tab really?"): not needed for now - Bring back, the
+  Undo on each card and person page, and the daily check cover it. da75d1f stays on academy/2026-12-10-agent, not live.
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
 - `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for
