@@ -85,3 +85,12 @@ test('the Gmail pull passes the recipients to the edu@ email rule (source pin)',
   const src = fs.readFileSync(new URL('../src/sync.js', import.meta.url), 'utf8');
   assert.match(src, /studyRule: true, listHeaders: shaped\.listHeaders \|\| null,\s*recipients: Array\.isArray\(shaped\.recipients\)/);
 });
+
+// his pick 08.12.2026 "Count info@ as ours": info@ forwards into edu@, so mail To info@ is addressed to us
+test('a student writing To info@ still arrives in the Inbox (info@ counts as ours)', async () => {
+  const db = await openDb(':memory:');
+  const r = await mail(db, 'student.info@gmail.com', STUDENT, ['info@novikontas.org']);
+  assert.notEqual((await row(db, r.id)).state, 'filtered');
+  assert.equal(hiddenCopyWhy(['INFO@novikontas.org']), null);
+  await db.close();
+});

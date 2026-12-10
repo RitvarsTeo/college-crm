@@ -1012,8 +1012,10 @@
     ],
     "hiddenCopy": {
       "addressedTo": [
-        "edu@novikontas.org"
+        "edu@novikontas.org",
+        "info@novikontas.org"
       ],
+      "_addressedTo": "his pick 08.12.2026 'Count info@ as ours': info@ forwards into edu@; mail To/Cc info@ reaches the Inbox and the sorting decides, as before",
       "why": "A hidden copy: edu@ is not in To or Cc"
     },
     "_hiddenCopy": "Ritvars 08.12.2026 (his pick \"Hidden copy = aside\", \"academy should have only prospective student talks in intake\"): an edu@ email where none of addressedTo is in To or Cc is set aside by the machine as Not a prospective student (src/intake.js hiddenCopyWhy). A person already in Intake, a reply in a conversation we hold and Admissions-labelled mail are never judged by it.",
