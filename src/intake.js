@@ -16,7 +16,7 @@ import { extractFrom, looksLikeJunk, signalsIn } from './extract.js';
 import { logEvent, MANUAL, AUTOMATIC } from './history.js';
 import { duplicateCheck, contactMatcher, onlyStrong, onePersonFor, isOwnAddress } from './identity.js';
 import { localDate, localMidnight } from './bizday.js';
-import { SIS_HOLDS_SQL, SIS_DRAFT_SQL } from './lifecycle.js';
+import { SIS_HOLDS_SQL, SIS_DRAFT_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { REAL_PEOPLE } from './realpeople.js';
 import { rangesSql } from './yearscope.js';
 import { markFor, markedWhy, contactKeys, MARKS, phoneThread, emailKey } from './phonefilter.js';
@@ -1496,7 +1496,7 @@ export async function funnel(db, now = nowIso()) {
     overdueActions: await n(`SELECT COUNT(*) n FROM tasks t JOIN ${REAL_PEOPLE} pe ON pe.id = t.person_id WHERE t.done_at IS NULL AND t.due_at < ?
       AND NOT ${SIS_DRAFT_SQL}`, now),   // a draft in the SIS is never overdue (26.10.2026)
     noNextAction: await n(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe
-      WHERE pe.status NOT IN (${terminal.map(() => '?').join(',') || "''"}) AND NOT ${SIS_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
+      WHERE pe.status NOT IN (${terminal.map(() => '?').join(',') || "''"}) AND NOT ${SIS_HOLDS_SQL} AND NOT ${AGENT_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL)`, ...terminal),
     honesty: 'Every number here is a count of rows that exist. Nothing is modelled, estimated or projected.',
   };

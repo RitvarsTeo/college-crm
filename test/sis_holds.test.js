@@ -120,7 +120,7 @@ test('holds: every "No next step" on the page asks the rule first', () => {
     const i = APP.indexOf(where);
     assert.ok(i >= 0, where);
     const near = APP.slice(Math.max(0, i - 400), i + 900);
-    assert.match(near, /cSisHolds\(/, `${where} does not ask cSisHolds`);
+    assert.match(near, /cSisHolds\(|cHeld\(/, `${where} does not ask the held rule (cSisHolds, or cHeld = SIS or agent since 10.12)`);
   }
 });
 
@@ -130,7 +130,7 @@ test('holds: the Journey filter leaves the held person out of "No next step"', (
   for (const where of ["if (!kept('group', t ?"]) {
     const i = APP.indexOf(where);
     assert.ok(i >= 0, where);
-    assert.match(APP.slice(i, APP.indexOf('\n', i)), /cSisHolds\(p\) \? null : 'No next step'/, where);
+    assert.match(APP.slice(i, APP.indexOf('\n', i)), /cHeld\(p\) \? null : 'No next step'/, where);
   }
 });
 

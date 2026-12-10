@@ -122,7 +122,7 @@ test('the person page shows the tag beside the reason', () => {
 test('All people can list exactly the cold ones, for marketing', () => {
   const i = APP.indexOf('function cPeopleMatch(');
   const src = APP.slice(i, APP.indexOf('\n}\n', i) + 2);
-  const ctx = { C_TERMINAL: ['Admitted', 'Not proceeding'], CFG, cWhenClass: () => '', cSisHolds: () => false,
+  const ctx = { C_TERMINAL: ['Admitted', 'Not proceeding'], CFG, cWhenClass: () => '', cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '',
     cJourneyMatch: () => true };
   vm.runInNewContext(src + '\nthis.m = cPeopleMatch;', ctx);
   const f = { stage: 'tag:cold' };

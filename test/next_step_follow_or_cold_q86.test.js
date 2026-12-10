@@ -98,7 +98,7 @@ test('Q87: the Journey list runs by the next-step date, nearest first; the finis
   assert.match(pool, /list = cJSort\(list, taskOf, C_JP\.admOrder \|\| 'new'\);\s*list = \[\.\.\.list\.filter\(\(p\) => !C_TERMINAL\.includes\(p\.status\)\), \.\.\.list\.filter\(\(p\) => C_TERMINAL\.includes\(p\.status\)\)\];/);
   // run the board's order on people with known dates
   const TODAY = '2026-10-12';
-  const ctx = { Date, Math, cTodayIso: () => TODAY, cDay: (iso) => (iso ? String(iso).slice(0, 10) : ''), C_SIS_HOLDS: [], cSisHolds: () => false };
+  const ctx = { Date, Math, cTodayIso: () => TODAY, cDay: (iso) => (iso ? String(iso).slice(0, 10) : ''), C_SIS_HOLDS: [], cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '' };
   const line = (s) => { const i = APP.indexOf(s); return APP.slice(i, APP.indexOf('\n', i) + 1); };
   vm.runInNewContext([line('const cWhenClass = '), line('const cDaysLate = '), fn('function cJUrgency('), fn('function cJSort(')].join('\n') + '\nthis.sort = cJSort;', ctx);
   const ppl = ['none', 'later', 'today', 'late1', 'late9', 'soon'].map((id) => ({ id }));

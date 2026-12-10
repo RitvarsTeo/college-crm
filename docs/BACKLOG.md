@@ -19,6 +19,21 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 - `DECIDED` HIS PICK 08.12.2026 "Yes, picture first": a "Sent to agent" next step (Admissions
   forwards a person to an agent, e.g. Rahul to Vinu; no follow-up tasks for us). Picture on the
   real screen first, then build.
+- `DECIDED` HIS PICK 10.12.2026 "Yes, build this" (picture A, `_pictures/2026-12-10_agent/A_done_dialog_sent_to_agent.png`;
+  Ieva 10.12: "varētu tad šeit uztaisīt vēl vienu iedaļu - agent?"): "Sent to agent" is a fourth answer on Done, next to
+  With the SIS, with an optional agent name. No date. It closes the open steps, writes a History line, the person stays at
+  their stage (not Not proceeding) and leaves Due / Today / Overdue / No next step. Journey > List: an "Agent" chip on the
+  row and Next step > Agent filter.
+- `BUILT` academy/2026-12-10-agent: POST /api/people/<id>/to-agent (Academy only, sign-in required, security_guards e2),
+  people.agent_at + agent_name, AGENT_HOLDS_SQL next to SIS_HOLDS_SQL; test/sent_to_agent_2026_12_10.test.js. Awaiting
+  release. Next: the automatic part (a forward to the agent = Sent to agent by itself, patch 222).
+- `DECIDED` HIS PICK 10.12.2026 "Yes, add undo": a wrong Sent to agent is taken back on the person page ("Undo: not with an
+  agent"); the mark goes with a History line, and with no open step the person is back on "No next step".
+- `BUILT` same branch: POST /api/people/<id>/not-agent (Academy only, sign-in, security_guards e2). Awaiting release.
+- `DECIDED` HIS PICK 10.12.2026 "Yes, build 222": the rest of patch 222, automatic (HIS RULE 08.12): a forward to the agent =
+  Sent to agent by itself; a forward is never "we replied"; answered with information and no write-back = set aside by
+  itself; mail To training@ with edu@ only in Cc never reaches Academy; a list of Intake's own decisions with Undo. Dry run
+  on real mail before release.
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
 - `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for

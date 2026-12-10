@@ -137,10 +137,10 @@ test('the screen: one band on Due with its own figure, the card in words, navy, 
   assert.match(APP, /c-rail c-rail-due t-draft/, 'the navy rail');
   assert.match(APP, /if \(p && Number\(p\.sis_draft\) === 1\) return \['draft',/, 'one state for every card');
   assert.match(APP, /\['draft', 'Draft in the SIS'\]\]/, 'the Journey State filter');
-  assert.match(APP, /const none = open\.filter\(\(p\) => !p\.next_action_at && !cSisHolds\(p\) && !cIsDraft\(p\)\);/);
+  assert.match(APP, /const none = open\.filter\(\(p\) => !p\.next_action_at && !cHeld\(p\) && !cIsDraft\(p\)\);/);
   assert.match(APP, /h3 b\.c-count\.draft\{background:var\(--btn-bg\)/);
-  assert.match(APP, /const ST = \['over', 'today', 'due', 'none', 'sis', 'draft'\];/, 'the Journey graph counts it');
-  assert.match(APP, /\['track', \['today', 'due', 'sis', 'draft'\], 'On track'\]/, 'in the navy part, never red');
+  assert.match(APP, /const ST = \['over', 'today', 'due', 'none', 'sis', 'agent', 'draft'\];/, 'the Journey graph counts it');
+  assert.match(APP, /\['track', \['today', 'due', 'sis', 'agent', 'draft'\], 'On track'\]/, 'in the navy part, never red');
   const cardStates = HELP.faq.find((f) => f.id === 'card-states').a;
   assert.match(cardStates, /Draft in the SIS is navy too/);
   assert.ok(HELP.faq.some((f) => f.id === 'draft-in-sis'));

@@ -26,7 +26,7 @@ function journey(phone, people, setup = {}) {
   const ctx = {
     CFG: CONFIG, C_TERMINAL: ['Admitted', 'Not proceeding'], C_JSEL: null, C_PEDIT: null, window: mq(phone),
     C_PCOHORT: null, C_PF: { stage: '', arrived: '' }, C_OUT_TAG: null, C_OUT_REASON: null, C_OUT_FILTER: null,
-    C_JDATA: { people, taskOf: new Map(), play: false }, cSisHolds: () => false, C_JTALK: new Map(), C_JTALK_BUSY: new Set(),
+    C_JDATA: { people, taskOf: new Map(), play: false }, cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '', C_JTALK: new Map(), C_JTALK_BUSY: new Set(),
     esc: (s) => String(s ?? ''), cDay: (d) => String(d || '').slice(0, 10), fmtDate: (d) => String(d || '').slice(0, 10), cWhenClass: () => '', cDaysLate: () => 0,
     cJourneySummary: () => '<summary>', cJourneyFilters: () => '<filters>', cPoolViewSwitch: () => '<switch>', cScenes() {}, cJFlipPlay() {}, cPoolWire() {},
     cJourneyCard: (p) => `<div class="c-jp" data-id="${p.id}">[${p.id}]</div>`, cPersonCard: (p) => `[open ${p.id}]`, cJEndCard: (p) => `[end ${p.id}]`,
@@ -106,7 +106,7 @@ test('Due on a phone: Overdue open, Due today and Coming up folded to rows with 
     { id: 'later', label: 'Coming up', rows: byPerson(D.later), tone: 'later' }, { id: 'none', label: 'No next step', rows: [], tone: 'none' }];
   const run = (phone, tp = {}) => {
     const ctx = { window: mq(phone), C_TP: { col: null, programme: '', stage: '', source: '', upOpen: false, more: {}, pick: null, open: 'over', ...tp },
-      cTodayIso: () => '2026-10-07', cDay: (iso) => String(iso).slice(0, 10), cWhenClass: () => 'over', cDaysLate: () => 1, esc: (s) => String(s ?? ''), fmtDate: (s) => s, cStage: (s) => s, cTask: (s) => s, cStepIcon: () => '', cSisHolds: () => false,
+      cTodayIso: () => '2026-10-07', cDay: (iso) => String(iso).slice(0, 10), cWhenClass: () => 'over', cDaysLate: () => 1, esc: (s) => String(s ?? ''), fmtDate: (s) => s, cStage: (s) => s, cTask: (s) => s, cStepIcon: () => '', cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '',
       cTodayPool() { ctx.redrawn = (ctx.redrawn || 0) + 1; }, redrawn: 0 };
     vm.runInNewContext([line('const cPhone = '), APP.match(/const C_TCOL_SHOW = \d+;/)[0], line('const C_ST = '), fn('function cStateLine('), line('const cDdMm = '), fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='),
       (FOLD + fn('function cTodayBoard(D, groups) {')), fn('function cTodayPick('), fn('function cTodayTap('), 'this.html = cTodayBoard(D, groups); this.pick = cTodayPick; this.tapRow = cTodayTap; this.TP = () => C_TP;'].join('\n'), Object.assign(ctx, { D, groups }));

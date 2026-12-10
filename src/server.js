@@ -23,7 +23,7 @@ import { audience as newsletterAudience, mayOpenNewsletter } from './newsletter.
 import * as phoneExt from './phoneext.js';
 import { readScreenshot, readKind, readBody, readPath, saveFeedback, listFeedback, getScreenshot, setHandled, BadScreenshot, helpOpened, helpCounts } from './feedback.js';
 import { findMatches as matchPeople, duplicateCheck, onePersonFor } from './identity.js';
-import { lifecycleOf, sisProgress, sisProgressByPerson, SIS_HOLDS_SQL, SIS_DRAFT_SQL, SIS_DRAFT_REACH_SQL } from './lifecycle.js';
+import { lifecycleOf, sisProgress, sisProgressByPerson, SIS_HOLDS_SQL, SIS_DRAFT_SQL, SIS_DRAFT_REACH_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { firstLook } from './sisfirstlook.js';
 import { redactSis, fetchWebStats, WEB_RANGES } from '../lib/sis.js';
 import { applicationFunnel } from './applications.js';
@@ -2338,7 +2338,7 @@ const handleRequest = async (req, res) => {
         newLeadsToday: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} people WHERE created_at >= ?`, dayStart())).n,
         openPeople: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe WHERE ${STILL_OPEN_SQL}${inScope}`, ...scopeArgs)).n,
         sisDraft: Number((await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe WHERE ${STILL_OPEN_SQL}${inScope} AND ${SIS_DRAFT_SQL}`, ...scopeArgs)).n),
-        noNextAction: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe WHERE ${STILL_OPEN_SQL}${inScope} AND NOT ${SIS_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
+        noNextAction: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} pe WHERE ${STILL_OPEN_SQL}${inScope} AND NOT ${SIS_HOLDS_SQL} AND NOT ${AGENT_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
           AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL)`, ...scopeArgs)).n,
         admitted30: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} people WHERE admitted_at >= ?`, since30)).n,
         admittedTotal: (await q(`SELECT COUNT(*) n FROM ${REAL_PEOPLE} people WHERE status = ?`, 'Admitted')).n,
@@ -2809,6 +2809,48 @@ const handleRequest = async (req, res) => {
         await logEvent(db, { personId: id, kind: 'status', direction: 'note', at: now, origin: MANUAL, actor: by,
           subject: 'With the SIS' });
       }
+      return json(res, 200, { ok: true, person: await personRow(id, by) });
+    }
+    // SENT TO AGENT (Admissions 08.12 + 10.12.2026, his pick 10.12 "Yes, build this"): a fourth answer next to With the SIS. No date: the
+    // step being done closes with how it went, every other open step closes, the person is marked sent to an agent (agent_at, the
+    // agent's name if typed) with a History line. They stay in Intake at their stage - not Not proceeding - and leave Due.
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/to-agent$/.test(p)) {
+      const id = p.split('/')[3];
+      const b = await body(req);
+      const person = await db.prepare('SELECT id, status FROM people WHERE id = ?').get(id);
+      if (!person) return json(res, 404, { error: 'not found' });
+      const agent = String(b.agent || '').replace(/\s+/g, ' ').trim().slice(0, 80) || null;
+      const by = await actorOf(req, b);
+      const now = nowIso();
+      if (b.taskId != null) {
+        const t = await db.prepare('SELECT * FROM tasks WHERE id = ? AND person_id = ? AND done_at IS NULL').get(Number(b.taskId), id);
+        if (!t) return json(res, 400, { error: 'That step is already done, or it belongs to someone else.' });
+        await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ?').run(now, b.outcome || 'Done', t.id);
+        await logEvent(db, { personId: id, kind: 'task', channel: 'phone', direction: 'note', at: now, origin: MANUAL, actor: by || t.owner,
+          subject: `${t.label}: ${b.outcome || 'done'}`, body: b.note || '' });
+        await db.prepare('UPDATE people SET last_contact_at = ? WHERE id = ?').run(now, id);
+        await advanceStatus(id, t.label, now);
+      }
+      for (const t of await db.prepare('SELECT id FROM tasks WHERE person_id = ? AND done_at IS NULL').all(id)) {
+        await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ?').run(now, 'Sent to agent', t.id);
+      }
+      await db.prepare('UPDATE people SET agent_at = ?, agent_name = ? WHERE id = ?').run(now, agent, id);
+      await logEvent(db, { personId: id, kind: 'status', direction: 'note', at: now, origin: MANUAL, actor: by,
+        subject: 'Sent to agent', body: agent ? `Agent: ${agent}` : '' });
+      return json(res, 200, { ok: true, person: await personRow(id, by) });
+    }
+    // UNDO SENT TO AGENT (his pick 10.12.2026 "Yes, add undo"): the mark goes, with a History line. Closed steps stay closed (they
+    // were done); with no open step the person is back on "No next step", so somebody plans one.
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/not-agent$/.test(p)) {
+      const id = p.split('/')[3];
+      const b = await body(req);
+      const person = await db.prepare('SELECT id, agent_at, agent_name FROM people WHERE id = ?').get(id);
+      if (!person) return json(res, 404, { error: 'not found' });
+      if (!person.agent_at) return json(res, 400, { error: 'This person is not marked as sent to an agent.' });
+      const by = await actorOf(req, b);
+      await db.prepare('UPDATE people SET agent_at = NULL, agent_name = NULL WHERE id = ?').run(id);
+      await logEvent(db, { personId: id, kind: 'status', direction: 'note', at: nowIso(), origin: MANUAL, actor: by,
+        subject: 'No longer with an agent', body: person.agent_name ? `Was: ${person.agent_name}` : '' });
       return json(res, 200, { ok: true, person: await personRow(id, by) });
     }
 

@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS people (
   first_channel TEXT,          -- the channel the first contact arrived on, never rewritten
   sis_handoff_at TEXT,         -- when Admissions handed the person to the student system
   nationality TEXT,            -- typed in by whoever is talking to them. Nobody derives it.
-  eu_manual TEXT               -- 07.12.2026, his pick: EU / non-EU set by hand (eu, non-eu or unknown), wins over src/eu.js
+  eu_manual TEXT,              -- 07.12.2026, his pick: EU / non-EU set by hand (eu, non-eu or unknown), wins over src/eu.js
+  agent_at TEXT,               -- 10.12.2026, his pick "Yes, build this": Admissions sent the person to an agent (Done > Sent to agent)
+  agent_name TEXT              -- the agent, if typed; optional
 );
 
 -- "Not the same person" (Ieva, 21.10.2026; src/samepeople.js): two records that look alike and are two people. The pair
@@ -1432,6 +1434,8 @@ const ADDED_COLUMNS = [
   ['tc_go_places', 'archived_at', 'TEXT'],       // 12.11.2026, his pick: place codes out; the one place given (1A) is archived, not deleted
   ['tc_go_places', 'archived_by', 'TEXT'],
   ['people', 'eu_manual', 'TEXT'],              // 07.12.2026, his pick: EU / non-EU set by hand (src/eu.js)
+  ['people', 'agent_at', 'TEXT'],               // 10.12.2026, his pick: Sent to agent (Done choice)
+  ['people', 'agent_name', 'TEXT'],
 ];
 
 // ---------------------------------------------------------- the async layer --

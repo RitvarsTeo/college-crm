@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REAL_PEOPLE, countPeople, arrivedByPlace, peopleGroups, mergedPeople } from './realpeople.js';
-import { SIS_HOLDS_SQL, SIS_DRAFT_SQL } from './lifecycle.js';
+import { SIS_HOLDS_SQL, SIS_DRAFT_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { localDate, localDateTime, localMidnight, dayStartOf, dayAfterStartOf, todayStart, tomorrowStart } from './bizday.js';
 import { yearsOf, yearRanges, rangesSql } from './yearscope.js';
 import { handTyped } from './sisdates.js';
@@ -294,7 +294,7 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
   const overdue = await count(db, `SELECT COUNT(*) n FROM tasks t JOIN ${PP(p)} pe ON pe.id = t.person_id
     WHERE t.done_at IS NULL AND t.due_at < ? AND NOT ${SIS_DRAFT_SQL}`, todayStart());
   const noNextAction = await count(db, `SELECT COUNT(*) n FROM ${PP(p)} pe
-    WHERE pe.status NOT IN ('Admitted','Not proceeding') AND NOT ${SIS_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
+    WHERE pe.status NOT IN ('Admitted','Not proceeding') AND NOT ${SIS_HOLDS_SQL} AND NOT ${AGENT_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL)`);
 
   // Conversion follows the MATURED people who arrived in the period (maturedConversion above), so the two numbers

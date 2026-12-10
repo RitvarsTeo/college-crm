@@ -1405,7 +1405,9 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-np-opt{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;cursor:pointer;color:var(--ink)}
   html.ui-c .c-np-opt input{width:auto;margin:0}
   html.ui-c .c-np-row{grid-column:1 / -1}   /* With the SIS has no date: a line of its own */
-  html.ui-c .c-np input[type=date],html.ui-c .c-np select{width:100%;margin:0}
+  html.ui-c .c-np input[type=date],html.ui-c .c-np input[type=text],html.ui-c .c-np select{width:100%;margin:0}
+  html.ui-c .c-np input[type=text]:disabled{opacity:.45}
+  html.ui-c .c-agent-chip{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:18px;background:var(--c-sel);color:var(--ink);border:1px solid var(--line)}
   html.ui-c .c-np input[type=date]:disabled{opacity:.45}
   html.ui-c .c-steprow > span{font-weight:600;color:var(--ink)}
   html.ui-c .c-steprow select{flex:1 1 240px;width:auto}
@@ -4010,6 +4012,20 @@ const C_SIS_HOLDS = ['submitted', 'admitted', 'matriculated'];
 // 21.10.2026 (Admissions): or Admissions answered "With the SIS" on a step (sis_handoff_at), the same as src/lifecycle.js SIS_HOLDS_SQL
 const cSisHolds = (p) => Boolean(p && (p.sis_handoff_at || (p.first_channel === 'sis' && p.sis && C_SIS_HOLDS.includes(p.sis.status))));
 const cSisHeld = (p) => (p.sis && p.sis.label ? `In the SIS: ${esc(p.sis.label)}` : 'With the SIS');
+// SENT TO AGENT (Admissions 08.12 + 10.12.2026, his pick 10.12 "Yes, build this"): Admissions forwarded the person to an agent and owes
+// them no follow-up. Held like With the SIS (src/lifecycle.js AGENT_HOLDS_SQL): never overdue, never "no next step".
+const cAgentHolds = (p) => Boolean(p && p.agent_at);
+const cAgentHeld = (p) => 'Sent to agent' + (p.agent_name ? ' · ' + esc(p.agent_name) : '');
+const cHeld = (p) => cSisHolds(p) || cAgentHolds(p);
+const cHeldText = (p) => (cSisHolds(p) ? cSisHeld(p) : cAgentHeld(p));
+// UNDO (his pick 10.12.2026 "Yes, add undo"): a wrong Sent to agent is taken back on the person page; the mark goes, a History line
+// says so, and with no open step the person is back on "No next step" (POST /api/people/<id>/not-agent)
+const cAgentUndoBtn = (p) => `<button class="btn sm ghost" onclick="cAgentUndo(${esc(JSON.stringify(String(p.id ?? '')))})">Undo: not with an agent</button>`;
+async function cAgentUndo(id) {
+  try { await post(`/api/people/${id}/not-agent`, {}); viewPerson(id); }
+  catch (e) { alert(e.message); }
+}
+const cAgentChip = (p) => (cAgentHolds(p) ? `<span class="c-agent-chip" title="Sent to agent${p.agent_at ? ' ' + esc(cDdMm(p.agent_at)) : ''}">Agent</span>` : '');
 // /api/people answers { count, rows } and returns every row: no paging, no cap.
 // Each person's stage as last read, so a dialog opened from any list can offer the steps that fit it.
 const C_STAGE_OF = new Map();
@@ -4990,7 +5006,7 @@ async function viewTodayC() {
   const over = tasks.filter((t) => cWhenClass(t.due_at) === 'over');
   const today = tasks.filter((t) => cWhenClass(t.due_at) === 'today');
   const later = tasks.filter((t) => !cWhenClass(t.due_at));
-  const none = open.filter((p) => !p.next_action_at && !cSisHolds(p) && !cIsDraft(p));
+  const none = open.filter((p) => !p.next_action_at && !cHeld(p) && !cIsDraft(p));
   const pct = open.length ? Math.round(((open.length - none.length) / open.length) * 100) : 100;
   // Admissions (29.09): the contact details and the notes right here, to call or write without opening the profile
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -5734,7 +5750,7 @@ async function cPoolCounts() {
     const put = (sel, html) => { const el = document.querySelector(sel); if (el) el.innerHTML = html; };
     // Today = everyone who needs an action NOW: Overdue + Due today + No next step (MASTER CONTROL for the owner,
     // 05.10.2026), which is exactly the set Today opens on; Coming up is a click away and not counted.
-    const none = people.filter((p) => !C_TERMINAL.includes(p.status) && !p.next_action_at && !cSisHolds(p) && !cIsDraft(p));
+    const none = people.filter((p) => !C_TERMINAL.includes(p.status) && !p.next_action_at && !cHeld(p) && !cIsDraft(p));
     put('#cnLeads', cBadge(inbox.filter((r) => after('leads', r.received_at)).length));
     // a step is new on Today when its due DAY began after the last visit (it entered Today since), or it was planned
     // since; a step due later today is not new the moment Today has been opened
@@ -6275,14 +6291,14 @@ function cDrawJourneyPool() {
   const row = (p) => { const t = taskOf.get(p.id); const open = !C_TERMINAL.includes(p.status);
     const step = p.status === closed ? `${p.closed_tag ? cTagChip(p.closed_tag) : ''}${cColdWhy(p)}`
       : p.status === admitted ? `Admitted${p.admitted_at ? ' ' + fmtDate(p.admitted_at) : ''}`
-      : t ? cStepIcon(t.label) + esc(cTask(t.label)) : cSisHolds(p) ? cSisHeld(p) : '';
+      : t ? cStepIcon(t.label) + esc(cTask(t.label)) : cHeld(p) ? cHeldText(p) : '';
     // a click opens the row in place, People's edit (name, contact, programme, stage, next step, notes); the person
     // page is one more click from there
-    return `<div class="c-line${open && !t && !cSisHolds(p) ? ' is-none' : ''}${C_PEDIT === p.id ? ' c-sel' : ''}" tabindex="0" onclick="C_PEDIT=${C_PEDIT === p.id ? 'null' : `${esc(JSON.stringify(String(p.id ?? '')))}`};C_PMSG='';cDrawJourneyPool()">
+    return `<div class="c-line${open && !t && !cHeld(p) ? ' is-none' : ''}${C_PEDIT === p.id ? ' c-sel' : ''}" tabindex="0" onclick="C_PEDIT=${C_PEDIT === p.id ? 'null' : `${esc(JSON.stringify(String(p.id ?? '')))}`};C_PMSG='';cDrawJourneyPool()">
       <div class="c-who"><b>${esc(p.name)}</b><small class="c-reach ${p.email || p.phone ? '' : 'c-gap'}">${p.email || p.phone ? cReach(p) : 'no contact details'}</small>${p.status === closed ? cSameMark(p, people) : ''}</div>
-      <div class="c-what">${p._yr ? `<span class="c-yr">${esc(p._yr)}</span>` : ''}<span class="p-stage">${esc(cStage(p.status))}</span> · ${esc(p.programme || 'programme not said')}<small class="p-step">${step}</small></div>
+      <div class="c-what">${p._yr ? `<span class="c-yr">${esc(p._yr)}</span>` : ''}<span class="p-stage">${esc(cStage(p.status))}</span>${cAgentChip(p)} · ${esc(p.programme || 'programme not said')}<small class="p-step">${step}</small></div>
       <div class="c-when">${t ? `<span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span>` : ''}</div>
-      <div class="c-acts">${open && !t && !cSisHolds(p) ? cChooseNext(p.id) : ''}</div>${cListNote(p)}</div>
+      <div class="c-acts">${open && !t && !cHeld(p) ? cChooseNext(p.id) : ''}</div>${cListNote(p)}</div>
       ${C_PEDIT === p.id ? `<div class="c-edit p-edit">${cEditForm(p, t)}</div>` : ''}`; };
   const np = people.filter((p) => p.status === closed);
   $('#view').innerHTML = cPoolFrame({
@@ -6340,7 +6356,7 @@ function cEditFromJourney(id) { if (C_JP.view === 'board' && C_JDATA) { C_PEDIT 
   const p = ((C_PDATA && C_PDATA.people) || []).find((x) => x.id === id); if (p && C_TERMINAL.includes(p.status)) C_JF.stage = [p.status];
   if (location.hash.split('?')[0] === '#/journey') cPoolRouteJourney('journey'); else location.hash = '#/journey'; }
 // The People filters: the Journey's compact dropdowns (same look, same Clear), and they combine.
-const C_PF_DUE = [['over', 'Overdue'], ['today', 'Today'], ['none', 'No next step']];
+const C_PF_DUE = [['over', 'Overdue'], ['today', 'Today'], ['none', 'No next step'], ['agent', 'Agent']];
 const C_PF_DATA = [['nocontact', 'No email or phone'], ['odd', 'Programme not in the list']];
 function cPeopleMatch(p, t, f, known) {
   const open = !C_TERMINAL.includes(p.status);
@@ -6350,7 +6366,8 @@ function cPeopleMatch(p, t, f, known) {
     if (p.status !== ((CFG.stageRoles || {}).closed || 'Not proceeding') || p.closed_tag !== f.stage.slice(4)) return false;
   } else if (f.stage && f.stage !== 'open' && p.status !== f.stage) return false;
   const draft = Number(p.sis_draft) === 1;   // a draft in the SIS is never overdue nor without a step (26.10.2026)
-  if (f.due === 'none') { if (!open || t || cSisHolds(p) || draft) return false; }
+  if (f.due === 'none') { if (!open || t || cHeld(p) || draft) return false; }
+  else if (f.due === 'agent') { if (!cAgentHolds(p)) return false; }
   else if (f.due && (draft || !(t && cWhenClass(t.due_at) === f.due))) return false;
   if (f.arrived && !cDay(p.created_at).startsWith(f.arrived)) return false;   // the year of first contact (Q36)
   if (f.data === 'nocontact' && (p.email || p.phone)) return false;
@@ -6455,6 +6472,7 @@ async function cSavePerson(id) {
     C_PCOMM.delete(id); C_PCEDIT = null; C_PCSTALE = false;
     if (pick.kind === 'cold') await cGoCold(id, pick.reason);
     else if (pick.kind === 'sis') await cGoSis(id);
+    else if (pick.kind === 'agent') await cGoAgent(id, { agent: pick.agent });
     if (pick.kind !== 'cold' && st && st !== p.status) await post(`/api/people/${id}/status`, st === cClosedStage() ? { status: st, reason: v('#pe-reason'), note: v('#pe-rnote'), closedTag: (document.querySelector('input[name="peTag"]:checked') || {}).value || null } : cMoveBody(st, ask));
     if (t) { const due = v('#pe-due'); if (due && due !== cDay(t.due_at)) await post(`/api/tasks/${Number(t.id)}/reschedule`, { due }); }
     else if (pick.kind === 'follow') await post(`/api/people/${id}/task`, { label: C_FOLLOW, due: pick.due });
@@ -6571,7 +6589,7 @@ function cPersonCard(p, t) {
   const open = !C_TERMINAL.includes(p.status);
   const notes = String(p.notes || '');
   return `<aside class="c-card"><h2>${esc(p.name)}</h2> <div class="c-cardsub">${esc(cStage(p.status))} · ${esc(p.programme || 'programme not said')}</div>${cLifeLine(p)}
-    <div class="c-next ${open && !t && !cSisHolds(p) ? 'none' : ''}"><b>${open ? 'Next step' : 'Outcome'}</b>${open ? (t ? `${esc(cTask(t.label))} · <span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span>` : cSisHolds(p) ? cSisHeld(p) : 'No next step') : esc(p.status)}
+    <div class="c-next ${open && !t && !cHeld(p) ? 'none' : ''}"><b>${open ? 'Next step' : 'Outcome'}</b>${open ? (t ? `${esc(cTask(t.label))} · <span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span>` : cHeld(p) ? cHeldText(p) : 'No next step') : esc(p.status)}
       ${open ? `<div class="c-row-acts">${t ? `<button class="btn sm" onclick="openComplete(${Number(t.id)}, ${esc(JSON.stringify(t.label))}, false, ${esc(JSON.stringify(String(p.id ?? '')))})">Done</button>` : `${cChooseNext(p.id)}`}</div>` : ''}</div>
     <dl><dt>Email</dt><dd class="${p.email ? 'c-reach' : 'c-gap'}">${cMailLink(p) || 'not recorded'}</dd><dt>Phone</dt><dd class="${p.phone ? 'c-reach' : 'c-gap'}">${cTelLink(p) || 'not recorded'}</dd>
       <dt>Came from</dt><dd>${esc(cChannel(p.source_channel)[0])}</dd><dt>First contact</dt><dd class="${p.created_at ? '' : 'c-gap'}">${p.created_at ? fmtDate(p.created_at) : 'not recorded'}</dd></dl>
@@ -6712,8 +6730,8 @@ const cReach = (p) => [cTelLink(p), cMailLink(p)].filter(Boolean).join(' · ');
 // alert), amber = due today / answer now (the signal), navy = planned, grey = no next step, blue = the SIS holds it.
 // A card with no next step carries its action on that line ("Choose"); the dark button left the cards. Real dates are
 // never touched: an old sheet date stays overdue by as many days as it is.
-const C_ST = { over: 'Overdue', today: 'Due today', due: 'Due', none: 'No next step', sis: 'With the SIS', draft: 'Draft in the SIS', late: 'Late', now: 'Answer now', new: 'New', aside: 'Set aside' };
-const C_ST_RAIL = { over: 'over', today: 'today', due: 'due', none: 'none', sis: 'sis', draft: 'due', late: 'over', now: 'over', new: 'due', aside: 'due', answered: 'due' };   // Q69: red needs you, navy on track
+const C_ST = { over: 'Overdue', today: 'Due today', due: 'Due', none: 'No next step', sis: 'With the SIS', agent: 'Sent to agent', draft: 'Draft in the SIS', late: 'Late', now: 'Answer now', new: 'New', aside: 'Set aside' };
+const C_ST_RAIL = { over: 'over', today: 'today', due: 'due', none: 'none', sis: 'sis', agent: 'sis', draft: 'due', late: 'over', now: 'over', new: 'due', aside: 'due', answered: 'due' };   // Q69: red needs you, navy on track
 function cStateLine(st, detail, act, title) {
   return `<div class="c-st c-st-${st}"${title ? ` title="${esc(title)}"` : ''}><span class="c-st-w">${C_ST[st] || esc(st)}</span>${
     detail ? `<span class="c-st-d">· ${esc(detail)}</span>` : ''}${act || ''}</div>`;
@@ -6744,11 +6762,12 @@ function cStepState(p, t) {
   if (p && Number(p.sis_draft) === 1) return ['draft', p.sis && p.sis.since ? 'since ' + cDdMm(p.sis.since) : ''];   // = cIsDraft, inline: lifted alone by tests
   if (t && t.due_at) { const w = cWhenClass(t.due_at); return w === 'over' ? ['over', `${cDaysLate(t.due_at)} d`] : w === 'today' ? ['today', ''] : ['due', cDdMm(t.due_at)]; }
   if (cSisHolds(p)) return ['sis', (p.sis && p.sis.label) || ''];
+  if (cAgentHolds(p)) return ['agent', p.agent_name || ''];
   return ['none', ''];
 }
 const cStepGroup = (p, t) => { const st = cStepState(p, t)[0]; return st === 'today' || st === 'due' ? 'plan' : st; };
 const cChooseOnCard = (id) => `<button type="button" class="c-st-act" onclick="event.stopPropagation();openNewTask(${esc(JSON.stringify(String(id ?? '')))})" onkeydown="event.stopPropagation()">Choose ›</button>`;
-const C_GRP = { over: 'Overdue', plan: 'Planned', none: 'No next step', sis: 'With the SIS', draft: 'Draft in the SIS' };
+const C_GRP = { over: 'Overdue', plan: 'Planned', none: 'No next step', sis: 'With the SIS', agent: 'Sent to agent', draft: 'Draft in the SIS' };
 // the band over a group inside a column: its name and how many of the column's people are in that state; the Overdue
 // band opens the stage's overdue filter, as the header's red pill did before it
 const cGroupBand = (g, n, stage) => `<div class="c-grp c-grp-${g}"${g === 'over' ? ` role="button" tabindex="0" onclick="event.stopPropagation();cJfOverdue(${esc(JSON.stringify(String(stage ?? '')))})" onkeydown="if(event.key==='Enter')cJfOverdue(${esc(JSON.stringify(String(stage ?? '')))})"` : ''}><span>${C_GRP[g]}</span><b>${n}</b></div>`;
@@ -6805,14 +6824,14 @@ function cJfPick(k, value, on) {
 // Q36: a column's "N overdue" shows exactly those people: the stage and the overdue filter, together.
 function cJfOverdue(stage) { C_JF = { ...C_JF_EMPTY(), stage: [stage], due: ['over'] }; C_JFOPEN = null; cDrawJourney(); }
 // the two colours of the graph (Q69): a segment opens the stage filtered to the states it stacks
-const C_ST_GROUPS = [['need', ['over', 'none'], 'Needs you'], ['track', ['today', 'due', 'sis', 'draft'], 'On track']];
+const C_ST_GROUPS = [['need', ['over', 'none'], 'Needs you'], ['track', ['today', 'due', 'sis', 'agent', 'draft'], 'On track']];
 function cJfStates(stage, k) {
   const g = C_ST_GROUPS.find((x) => x[0] === k);
   C_JF = { ...C_JF_EMPTY(), stage: [stage], due: g ? [...g[1]] : [k] }; C_JFOPEN = null; cDrawJourney();
 }
 function cJfClear() { C_JF = C_JF_EMPTY(); C_JFOPEN = null; cDrawJourney(); }
 // the State filter (Q66): the five states of the cards; "Overdue or today" was dropped earlier, it was just the two together
-const C_JF_DUE = [['over', 'Overdue'], ['today', 'Due today'], ['due', 'Planned'], ['none', 'No next step'], ['sis', 'With the SIS'], ['draft', 'Draft in the SIS']];
+const C_JF_DUE = [['over', 'Overdue'], ['today', 'Due today'], ['due', 'Planned'], ['none', 'No next step'], ['sis', 'With the SIS'], ['agent', 'Sent to agent'], ['draft', 'Draft in the SIS']];
 const cNotSaid = '\u2014';   // stands for "no value recorded" in a filter
 function cJourneyMatch(p, t, f) {
   const prog = p.programme || cNotSaid, owner = p.owner || cNotSaid, src = p.source_channel || cNotSaid;
@@ -6827,10 +6846,10 @@ function cJourneyMatch(p, t, f) {
   if (!kept('source', src)) return false;
   if (!kept('stage', cJStage(p))) return false;
   // the kind of the next step. A person with none can only match when nothing is chosen.
-  if (!kept('group', t ? (groupForAction(cTask(t.label)) || 'No group') : cSisHolds(p) ? null : 'No next step')) return false;
+  if (!kept('group', t ? (groupForAction(cTask(t.label)) || 'No group') : cHeld(p) ? null : 'No next step')) return false;
   // THE STEP ITSELF, not only its group (Admissions: the list item by item). A person with no
   // step can only match when nothing is chosen, exactly as the group filter behaves.
-  if (!kept('step', t ? cTask(t.label) : cSisHolds(p) ? null : 'No next step')) return false;
+  if (!kept('step', t ? cTask(t.label) : cHeld(p) ? null : 'No next step')) return false;
   if (!kept('due', cStepState(p, t)[0])) return false;   // the five states of the cards (Q66)
   return true;
 }
@@ -6902,7 +6921,7 @@ function cJourneyBand(everyone, taskOf, stages, exitMark, out) {
   // step, with the SIS, the order of the column's bands. The bar's height and the shared baseline stay exact; every
   // segment is a path to its people (the stage, filtered to that state). The red count that sat beside the total went
   // the way of the column pill: the overdue segment says it.
-  const ST = ['over', 'today', 'due', 'none', 'sis', 'draft'];
+  const ST = ['over', 'today', 'due', 'none', 'sis', 'agent', 'draft'];
   const cols = stages.map((st) => {
     const ps = everyone.filter((p) => cJStage(p) === st.id);
     const by = Object.fromEntries(ST.map((k) => [k, 0]));
@@ -6993,7 +7012,7 @@ const C_JCOL_SHOW = 5;
 const C_JCOLOPEN = new Set();
 function cJUrgency(t, p) {
   if (p && Number(p.sis_draft) === 1) return [4, 0];   // a draft in the SIS waits with the people the SIS holds
-  if (!t || !t.due_at) return [cSisHolds(p) ? 4 : 3, 0];   // no next step, then the people the SIS holds (Q66)
+  if (!t || !t.due_at) return [cHeld(p) ? 4 : 3, 0];   // no next step, then the people the SIS holds (Q66)
   const w = cWhenClass(t.due_at);
   return w === 'over' ? [0, -cDaysLate(t.due_at)] : w === 'today' ? [1, 0] : [2, Date.parse(cDay(t.due_at)) || 0];
 }
@@ -7272,7 +7291,7 @@ async function viewPersonC(id) {
   const next = draftNext && open ? draftNext : open
     ? (t ? `<div class="c-next"><b>Next step</b><div class="c-next-row"><span>${esc(cTask(t.label))}</span><span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span>${t.owner ? `<span class="c-gap-soft">${esc(t.owner)}</span>` : ''}</div>
         <div class="c-row-acts"><button class="btn sm" onclick="openComplete(${Number(t.id)}, ${esc(JSON.stringify(t.label))}, false, ${esc(JSON.stringify(String(p.id ?? '')))})">Done</button><button class="btn sm ghost" onclick="openReschedule(${Number(t.id)})">Move the date</button></div></div>`
-      : cSisHolds(p) ? `<div class="c-next"><b>Next step</b>${cSisHeld(p)}<div class="c-row-acts"><button class="btn sm ghost" onclick="openNewTask(${esc(JSON.stringify(String(p.id ?? '')))})">Plan a next step</button></div></div>`
+      : cHeld(p) ? `<div class="c-next"><b>Next step</b>${cHeldText(p)}<div class="c-row-acts"><button class="btn sm ghost" onclick="openNewTask(${esc(JSON.stringify(String(p.id ?? '')))})">Plan a next step</button>${cAgentHolds(p) && !cSisHolds(p) ? cAgentUndoBtn(p) : ''}</div></div>`
       : `<div class="c-next none"><b>Next step</b>No next step<div class="c-row-acts">${cChooseNext(p.id)}</div></div>`)
     : `<div class="c-next c-finished"><b>Outcome</b>${p.status === (CFG.stageRoles || {}).closed ? `<span class="c-no">✕</span>${esc(cStage(p.status))}${cTagLabel(p) ? ' · ' + esc(cTagLabel(p)) : ''}${p.closed_reason ? ' · ' + esc(p.closed_reason) : ' · <span class="c-gap">reason not recorded</span>'}${p.closed_note ? `<div class="c-evt-body">${esc(p.closed_note)}</div>` : ''}` : `<span class="c-ok">✓</span>${esc(cStage(p.status))}${p.admitted_at ? ' on ' + fmtDate(p.admitted_at) : ''}`}${t ? `
         <div class="c-still"><b>Still open</b><div class="c-next-row"><span>${esc(cTask(t.label))}</span><span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span></div>
@@ -7281,7 +7300,7 @@ async function viewPersonC(id) {
     <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1><p>${esc(cStage(p.status))} · ${esc(p.programme || 'programme not said')}${p.study_form ? ' · ' + esc(p.study_form) : ''} · ${contact || '<span class="c-gap">no email or phone recorded</span>'}</p></div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
     <div class="c-pgrid">
       <div class="c-pmain">
-        ${cLifeLine(p)}${next}
+        ${cLifeLine(p)}${next}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${tl.map((x) => (x.m ? cMailBubble(x.m, p) : ev(x.e))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}${cReplyBox(p)}</div>
@@ -9084,6 +9103,8 @@ function cNextPick(pfx, optional = false, sis = false) {
     <label class="c-np-opt"><input type="radio" name="${esc(pfx)}-np" value="follow"${optional ? '' : ' checked'} onchange="cNextPickSet(${p})"><b>Follow up</b></label>
     <input id="${esc(pfx)}-date" type="date" min="${cTodayIso()}" aria-label="Follow-up date"${optional ? ' disabled' : ''}>
     ${sis ? `<label class="c-np-opt c-np-row"><input type="radio" name="${esc(pfx)}-np" value="sis" onchange="cNextPickSet(${p})"><b>With the SIS</b></label>` : ''}
+    ${sis ? `<label class="c-np-opt"><input type="radio" name="${esc(pfx)}-np" value="agent" onchange="cNextPickSet(${p})"><b>Sent to agent</b></label>
+    <input id="${esc(pfx)}-agent" type="text" placeholder="Agent, if you know" aria-label="Which agent" disabled>` : ''}
     <label class="c-np-opt"><input type="radio" name="${esc(pfx)}-np" value="cold" onchange="cNextPickSet(${p})"><b>Cold</b></label>
     <select id="${esc(pfx)}-reason" aria-label="Why cold, if you know" hidden><option value="">No reason</option>${cColdReasons().map((r) => `<option>${esc(r)}</option>`).join('')}</select>
   </div>`;
@@ -9093,6 +9114,8 @@ function cNextPickSet(pfx) {
   const date = document.querySelector('#' + pfx + '-date'), why = document.querySelector('#' + pfx + '-reason');
   if (date) date.disabled = !on || on.value !== 'follow';
   if (why) why.hidden = !on || on.value !== 'cold';
+  const agent = document.querySelector('#' + pfx + '-agent');
+  if (agent) agent.disabled = !on || on.value !== 'agent';
 }
 // { kind: '' } nothing chosen; { kind: 'follow', due } or an error when the date is missing; { kind: 'cold', reason }
 function cNextPickRead(pfx) {
@@ -9100,11 +9123,14 @@ function cNextPickRead(pfx) {
   if (!on) return { kind: '' };
   if (on.value === 'cold') return { kind: 'cold', reason: (document.querySelector('#' + pfx + '-reason') || {}).value || '' };
   if (on.value === 'sis') return { kind: 'sis' };
+  if (on.value === 'agent') return { kind: 'agent', agent: ((document.querySelector('#' + pfx + '-agent') || {}).value || '').trim() };
   const due = (document.querySelector('#' + pfx + '-date') || {}).value || '';
   return due ? { kind: 'follow', due } : { kind: 'follow', error: 'Set the follow-up date.' };
 }
 // With the SIS: the step being done (if any) closes with how it went, the person is with the SIS
 const cGoSis = (personId, done) => post(`/api/people/${personId}/with-sis`, done || {});
+// Sent to agent: the same, and the person is marked sent to an agent (the agent's name if typed), POST /api/people/<id>/to-agent
+const cGoAgent = (personId, done) => post(`/api/people/${personId}/to-agent`, done || {});
 // Cold, from any of the four places: the person is closed as Not proceeding, tagged cold; what was planned is closed
 const cGoCold = (personId, reason, note) => post(`/api/people/${personId}/status`,
   { status: (CFG.stageRoles || {}).closed || 'Not proceeding', closedTag: 'cold', ...(reason ? { reason } : {}), ...(note ? { note } : {}) });
@@ -11317,12 +11343,13 @@ let C_DONE_PERSON = null;   // whose step Done is closing, for Cold
 async function doComplete(id, finished) {
   // the next-step choice is not in the dialog for a finished person
   const pick = finished ? { kind: '' } : cNextPickRead('c');
-  if (!finished && !pick.kind) { $('#cErr').innerHTML = '<div class="err">Choose Follow up, With the SIS or Cold.</div>'; return; }
+  if (!finished && !pick.kind) { $('#cErr').innerHTML = '<div class="err">Choose Follow up, With the SIS, Sent to agent or Cold.</div>'; return; }
   if (pick.error) { $('#cErr').innerHTML = `<div class="err">${esc(pick.error)}</div>`; return; }
   try {
     // Cold: how it went goes on the close; the step is closed with the person
     if (pick.kind === 'cold' && C_DONE_PERSON) await cGoCold(C_DONE_PERSON, pick.reason, [$('#cOut').value, $('#cNote').value].filter(Boolean).join(': '));
     else if (pick.kind === 'sis' && C_DONE_PERSON) await cGoSis(C_DONE_PERSON, { taskId: Number(id), outcome: $('#cOut').value, note: $('#cNote').value });
+    else if (pick.kind === 'agent' && C_DONE_PERSON) await cGoAgent(C_DONE_PERSON, { taskId: Number(id), outcome: $('#cOut').value, note: $('#cNote').value, agent: pick.agent });
     else await post(`/api/tasks/${id}/complete`, { outcome: $('#cOut').value, note: $('#cNote').value,
       ...(pick.kind === 'follow' ? { nextLabel: C_FOLLOW, nextDate: pick.due } : {}) });
     closeModal(); route();
@@ -11342,10 +11369,11 @@ function openNewTask(personId) {
 }
 async function doNewTask(personId) {
   const pick = cNextPickRead('t');
-  if (pick.error || !pick.kind) { $('#tErr').innerHTML = `<div class="err">${esc(pick.error || 'Choose Follow up, With the SIS or Cold.')}</div>`; return; }
+  if (pick.error || !pick.kind) { $('#tErr').innerHTML = `<div class="err">${esc(pick.error || 'Choose Follow up, With the SIS, Sent to agent or Cold.')}</div>`; return; }
   try {
     if (pick.kind === 'cold') await cGoCold(personId, pick.reason);
     else if (pick.kind === 'sis') await cGoSis(personId);
+    else if (pick.kind === 'agent') await cGoAgent(personId, { agent: pick.agent });
     else await post(`/api/people/${personId}/task`, { label: C_FOLLOW, due: pick.due });
   } catch (e) { $('#tErr').innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   closeModal();

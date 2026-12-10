@@ -121,7 +121,7 @@ function board(people, setup = {}) {
   const ctx = {
     CFG: CONFIG, C_TERMINAL: ['Admitted', 'Not proceeding'], C_JSEL: null, C_PEDIT: null, window: { matchMedia: () => ({ matches: false }) },
     C_PCOHORT: null, C_PF: { stage: '', arrived: '' }, C_OUT_TAG: null, C_OUT_REASON: null, C_OUT_FILTER: null,
-    C_JDATA: { people, taskOf: new Map(), play: false }, cSisHolds: () => false, C_JTALK: new Map(), C_JTALK_BUSY: new Set(),
+    C_JDATA: { people, taskOf: new Map(), play: false }, cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '', C_JTALK: new Map(), C_JTALK_BUSY: new Set(),
     esc: (s) => String(s ?? ''), cDay: (d) => String(d || '').slice(0, 10), fmtDate: (d) => String(d || '').slice(0, 10), cWhenClass: () => '',
     cJourneySummary: () => '<summary>', cJourneyFilters: () => '<filters>', cPoolViewSwitch: () => '<switch>', cScenes() {}, cJFlipPlay() {}, cPoolWire() {}, cJourneyMini() {},
     cJourneyCard: (p) => `<div class="c-jp" draggable="true" data-id="${p.id}">[${p.id}]</div>`, cPersonCard: (p) => `[open ${p.id}]`,

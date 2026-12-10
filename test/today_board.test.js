@@ -25,7 +25,7 @@ function board(tp = {}, data = null) {
     cWhenClass: (iso) => (iso.slice(0, 10) < TODAY ? 'over' : iso.slice(0, 10) === TODAY ? 'today' : ''),
     cDaysLate: (iso) => Math.round((Date.parse(TODAY) - Date.parse(iso.slice(0, 10))) / 86400000),
     esc: (s) => String(s ?? ''), fmtDate: (s) => String(s).slice(0, 10), cStage: (s) => s, cTask: (s) => s, cStepIcon: () => '',
-    cDay: (iso) => String(iso).slice(0, 10), cSisHolds: () => false,
+    cDay: (iso) => String(iso).slice(0, 10), cSisHolds: () => false, cHeld: () => false, cAgentHolds: () => false, cHeldText: () => '', cAgentChip: () => '',
     post: async (url, body) => { posted.push([url, body]); return {}; }, viewTodayC: async () => {}, cNavCounts: () => {}, cTodayPool: () => {},
     alert: () => {}, posted, C_TPD: data,
   };

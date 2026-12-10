@@ -22,7 +22,7 @@ const TODAY = '2026-10-07';
 
 function draw(people, taskOf, stageFilter = []) {
   const ctx = { esc: (s) => String(s ?? ''), Math, Object, C_JF: { stage: stageFilter }, cTodayIso: () => TODAY, cDay: (iso) => (iso ? String(iso).slice(0, 10) : '') };
-  vm.runInNewContext([line('const cWhenClass = '), line('const cDaysLate = '), line('const C_SIS_HOLDS = '), line('const cSisHolds = '), line('const C_ST = '),
+  vm.runInNewContext([line('const cWhenClass = '), line('const cDaysLate = '), line('const C_SIS_HOLDS = '), line('const cSisHolds = '), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '), line('const C_ST = '),
     line('const cDdMm = '), fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='), line('const C_ST_GROUPS = '), fn('function cJourneyBand('), 'this.band = cJourneyBand;'].join('\n'), ctx);
   return ctx.band(people, taskOf, STAGES, (id) => `<exit ${id}>`, { adm: 1, np: 1, admLabel: 'Admitted', npLabel: 'Not proceeding', unrecorded: 0, arrived: 9, year: 2026, play: false });
 }
@@ -65,9 +65,9 @@ test('a stage with one colour is one segment; an empty stage has none; the scale
 test('every segment is a path to its people: the stage filtered to the states it stacks; the State filter keeps its five values', () => {
   const segs = segsOf(cellOf(draw(PEOPLE, TASKS), 3));
   assert.ok(segs.every((s) => s.stage === S && s.dataSt === s.st));
-  assert.match(APP, /const C_ST_GROUPS = \[\['need', \['over', 'none'\], 'Needs you'\], \['track', \['today', 'due', 'sis', 'draft'\], 'On track'\]\];/);
+  assert.match(APP, /const C_ST_GROUPS = \[\['need', \['over', 'none'\], 'Needs you'\], \['track', \['today', 'due', 'sis', 'agent', 'draft'\], 'On track'\]\];/);
   assert.match(fn('function cJfStates('), /C_JF = \{ \.\.\.C_JF_EMPTY\(\), stage: \[stage\], due: g \? \[\.\.\.g\[1\]\] : \[k\] \}; C_JFOPEN = null; cDrawJourney\(\);/);
-  assert.match(APP, /const C_JF_DUE = \[\['over', 'Overdue'\], \['today', 'Due today'\], \['due', 'Planned'\], \['none', 'No next step'\], \['sis', 'With the SIS'\], \['draft', 'Draft in the SIS'\]\];/);
+  assert.match(APP, /const C_JF_DUE = \[\['over', 'Overdue'\], \['today', 'Due today'\], \['due', 'Planned'\], \['none', 'No next step'\], \['sis', 'With the SIS'\], \['agent', 'Sent to agent'\], \['draft', 'Draft in the SIS'\]\];/);
   assert.match(APP, /\$\{box\('due', 'State', C_JF_DUE\)\}/, 'the filter box is named for what it holds');
   assert.match(fn('function cJourneyMatch('), /if \(!kept\('due', cStepState\(p, t\)\[0\]\)\) return false;/, 'the filter reads the same state as the card');
 });

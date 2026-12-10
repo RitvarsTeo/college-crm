@@ -515,6 +515,20 @@ test('(e) Ieva 21.10: Maybe the same person and With the SIS are Academy routes 
   assert.equal(await call('/api/people/x1/maybe-same', 'academy'), 404, 'Academy reaches the route');
 });
 
+test('(e2) his picks 10.12.2026: Sent to agent and its Undo are Academy routes - the sweep reaches it; no session = 401, TC or none = 403', async (t) => {
+  const s = await startWithAreas();
+  t.after(() => { s.child.kill(); });
+  for (const p of ['/api/people/x1/to-agent', '/api/people/x1/not-agent']) {   // Sent to agent and its Undo
+    assert.ok(routePaths().includes(p), p + ' is found by the route sweep');
+    assert.equal(areaOfApi(p), 'academy');
+    const call = async (who) => (await fetch(s.base + p, { method: 'POST', redirect: 'manual',
+      headers: { origin: s.base, 'content-type': 'application/json', ...(who ? { cookie: s.cookie(who) } : {}) }, body: JSON.stringify({ agent: 'x' }) })).status;
+    assert.equal(await call(null), 401, p + ' no session');
+    for (const who of ['tc', 'none']) assert.equal(await call(who), 403, p + ' ' + who);
+    assert.equal(await call('academy'), 404, p + ' Academy reaches the route (nobody x1)');
+  }
+});
+
 test('(f) every SQL file for the shared database grants intake_app only what it names: the cards (patch 147) = one view + one function', () => {
   // 16.11.2026, his pick "A: card table (Rec.)": SELECT on intake_go.cards and EXECUTE on intake_go.card_link, nothing else;
   // anon and authenticated get nothing; the schema is not one the Data API publishes. A new grant must be added here, with its reason.

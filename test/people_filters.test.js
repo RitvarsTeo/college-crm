@@ -18,7 +18,7 @@ function sandbox() {
     esc: (s) => String(s ?? ''), channelLabel: (c) => c, CFG: { programmes: ['NAV', 'ENG'], owners: ['Admissions', 'Student Coordinator'],
       stages: [{ id: 'New', label: 'New' }, { id: 'Admitted', label: 'Admitted' }] } };
   vm.runInNewContext([line('const cWhenClass ='), line('const cNotSaid ='), line('const cTask ='), fn('function groupForAction('), line('const cDaysLate ='), line('const cDdMm ='), fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='), fn('function cJourneyMatch('), line('const C_PF_EMPTY ='),
-    line('const C_PF_DUE ='), line('const C_PF_DATA ='), line('const C_SIS_HOLDS ='), line('const cSisHolds ='), fn('function cPeopleMatch('), 'let C_PF = C_PF_EMPTY();',
+    line('const C_PF_DUE ='), line('const C_PF_DATA ='), line('const C_SIS_HOLDS ='), line('const cSisHolds ='), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '), fn('function cPeopleMatch('), 'let C_PF = C_PF_EMPTY();',
     'this.m = cPeopleMatch;'].join('\n'), ctx);
   return ctx;
 }

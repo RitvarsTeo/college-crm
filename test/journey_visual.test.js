@@ -30,6 +30,11 @@ function sandbox(today = '2026-09-28') {
   const icons = APP.slice(iconStart, APP.indexOf('\n};', iconStart) + 3);
   vm.runInNewContext(`${line('const cWhenClass =')}\n${line('const cTask =')}\n${line('const cNotePreview =')}\n${line('const cComment =')}\n${icons}\n${fn('function groupForAction(')}\n${line('const cStepIcon =')}\n${fn('function cLifeFacts(')}\n${line('const C_SIS_HOLDS =')}
 ${line('const cSisHolds =')}
+${line('const cAgentHolds = ')}
+${line('const cAgentHeld = ')}
+${line('const cHeld = ')}
+${line('const cHeldText = ')}
+${line('const cAgentChip = ')}
 ${line('const cSisHeld =')}
 ${line('const cChooseNext =')}\n${stateHelpers()}\n${fn('function cJourneyCard(')}\nthis.card = cJourneyCard;`, ctx);
   return ctx;
@@ -150,6 +155,11 @@ test('every Journey stage still appears, in the same order, with its own label',
   ctx.cPoolWire = () => {}; ctx.cJourneyMini = () => {};   // Q68: the phone strip, its own test
   vm.runInNewContext(`${line('const cWhenClass =')}\n${line('const cTask =')}\n${line('const cNotePreview =')}\n${line('const cComment =')}\n${APP.slice(iconStart, APP.indexOf('\n};', iconStart) + 3)}\n${fn('function groupForAction(')}\n${line('const cStepIcon =')}\n${fn('function cLifeFacts(')}\n${line('const C_SIS_HOLDS =')}
 ${line('const cSisHolds =')}
+${line('const cAgentHolds = ')}
+${line('const cAgentHeld = ')}
+${line('const cHeld = ')}
+${line('const cHeldText = ')}
+${line('const cAgentChip = ')}
 ${line('const cSisHeld =')}
 ${line('const cChooseNext =')}\n${line('const cPhone =')}\n${stateHelpers()}\n${cardSrc}\n${filters}\nvar cNpcChip = () => '', cNpcShown = () => false;\n${draw}\ncDrawJourney();`, ctx);
   // Q43: the header is the stage's number and name; its count is the band's (no <b>count</b> here any more)

@@ -32,7 +32,7 @@ function sandbox(filters = {}, { exits = null, all = [] } = {}) {
     line('const cTask ='), fn('function groupForAction('),
     'let C_JF = { programme: [], due: [], owner: [], source: [], stage: [], group: [] };',
     'Object.assign(C_JF, ' + JSON.stringify(filters) + ');',
-    line('const C_SIS_HOLDS ='), line('const cSisHolds ='),
+    line('const C_SIS_HOLDS ='), line('const cSisHolds ='), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '),
     'let C_JEXITS = ' + JSON.stringify(exits) + ';',
     'let C_JDATA = { people: ' + JSON.stringify(all) + ' };',
     // the band (02.10.2026): a task due 'over' is overdue here, anything else is not
@@ -170,6 +170,6 @@ test('the filter model carries step beside group, and an untouched one holds not
   assert.match(APP, /let C_JF = \{ programme: \[\], due: \[\], owner: \[\], source: \[\], stage: \[\], group: \[\], step: \[\] \}/);
   assert.match(APP, /const C_JF_EMPTY = \(\) => \(\{[^}]*step: \[\] \}\)/, 'and Clear clears it too');
   const match = APP.slice(APP.indexOf('function cJourneyMatch('), APP.indexOf('function cJourneyFilters('));
-  assert.match(match, /kept\('step', t \? cTask\(t\.label\) : cSisHolds\(p\) \? null : 'No next step'\)/,
+  assert.match(match, /kept\('step', t \? cTask\(t\.label\) : cHeld\(p\) \? null : 'No next step'\)/,
     'a person held by the SIS is not counted as having no step, same as the group rule');
 });

@@ -26,7 +26,7 @@ function band(stageFilter = []) {
   const ctx = { esc: (s) => String(s ?? ''), Math, C_JF: { stage: stageFilter }, cTodayIso: () => '2026-10-07', cDay: (iso) => String(iso).slice(0, 10),
     cWhenClass: (iso) => (iso === 'over' ? 'over' : iso === 'today' ? 'today' : '') };
   // Q66: the bar is a stack of the card states, read with the cards' own helper
-  vm.runInNewContext([line('const cDaysLate = '), line('const C_SIS_HOLDS = '), line('const cSisHolds = '), line('const C_ST = '), line('const cDdMm = '),
+  vm.runInNewContext([line('const cDaysLate = '), line('const C_SIS_HOLDS = '), line('const cSisHolds = '), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '), line('const C_ST = '), line('const cDdMm = '),
     fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='), line('const C_ST_GROUPS = '), fn('function cJourneyBand('), 'this.band = cJourneyBand;'].join('\n'), ctx);
   return ctx.band;
 }
@@ -98,7 +98,7 @@ test('clicking a column IS the board stage filter, and clicking again clears it'
 test('the board keeps exactly the chosen stage, and the other filters still combine with it', () => {
   const ctx = { CFG: CONFIG, C_SIS_HOLDS: [], cTodayIso: () => '2026-10-07', cDay: (iso) => String(iso).slice(0, 10) };
   vm.runInNewContext([line('const cNotSaid = '), line('const cTask ='), fn('function groupForAction('),
-    line('const C_SIS_HOLDS ='), line('const cSisHolds ='),
+    line('const C_SIS_HOLDS ='), line('const cSisHolds ='), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '),
     "const cWhenClass = (iso) => (iso === 'over' ? 'over' : '');",
     line('const cDaysLate ='), line('const cDdMm ='), fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='),   // Q66: the filter reads the card's state
     fn('function cJourneyMatch('), 'this.match = cJourneyMatch;'].join('\n'), ctx);

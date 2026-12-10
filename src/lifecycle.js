@@ -99,6 +99,9 @@ export const SIS_ORDER = ['registered', 'started', 'submitted', 'admitted', 'mat
 export const SIS_HOLDS = ['submitted', 'admitted', 'matriculated'];
 // 21.10.2026 (Admissions, the owner's pick A): Admissions can also say so on Done - "With the SIS" stamps sis_handoff_at,
 // and the person is with the SIS from then on, never overdue and never "no next step".
+// SENT TO AGENT (Admissions 08.12 + 10.12.2026, his pick 10.12 "Yes, build this"): Admissions forwarded the person to an
+// agent (e.g. students from India) and owes them no follow-up. Like With the SIS: never overdue, never "no next step", still in Intake.
+export const AGENT_HOLDS_SQL = '(pe.agent_at IS NOT NULL)';
 export const SIS_HOLDS_SQL = `(pe.sis_handoff_at IS NOT NULL OR (pe.first_channel = 'sis' AND EXISTS (SELECT 1 FROM sis_applicants sa
   WHERE sa.person_id = pe.id AND sa.status IN ('${SIS_HOLDS.join("','")}'))))`;
 // A DRAFT IN THE SIS (Admissions 26.10.2026, the owner's pick B; reshaped 11.11.2026 with his "Yes, build it" for the
