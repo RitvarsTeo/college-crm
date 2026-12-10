@@ -75,10 +75,10 @@ export async function followUpAfterReply(db, personId, sentAt, at = nowIso()) {
 }
 
 /** Pick 1: a waiting email card edu@ answered becomes a lead by itself: onto the known person, else a new one. */
-export async function processCard(db, card, sentAt, at = nowIso()) {
+export async function processCard(db, card, sentAt, at = nowIso(), { note = null } = {}) {
   const known = card.person_id || await activePersonFor(db, { email: card.contact_email });
   const interest = (await db.prepare(`SELECT value FROM field_values WHERE inbound_id = ? AND field = 'interest' ORDER BY id DESC`).get(card.id) || {}).value;
-  const base = { qualification: 'lead', by: BY, note: `${FROM_EMAIL(sentAt)}: edu@ replied`,
+  const base = { qualification: 'lead', by: BY, note: `${FROM_EMAIL(sentAt)}: ${note || 'edu@ replied'}`,
     confirmFields: interest ? ['interest'] : [] };   // pick 3: the programme the email names
   const withStep = async (pid) => (pid && await openTasks(db, pid) ? {} : { nextAction: FOLLOW_UP, nextActionDue: plusDays(sentAt, SILENCE_DAYS) });
   let r = await qualify(db, card.id, known ? { ...base, personId: known, ...(await withStep(known)) } : { ...base, createPerson: true, ...(await withStep(null)) });
@@ -161,6 +161,41 @@ export async function afterOurReply(db, { inboundId = null, personId = null, sen
   const stage = await stageFromMail(db, pid, 'Contacted', { emailAt: sentAt, why: 'We replied.', at });
   const step = await followUpAfterReply(db, pid, sentAt, at);
   return { done: true, personId: pid, processed, stage, step, closed };
+}
+
+// ------------------------------------------------------- sent to agent --
+// SENT TO AGENT (his picks 10.12.2026 "Yes, build this" and "Yes, build 222"). One place marks a person sent to an agent:
+// the Done answer (src/server.js /to-agent) and the forward to the agent (afterForwardToAgent). Every open step closes as
+// "Sent to agent", agent_at + agent_name are set, one History line. The person keeps their stage (never Not proceeding).
+export async function markSentToAgent(db, personId, { agent = null, by = BY, at = nowIso(), origin = MANUAL, why = '' } = {}) {
+  if (!personId) return { marked: false };
+  for (const t of await db.prepare('SELECT id FROM tasks WHERE person_id = ? AND done_at IS NULL').all(personId)) {
+    await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(at, 'Sent to agent', t.id);
+  }
+  await db.prepare('UPDATE people SET agent_at = ?, agent_name = ? WHERE id = ?').run(at, agent || null, personId);
+  await logEvent(db, { personId, kind: 'status', direction: 'note', at, origin, actor: by,
+    subject: 'Sent to agent', body: [agent ? `Agent: ${agent}` : '', why].filter(Boolean).join(' · ') });
+  return { marked: true };
+}
+
+/** 222 (HIS RULE 08.12.2026): edu@ forwarded the conversation to the agent -> the person is Sent to agent by itself. A card
+ *  still waiting becomes their lead first (the forward is a person's decision that this is a student); no follow-up step. */
+export async function afterForwardToAgent(db, { inboundId = null, personId = null, sentAt, agent, at = nowIso() } = {}) {
+  if (!sentAt || !agent) return { done: false };
+  let pid = personId || null;
+  if (inboundId) {
+    const card = await db.prepare('SELECT id, state, channel, person_id, contact_email, received_at FROM inbound WHERE id = ?').get(Number(inboundId));
+    if (card && card.person_id) pid = pid || card.person_id;
+    else if (card && card.state === 'new' && EMAIL.includes(card.channel) && Date.parse(sentAt) > Date.parse(card.received_at)) {
+      const r = await processCard(db, card, sentAt, at, { note: `forwarded to the agent (${agent.name || 'agent'})` });
+      if (r.personId) pid = r.personId;
+    }
+  }
+  if (!pid) return { done: false };
+  const p = await db.prepare('SELECT agent_at FROM people WHERE id = ?').get(pid);
+  if (p && p.agent_at) return { done: false, personId: pid, why: 'already sent to an agent' };
+  await markSentToAgent(db, pid, { agent: agent.name || null, by: BY, at, origin: AUTOMATIC, why: `forwarded ${dm(sentAt)} - set by Intake` });
+  return { done: true, personId: pid };
 }
 
 /** Called when a known person's email lands on their profile: after a reply of ours, they wrote back -> Follow-up. */

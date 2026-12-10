@@ -1010,6 +1010,15 @@
     "ownAddresses": [
       "edu@novikontas.org"
     ],
+    "otherDivision": {
+      "addresses": [
+        "training@novikontas.org"
+      ],
+      "why": "Another division's mail: To training@, edu@ only in Cc",
+      "_note": "patch 222 (HIS RULE 08.12.2026, his pick 10.12.2026 'Yes, build 222'): mail To another division with edu@ only in Cc never reaches the Academy Inbox; set aside as Not a prospective student, Bring back stays"
+    },
+    "agents": [],
+    "_agents": "patch 222 (his pick 10.12.2026 'Yes, build 222'): edu@ forwarding a conversation to one of these addresses marks the person Sent to agent by itself. Each entry { \"address\": ..., \"name\": ... }. Empty until Admissions gives the agents' addresses; any forward is still never counted as 'we replied'.",
     "hiddenCopy": {
       "addressedTo": [
         "edu@novikontas.org",

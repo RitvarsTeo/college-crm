@@ -13,7 +13,7 @@
 //
 // Neither poller runs while its channel is off, and off is the default.
 
-import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
+import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine, asideAnsweredWithInfo } from './intake.js';
 import * as staffMail from './staffmail.js';
 import { closeAnswered, closeOnFinish, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
@@ -922,7 +922,8 @@ export async function syncGmail(db, { now = new Date(), env = process.env, fetch
     const rules = copy ? { filterWhy: TILDA_COPY_WHY, studyRule: false }
       : labelled || tilda ? { noFilter: true }
       : { filterWhy: emailFilterWhy(it.email), studyRule: true, listHeaders: shaped.listHeaders || null,
-        recipients: Array.isArray(shaped.recipients) ? shaped.recipients : null };   // 08.12.2026 hidden copy = aside
+        recipients: Array.isArray(shaped.recipients) ? shaped.recipients : null,     // 08.12.2026 hidden copy = aside
+        toOnly: Array.isArray(shaped.toOnly) ? shaped.toOnly : null };               // 10.12.2026 patch 222: To another division
     const r = await receive(db, { ...it, source: mode === 'live' ? 'provider' : 'simulated', ...rules,
       attachTo: await activePersonFor(db, it.email), joinOpenSender: true });
     if (labelled) out.labelled = (out.labelled || 0) + 1;
@@ -1040,6 +1041,11 @@ export async function syncSent(db, { now = new Date(), env = process.env, fetchI
   for (const m of got.items || []) {
     const r = await recordSentMail(db, m, { at });
     if (r.stored) res.stored++; else if (r.repeat) res.repeat++; else res.skipped++;
+  }
+  // patch 222: answered with information, no write-back in seven days -> set aside by itself (src/intake.js)
+  if (got.ok) {
+    try { res.answeredAside = (await asideAnsweredWithInfo(db, { now })).setAside; }
+    catch (e) { res.answeredAsideError = String(e && e.message || e).slice(0, 200); }
   }
   // done: the bookmark is now; more left: up to the last message read (oldest first), so the next run carries on from there;
   // a refusal: unchanged, so the refused message is asked again

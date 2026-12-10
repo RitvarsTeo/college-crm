@@ -2831,12 +2831,7 @@ const handleRequest = async (req, res) => {
         await db.prepare('UPDATE people SET last_contact_at = ? WHERE id = ?').run(now, id);
         await advanceStatus(id, t.label, now);
       }
-      for (const t of await db.prepare('SELECT id FROM tasks WHERE person_id = ? AND done_at IS NULL').all(id)) {
-        await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ?').run(now, 'Sent to agent', t.id);
-      }
-      await db.prepare('UPDATE people SET agent_at = ?, agent_name = ? WHERE id = ?').run(now, agent, id);
-      await logEvent(db, { personId: id, kind: 'status', direction: 'note', at: now, origin: MANUAL, actor: by,
-        subject: 'Sent to agent', body: agent ? `Agent: ${agent}` : '' });
+      await mailAuto.markSentToAgent(db, id, { agent, by, at: now, origin: MANUAL });   // src/mailauto.js: the one place that marks it
       return json(res, 200, { ok: true, person: await personRow(id, by) });
     }
     // UNDO SENT TO AGENT (his pick 10.12.2026 "Yes, add undo"): the mark goes, with a History line. Closed steps stay closed (they

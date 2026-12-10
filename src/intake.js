@@ -22,7 +22,7 @@ import { rangesSql } from './yearscope.js';
 import { markFor, markedWhy, contactKeys, MARKS, phoneThread, emailKey } from './phonefilter.js';
 import { emailBodyFor, isEmailChannel, cleanEmailBody, emailShown } from './emailtext.js';
 import { n3Names } from './n3dir.js';
-import { afterOurReply, afterTheirAnswer, linkThreadMail } from './mailauto.js';   // Academy email automation (24.11.2026)
+import { afterOurReply, afterTheirAnswer, linkThreadMail, afterForwardToAgent } from './mailauto.js';   // Academy email automation (24.11.2026)
 
 // the email automation never stops mail from being stored: a failure there is logged and the mail is kept
 async function automation(what, fn) {
@@ -369,6 +369,13 @@ export async function receive(db, item) {
   // or the same sender, above); one that is already a lead puts it on that person's History; otherwise the rule reads it.
   let attachTo = item.attachTo || null;
   if (item.studyRule && !item.noFilter && !read.junk && !filterWhy && !attachTo) {
+    // patch 222: they wrote back in a conversation Intake set aside as answered with information -> that card comes back
+    // to the Inbox and takes this message as a line (the join just below)
+    if (item.threadKey) {
+      const answered = await db.prepare(`SELECT id FROM inbound WHERE channel = ? AND thread_key = ? AND state = 'filtered'
+        AND archive_reason = ? ORDER BY id DESC`).get(item.channel, item.threadKey, ANSWERED_INFO_REASON);
+      if (answered) await bringBack(db, Number(answered.id), { by: 'Intake', at });
+    }
     const home = item.threadKey ? await db.prepare(`SELECT id, body, state, person_id FROM inbound WHERE channel = ?
       AND thread_key = ? AND state IN ('new', 'qualified') ORDER BY id DESC`).get(item.channel, item.threadKey) : null;
     if (home && home.state === 'new') {
@@ -380,7 +387,7 @@ export async function receive(db, item) {
     }
     if (home && home.person_id) attachTo = home.person_id;
     // 20.10.2026: an agency or authority, then a newsletter or mass mail, then the study reading (emailRuleWhy below)
-    else filterWhy = hiddenCopyWhy(item.recipients) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
+    else filterWhy = hiddenCopyWhy(item.recipients) || otherDivisionWhy(item.toOnly) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
       // patch 221 (his pick 04.12.2026 "Fix it now"): an outside person whose mail shows study signals is never set aside by
       // the study reading alone; it goes to the Inbox. Agencies, mass mail, marks and the filters above keep their say.
       || studyWhyFor(item.email, item.body);
@@ -432,7 +439,7 @@ export async function receive(db, item) {
     // A hidden copy (08.12.2026) is set aside as what it is, Not a prospective student; Bring back works as for any filter.
     await db.prepare(`UPDATE inbound SET archive_reason = ?,
       archive_note = ?, processed_by = 'machine', processed_at = ? WHERE id = ?`)
-      .run(isHiddenCopyWhy(filterWhy) ? HIDDEN_COPY_REASON : 'Filtered automatically', filterWhy, at, id);
+      .run(isHiddenCopyWhy(filterWhy) || isOtherDivisionWhy(filterWhy) ? HIDDEN_COPY_REASON : 'Filtered automatically', filterWhy, at, id);
   }
 
   const stamp = db.prepare(`INSERT INTO field_values
@@ -1136,6 +1143,21 @@ export async function messagesFor(db, personId) {
 // exactly one person whose own address it went to. Anything else (a supplier, a colleague, a newsletter) is never
 // stored. A repeat (the same Gmail id) adds nothing. The first reply in a waiting or qualified card's conversation also
 // becomes its first reply time (the same rule as the reply read, recordReplyRead).
+// A FORWARD IS NEVER "WE REPLIED" (patch 222, HIS RULE 08.12.2026). edu@ passing the conversation on - "Fwd:" / "Pārsūt:"
+// in the subject, or sent only to our own addresses (a colleague, the agent) - stays in the conversation, but it is not a
+// reply: no first-reply time, no lead, no stage, no step. A forward to an agent in emailFilter.agents marks the person Sent
+// to agent by itself (src/mailauto.js afterForwardToAgent). The agents' addresses come from Admissions.
+const FORWARD_SUBJECT = /^\s*(fwd?|fw|wg|tr|pārs(ūt(īts|it)?)?|pars(ut)?|перес\S*)\s*:/i;
+export function isForward({ subject, to }) {
+  if (FORWARD_SUBJECT.test(String(subject || ''))) return true;
+  const list = (to || []).filter(Boolean);
+  return list.length > 0 && list.every((a) => isOwnAddress(a));
+}
+export function agentFor(addresses, cfg = CFG.emailFilter && CFG.emailFilter.agents) {
+  const list = (Array.isArray(cfg) ? cfg : []).filter((a) => a && a.address);
+  const to = (addresses || []).map((a) => String(a).trim().toLowerCase());
+  return list.find((a) => to.includes(String(a.address).trim().toLowerCase())) || null;
+}
 export async function recordSentMail(db, m, { at = nowIso() } = {}) {
   if (!m || !m.id || !m.sentAt) return { stored: false, why: 'unusable' };
   const have = await db.prepare('SELECT id FROM mail_sent WHERE external_id = ?').get(String(m.id));
@@ -1162,6 +1184,12 @@ export async function recordSentMail(db, m, { at = nowIso() } = {}) {
   await db.prepare(`INSERT INTO mail_sent (external_id, thread_key, sent_at, from_name, to_email, subject, body, attachments, person_id, inbound_id, stored_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(String(m.id), m.threadId || null, m.sentAt, m.fromName || null, toEmail || to[0] || null,
     m.subject ? String(m.subject).slice(0, 500) : null, m.body || null, JSON.stringify(m.attachments || []), personId, row ? Number(row.id) : null, at);
+  if (isForward({ subject: m.subject, to: m.to })) {
+    const agent = agentFor(m.to);
+    const fw = agent ? await automation('forward to the agent', () => afterForwardToAgent(db, { inboundId: row ? Number(row.id) : null, personId, sentAt: m.sentAt, agent })) : null;
+    return { stored: true, forward: true, agent: agent ? agent.name || 'agent' : null,
+      personId: (fw && fw.personId) || personId, inboundId: row ? Number(row.id) : null };
+  }
   if (row && !row.first_reply_at && REPLY_STATES.includes(row.state) && Date.parse(m.sentAt) > Date.parse(row.received_at)) {
     await recordReplyRead(db, { id: row.id, sentAt: m.sentAt, checkedAt: at, personId: row.person_id });
   }
@@ -1693,6 +1721,19 @@ export function hiddenCopyWhy(recipients, cfg = CFG.emailFilter && CFG.emailFilt
   return ours.some((a) => to.includes(a)) ? null : cfg.why;
 }
 export const isHiddenCopyWhy = (why, cfg = CFG.emailFilter && CFG.emailFilter.hiddenCopy) => Boolean(cfg && why && why === cfg.why);
+// ANOTHER DIVISION'S MAIL (patch 222, HIS RULE 08.12.2026 "training@ mail never Academy", his pick 10.12.2026): mail written
+// To an address of another division (training@) with edu@ only in Cc is that division's, set aside here as "Not a
+// prospective student" (Bring back stays, and edu@ answering a willing student still brings it back). edu@ (or info@) in
+// To = ours, as before. No To line known (null) = no ruling.
+export function otherDivisionWhy(toOnly, cfg = CFG.emailFilter && CFG.emailFilter.otherDivision, ours = CFG.emailFilter && CFG.emailFilter.hiddenCopy) {
+  if (!Array.isArray(toOnly) || !cfg) return null;
+  const to = toOnly.map((a) => String(a).toLowerCase().trim());
+  const mine = ((ours && ours.addressedTo) || []).map((a) => String(a).toLowerCase().trim());
+  if (mine.some((a) => to.includes(a))) return null;
+  const theirs = (cfg.addresses || []).map((a) => String(a).toLowerCase().trim()).filter(Boolean);
+  return theirs.some((a) => to.includes(a)) ? cfg.why : null;
+}
+export const isOtherDivisionWhy = (why, cfg = CFG.emailFilter && CFG.emailFilter.otherDivision) => Boolean(cfg && why && why === cfg.why);
 
 export function agencyWhy(address, cfg = CFG.emailFilter) {
   const domain = String(address || '').toLowerCase().trim().split('@')[1] || '';
@@ -1806,6 +1847,34 @@ export async function setAsideByMachine(db, id, { note, by, at = nowIso() }) {
   await db.prepare(`INSERT INTO inbound_history (inbound_id, action, at, actor, reason, note)
     VALUES (?, 'set_aside', ?, ?, 'Filtered automatically', ?)`).run(id, at, by, note);
   return true;
+}
+
+// ANSWERED WITH INFORMATION (patch 222, HIS RULE 08.12.2026, his pick 10.12.2026 "Yes, build 222"): a waiting email card
+// edu@ answered, from nobody in Intake, where they have not written back in seven days, is set aside by itself as
+// "Answered with information" - not a lead, not a reject. If they write again in that conversation the card comes back to
+// the Inbox with their new message (receive() below the edu@ rule), and Bring back works as on any set-aside card.
+export const ANSWERED_INFO_REASON = 'Answered with information';
+export const ANSWERED_INFO_DAYS = 7;
+export async function asideAnsweredWithInfo(db, { now = new Date(), days = ANSWERED_INFO_DAYS, apply = true } = {}) {
+  const at = now.toISOString();
+  const before = new Date(now.getTime() - days * 86400000).toISOString();
+  const rows = await db.prepare(`SELECT i.id, i.first_reply_at FROM inbound i
+    WHERE i.channel IN ('gmail', 'email') AND i.state = 'new' AND i.person_id IS NULL
+      AND i.first_reply_at IS NOT NULL AND i.first_reply_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM inbound_line l WHERE l.inbound_id = i.id AND l.kind <> 'reply' AND l.received_at > i.first_reply_at)
+    ORDER BY i.id`).all(before);
+  if (!apply) return { would: rows.map((r) => Number(r.id)) };
+  let n = 0;
+  for (const r of rows) {
+    const note = `We answered ${localDate(r.first_reply_at).slice(8, 10)}.${localDate(r.first_reply_at).slice(5, 7)}; no answer from them in ${days} days`;
+    const done = await db.prepare(`UPDATE inbound SET state = 'filtered', archive_reason = ?, archive_note = ?, processed_by = 'machine',
+      processed_at = ? WHERE id = ? AND state = 'new' AND person_id IS NULL`).run(ANSWERED_INFO_REASON, note, at, r.id);
+    if (!((done && (done.changes ?? done.rowCount)) > 0)) continue;
+    await db.prepare(`INSERT INTO inbound_history (inbound_id, action, at, actor, reason, note)
+      VALUES (?, 'set_aside', ?, 'Intake', ?, ?)`).run(r.id, at, ANSWERED_INFO_REASON, note);
+    n++;
+  }
+  return { setAside: n };
 }
 
 export const EMAIL_RULE_NOTE = 'one-off: the email rule over the waiting email cards (16.10.2026)';
