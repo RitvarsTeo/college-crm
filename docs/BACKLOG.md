@@ -34,6 +34,14 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   Sent to agent by itself; a forward is never "we replied"; answered with information and no write-back = set aside by
   itself; mail To training@ with edu@ only in Cc never reaches Academy; a list of Intake's own decisions with Undo. Dry run
   on real mail before release.
+- `BUILT` 10.12.2026 bcf1dc8 (not yet released): forward is never a reply; forward to an agent in emailFilter.agents =
+  Sent to agent (list empty until Admissions gives the addresses); To training@ + Cc edu@ set aside; answered with
+  information, quiet 7 days, set aside, a write-back brings it back. Production dry run: 21 forwards had counted as replies
+  since 10.11 (4 became people); 0 cards to set aside today.
+- `DONE` 10.12.2026 Rahul marked Sent to agent (Vinu) on production, his pick "Yes, mark Rahul"; backup + read back.
+- `DECIDED` HIS PICK 10.12.2026 "A: By Intake tab" (pictures _pictures/2026-12-10_agent/decisions_A/B): the list of
+  Intake's own decisions is a third Inbox tab next to Waiting / Handled - every automatic decision (set aside, made a
+  lead, Sent to agent, step closed, stage moved), filter by What and Week, each with Undo or Bring back.
 - `DECIDED` HIS ANSWER 08.12.2026 "It has to have a smart process behind it": a lead made from an
   edu@ reply needs a smarter process than "the sorting said lead". Options shown as pictures first.
 - `DECIDED` HIS RULE 08.12.2026 "Intake needs to automate this process!": patch 222 decides by itself, no clicks for
