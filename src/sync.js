@@ -564,6 +564,21 @@ async function sisWithdrawn(db, personId, rows, at) {
   return true;
 }
 
+// IEVA WINS (his pick 10.12.2026): an OLD matriculation = one the SIS dates (its own admission date, else the submit date;
+// never a hand-typed record's date, src/sisdates.js) in a calendar year (Riga) before the year of `at`.
+export function oldMatriculation(r, at) {
+  if (!r || r.status !== 'matriculated') return false;
+  const d = sisAdmissionDate([r]);
+  return Boolean(d) && localDate(d).slice(0, 4) < localDate(at).slice(0, 4);
+}
+// A STAGE SET BY HAND: the person's latest stage change was made by a member of staff, not by the SIS, Intake or the machine.
+const MACHINE_ACTORS = ['SIS', 'Intake', 'machine', 'system'];
+export async function stageSetByHand(db, personId) {
+  const e = await db.prepare(`SELECT actor, origin FROM events WHERE person_id = ? AND kind = 'status'
+    ORDER BY occurred_at DESC, id DESC`).get(personId);
+  return Boolean(e && e.origin === MANUAL && e.actor && !MACHINE_ACTORS.includes(e.actor));
+}
+
 const fullName = (r) => [r.given_name, r.family_name].filter(Boolean).join(' ') || null;
 
 function sisSentence(r) {
@@ -586,14 +601,19 @@ async function applyToPerson(db, reference, personId, at, stats) {
   // New while the SIS only says registered (Ritvars, 30.09.2026); a known lead keeps the 29.09 path.
   const order = STAGE_ORDER();
   const who = await db.prepare('SELECT first_channel FROM people WHERE id = ?').get(personId);
+  // IEVA WINS (his pick 10.12.2026, Andrey Kinal): a matriculation the SIS dates before this intake year never moves a stage
+  // staff set by hand (a former student coming back). It still links, dates and shows on the timeline.
+  const byHand = await stageSetByHand(db, personId);
+  const counts = (r) => !(byHand && oldMatriculation(r, at));
   let target = null;
   for (const r of rows) {
     if (r.status === 'registered' && who && who.first_channel === 'sis') continue;
+    if (!counts(r)) continue;
     const t = SIS_STAGE[r.status];
     if (t && (target === null || order.indexOf(t) > order.indexOf(target))) target = t;
   }
-  const admittedAt = target === 'Admitted' ? sisAdmissionDate(rows) : null;
-  const overClosed = rows.some((r) => SIS_WINS_OVER_CLOSED.includes(r.status));
+  const admittedAt = target === 'Admitted' ? sisAdmissionDate(rows.filter(counts)) : null;
+  const overClosed = rows.some((r) => counts(r) && SIS_WINS_OVER_CLOSED.includes(r.status));
   const moved = await advanceTo(db, personId, target, at, 'from the SIS: ' + rows.map(sisSentence).join('; '), admittedAt, { overClosed });
   if (moved) stats.moved++;
   if (await sisProgramme(db, personId, rows, at)) stats.programme = (stats.programme || 0) + 1;
