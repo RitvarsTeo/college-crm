@@ -391,7 +391,11 @@ export async function receive(db, item) {
     }
     if (home && home.person_id) attachTo = home.person_id;
     // 20.10.2026: an agency or authority, then a newsletter or mass mail, then the study reading (emailRuleWhy below)
-    else filterWhy = hiddenCopyWhy(item.recipients) || otherDivisionWhy(item.toOnly) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
+    // HIS PICK 10.12.2026 "Study check first (Recommended)": a hidden copy (edu@ in BCC) whose sender's own text shows study
+    // signals (patch 221's check, no extra call) stays in the Inbox - a student writing to several schools at once; only a
+    // hidden copy WITHOUT study signals is set aside as Not a prospective student. The other filters still have their say.
+    else filterWhy = (hiddenCopyWhy(item.recipients) && !studySignalsFromOutside(item.email, item.body, undefined, { hiddenCopy: true }) ? hiddenCopyWhy(item.recipients) : null)
+      || otherDivisionWhy(item.toOnly) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
       // patch 221 (his pick 04.12.2026 "Fix it now"): an outside person whose mail shows study signals is never set aside by
       // the study reading alone; it goes to the Inbox. Agencies, mass mail, marks and the filters above keep their say.
       || studyWhyFor(item.email, item.body);
@@ -1771,11 +1775,14 @@ export function emailRuleWhy({ email = null, headers = null, text = '' } = {}) {
 // mail aside. Forward only: rows already set aside stay as they are.
 const NOT_A_PERSON_DOMAINS = ['google.com', 'docs.google.com'];
 const STRONG_STUDY_SIGNAL = /programme |study intent|education background| question/;
-export function studySignalsFromOutside(email, body, cfg = CFG.emailFilter) {
+// a hidden copy (his pick 10.12.2026 "Study check first") needs more than a question: a sales offer that mentions prices
+// reads as "a tuition question", so it needs a programme, study intent or education background
+const HIDDEN_COPY_STUDY_SIGNAL = /programme |study intent|education background/;
+export function studySignalsFromOutside(email, body, cfg = CFG.emailFilter, { hiddenCopy = false } = {}) {
   const address = String(email || '').toLowerCase().trim(), domain = address.split('@')[1] || '';
   if (!domain) return false;
   const why = extractFrom({ channel: 'gmail', text: emailNewText(String(body || '')) }).why;
-  if (!/^found /.test(why) || !STRONG_STUDY_SIGNAL.test(why)) return false;
+  if (!/^found /.test(why) || !(hiddenCopy ? HIDDEN_COPY_STUDY_SIGNAL : STRONG_STUDY_SIGNAL).test(why)) return false;
   if (isOwnAddress(address)) return false;
   const own = ((cfg && cfg.internalDomains) || []).map((d) => String(d).toLowerCase());
   if ([...own, ...NOT_A_PERSON_DOMAINS].some((d) => domain === d || domain.endsWith('.' + d))) return false;
