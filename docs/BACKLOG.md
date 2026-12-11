@@ -58,6 +58,9 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
   shows study signals stays in the Academy Inbox (a student writing to several schools at once); only a hidden copy
   without them is set aside as Not a prospective student. Checked against the Admissions and management feedback of
   10.12 (filter first, automatic, follow every prospective student to application).
+- `BUILT` 11.12.2026 Next step dialog Save (Admissions report, Journey > List > Choose next step > With the SIS): an
+  override from 28.09 replaced the dialog's save with one reading fields the dialog lost on 12.10, so Save stopped before
+  any request for every choice. The override is removed; test/next_step_dialog_save_2026_12_11.test.js.
 - `LIVE` release 236 (production c36cbe1, 10.12.2026 16:11): patch 221's study check (studySignalsFromOutside) runs on hidden copies before
   setting them aside, needing a programme, study intent or education background (a price question alone reads as a
   tuition question, so sales offers would pass). No screen change, no extra database or network call;

@@ -8070,15 +8070,12 @@ async function viewFeedbackC() {
 }
 
 // ---------------------------------------------------------------- C OVERRIDES
-// Two classic functions redraw a classic screen when they finish. In C they redraw
-// whatever screen you are on, so planning a step from a list keeps you on the list,
-// and a lead saved from the Inbox comes back to the Inbox.
+// Classic functions redraw a classic screen when they finish. In C they redraw
+// whatever screen you are on, and a lead saved from the Inbox comes back to the Inbox.
+// 11.12.2026: the doNewTask override that stood here read the old #tLabel / #tDate fields, which the
+// Next step dialog lost on 12.10 (Q86), so Save there threw before any request. doNewTask itself
+// already stays on the screen it was planned from, so the override is gone.
 if (UI === 'c') {
-  // eslint-disable-next-line no-func-assign
-  doNewTask = async (personId) => {
-    await post(`/api/people/${personId}/task`, { label: $('#tLabel').value, due: $('#tDate').value });
-    closeModal(); route();
-  };
   // doQualify, cSetAside and the marks end with viewInbox(); in C that is the Inbox screen.
   // eslint-disable-next-line no-func-assign
   viewInbox = () => viewLeadsC();
