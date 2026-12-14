@@ -159,8 +159,9 @@ export async function myList(db, code, editor = '') {
   for (const g of list) for (const p of g.people) p.likely = likely({ company: g.name, email: p.email }, code);
   for (const x of P.passedToYou) x.likely = likely({ company: x.company, email: x.email }, code);
   // the shared list: everyone's waivers; the one most likely to know a person sees "You most likely know him"
-  // DON'T INVITE on the shared list (his pick 14.12.2026): hidden for this owner only, kept as his own 'hide:<id>' row among the picks read above
-  const shared = Wv.list.filter((x) => !picks.has('hide:' + x.id)).map((x) => ({ ...x, mine: x.from === code, likelyYou: x.from !== code && likely({ company: x.company, email: x.email }, x.from)[0] === code }));
+  // DON'T INVITE on the shared list (his pick 14.12.2026): hidden for this owner only, kept as his own 'hide:<id>' row among the picks read above;
+  // the page leaves them out unless Show hidden is on (HIS PLAN 14.12.2026 step 3: Aleksejs goes through every waiver himself)
+  const shared = Wv.list.map((x) => ({ ...x, hidden: picks.has('hide:' + x.id), mine: x.from === code, likelyYou: x.from !== code && likely({ company: x.company, email: x.email }, x.from)[0] === code }));
   return { code, name: (S2().find((s) => s.code === code) || {}).name || code, people: all.length, companies: list.length, passedToYou: P.passedToYou, shared,
     owners: S2().map((s) => ({ code: s.code, name: s.name || s.code })),
     figures: { todo: all.filter((p) => !p.decision && !theirNo.has(p)).length, invite: all.filter((p) => p.decision === 'invite').length,

@@ -2991,6 +2991,22 @@ const handleRequest = async (req, res) => {
       if (r.error) return json(res, 400, r);
       return json(res, 200, { ok: true, ...r });
     }
+    // LAST CALL (HIS PLAN 14.12.2026; src/tcgopass.js lastCall). Admins only. GET is the DRY RUN: every director with something open,
+    // his counts and the email word for word (?view=html reads as a page); nothing is sent. POST {"send": true} sends, only on the
+    // owner's word "sūti", each director at most once.
+    if (p === '/api/admin/tc/go/last-call' && (req.method === 'GET' || req.method === 'POST')) {
+      const admin = await adminOf(req);
+      if (!admin) return refuseNotAdmin(res);
+      const b = req.method === 'POST' ? await body(req) : {};
+      const open = (code) => tcmylist.openCounts(db, code);
+      const send = req.method === 'POST' && b.send === true ? (await import('../lib/notify.js')).sendMail : null;
+      const r = await tcgopass.lastCall(db, open, send ? (mail) => send(db, mail) : null);
+      if (req.method === 'GET' && url.searchParams.get('view') === 'html') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(tcgopass.lastCallPage(r, htmlEscape));
+      }
+      return json(res, 200, { ok: true, ...r });
+    }
     // THE TILDA CARDS ALREADY WAITING (patch 190, one-off; src/sync.js rereadTildaCards). Admins only. GET is the PREVIEW:
     // card numbers, nothing changes. POST {"apply": true} reads each again from edu@ and files the form as a proper card.
     if (p === '/api/admin/inbox/tilda-reread' && (req.method === 'GET' || req.method === 'POST')) {

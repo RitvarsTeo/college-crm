@@ -21,7 +21,7 @@ const plain = (x) => JSON.parse(JSON.stringify(x));   // out of the vm's realm
 function page(refuse = {}) {
   const a = APP.indexOf('const TCML_ALREADY ='), b = APP.indexOf('\n}\n', APP.indexOf('async function tcMlBulkRun(')) + 3;
   const calls = [], asked = [];
-  const T_ML = { code: 'Marcis', demo: false, dirty: false, tick: new Set(), wtick: new Set(), ctick: new Set(), undo: [], W: { out: [] }, base: { groups: [], owners: [], shared: [] } };
+  const T_ML = { code: 'Marcis', demo: false, dirty: false, tick: new Set(), wtick: new Set(), ctick: new Set(), ptick: new Set(), undo: [], W: { out: [] }, base: { groups: [], owners: [], shared: [] } };
   const ctx = { T_ML, calls, asked, tcN: String, esc: String, mlClone: (x) => JSON.parse(JSON.stringify(x)),
     mlApply: (W, act) => ({ ...W, out: [...W.out, act.id] }), tcMlMarkDirty: () => { T_ML.dirty = true; },
     tcMlAsk: (title, line, yes, onYes) => { asked.push(title); onYes(); },
@@ -108,8 +108,10 @@ test("the server: Don't invite on the shared list hides the person for the press
   assert.equal((await ml.myList(db, 'AB')).shared.length, 2);
   await pass.hide(db, 'JS', id, 'Jānis');
   await pass.hide(db, 'JS', id, 'Jānis');   // twice is harmless
-  assert.deepEqual((await ml.myList(db, 'JS')).shared.map((x) => x.id), [id2], 'hidden for the presser, "Shared list · N" drops');
-  assert.deepEqual((await ml.myList(db, 'AB')).shared.map((x) => x.id).sort(), [id, id2].sort(), 'still there for another owner');
+  // since HIS PLAN 14.12 step 3 the server sends his hidden ones flagged; the page leaves them out unless Show hidden is on
+  assert.deepEqual((await ml.myList(db, 'JS')).shared.filter((x) => !x.hidden).map((x) => x.id), [id2], 'hidden for the presser, "Shared list · N" drops');
+  assert.deepEqual((await ml.myList(db, 'JS')).shared.filter((x) => x.hidden).map((x) => x.id), [id], 'flagged, for Show hidden');
+  assert.deepEqual((await ml.myList(db, 'AB')).shared.filter((x) => !x.hidden).map((x) => x.id).sort(), [id, id2].sort(), 'still there for another owner');
   assert.equal((await pass.take(db, 'AB', id, 'Aleksejs')).to, 'AB', 'and he can take him');
   assert.equal((await ml.myList(db, 'AB')).people, 1);
   const hides = await db.prepare("SELECT sender, decision FROM tc_go_company_picks WHERE company_key LIKE 'hide:%'").all();
@@ -137,7 +139,7 @@ function coPage() {
     { key: 'b', name: 'Beta Example', noBy: [], people: [{ id: 3 }] },
     { key: 'c', name: 'Gamma Example', noBy: ['Jānis Sticenko'], people: [{ id: 4 }] },
     { key: 'd', name: 'Delta Example', noBy: [], people: [{ id: 5 }] } ] };
-  const T_ML = { base, W: { picks: { d: { decision: 'invite', way: 'digital' } }, out: [], moves: {}, settled: [] }, undo: [], edit: new Set(), open: new Set(), tick: new Set([9]), wtick: new Set(), ctick: new Set(), said: '' };
+  const T_ML = { base, W: { picks: { d: { decision: 'invite', way: 'digital' } }, out: [], moves: {}, settled: [] }, undo: [], edit: new Set(), open: new Set(), tick: new Set([9]), wtick: new Set(), ctick: new Set(), ptick: new Set(), said: '' };
   const ctx = { T_ML, tcN: String, mlPostcard: () => false, tcMlDraw: () => {}, tcMlMarkDirty: () => { saves += 1; } };
   vm.createContext(ctx);
   vm.runInContext(src + '\nObject.assign(this, { tcMlCoTick, tcMlCoBulk, mlView });', ctx);

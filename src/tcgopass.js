@@ -195,6 +195,45 @@ export function reminderMail(s, o, kind, end = deadline()) {
       + (o.passed ? `Nodoti tev: ${lvN(o.passed, 'cilvēks', 'cilvēki')}\n` : '') + `\nhttps://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}\n\n${AUTO}\n` };
 }
 
+// LAST CALL (HIS PLAN 14.12.2026, "Saglaba so planu! visam jabut gatavam prieks si"): one email to every director who still has
+// something open on his list (companies to decide, people passed to him), his own counts and a link, in the reminders' words and
+// form. The deadline has passed, so the cron sends nothing any more; this is run by hand: a dry run lists each email, and it is
+// sent only on the owner's word ("sūti"), each director at most once (tc_go_reminders kind 'last_call_final').
+export function lastCallMail(s, o) {
+  return { to: s.email, subject: 'Intake: pēdējais atgādinājums par Grand Opening sarakstu',
+    text: 'Tavā Grand Opening sarakstā vēl palicis:\n\n'
+      + (o.companies ? `Vēl jāizlemj: ${lvN(o.companies, 'uzņēmums', 'uzņēmumi')}\n` : '')
+      + (o.passed ? `Nodoti tev: ${lvN(o.passed, 'cilvēks', 'cilvēki')}\n` : '')
+      + `\nhttps://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}\n\n${AUTO}\n` };
+}
+/** `open(code)` = { companies, passed }. Without `send` nothing leaves: the list of emails it would send. With `send` (the owner's
+ *  word only), each director at most once. */
+export async function lastCall(db, open, send = null, now = new Date()) {
+  const done = new Set((await db.prepare("SELECT sender FROM tc_go_reminders WHERE kind = 'last_call_final'").all()).map((r) => r.sender));
+  const mails = [];
+  for (const s of S2()) {
+    const o = await open(s.code);
+    if (!o.companies && !o.passed) continue;
+    mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...lastCallMail(s, o) });
+  }
+  if (!send) return { dryRun: true, mails };
+  let sent = 0;
+  for (const m of mails.filter((x) => !x.sentBefore)) {
+    try { await db.prepare('INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES (?,?,?,?,?)').run(m.code, 'last_call_final', now.toISOString(), m.companies, m.passed); }
+    catch (e) { continue; }
+    const r = await send({ to: m.to, subject: m.subject, text: m.text });
+    await db.prepare("UPDATE tc_go_reminders SET result = ? WHERE sender = ? AND kind = 'last_call_final'").run(r && r.ok ? 'sent' : 'failed: ' + ((r && r.why) || 'unknown'), m.code);
+    sent += 1;
+  }
+  return { dryRun: false, sent, mails };
+}
+
+/** The dry run as a page (GET /api/admin/tc/go/last-call?view=html): each director's email word for word. `h` escapes HTML. */
+export function lastCallPage(r, h) {
+  const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him</p><p class="k">Subject: ${h(m.subject)}</p><pre>${h(m.text)}</pre></section>`;
+  return `<!doctype html><meta charset="utf-8"><title>Last call, dry run</title><style>body{font:15px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#0b1f33}h1{font-size:22px}section{border:1px solid #c2d3de;border-radius:10px;padding:12px 16px;margin:12px 0}h2{font-size:17px;margin:0 0 4px}.k{color:#4a5b6c;margin:2px 0}pre{white-space:pre-wrap;font:inherit;background:#f4f7fa;border-radius:8px;padding:10px 12px}</style><h1>Last call, dry run: ${r.mails.length} directors · nothing is sent</h1>${r.mails.map(card).join('') || '<p>Every list is done. No email is needed.</p>'}`;
+}
+
 /** Run by the reminder cron: sends what is due, each at most once. `open(code)` = { companies, passed } still open on that list. */
 export async function sendReminders(db, open, send, now = new Date()) {
   const end = deadline();
