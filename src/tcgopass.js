@@ -206,6 +206,7 @@ export function lastCallMail(s, o) {
     text: 'Tavā Grand Opening sarakstā vēl palicis:\n\n'
       + (o.companies ? `Vēl jāizlemj: ${lvN(o.companies, 'uzņēmums', 'uzņēmumi')}\n` : '')
       + (o.passed ? `Nodoti tev: ${lvN(o.passed, 'cilvēks', 'cilvēki')}\n` : '')
+      + 'Lūdzu izdari līdz piektdienai, 18. decembrim.\n'   // his pick 14.12.2026, "Fri 18.12"
       + `\nhttps://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}\n\n${AUTO}\n` };
 }
 /** `open(code)` = { companies, passed }. Without `send` nothing leaves: the list of emails it would send. With `send` (the owner's

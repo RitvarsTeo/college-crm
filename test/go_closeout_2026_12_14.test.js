@@ -37,7 +37,7 @@ test('1. the dry run: one email per director with something open, his own counts
   assert.equal(r.dryRun, true);
   assert.deepEqual(plain(r.mails.map((m) => [m.code, m.companies, m.passed])), [['AB', 3, 1], ['JS', 1, 0]]);
   const ab = r.mails[0];
-  assert.match(ab.text, /^Tavā Grand Opening sarakstā vēl palicis:\n\nVēl jāizlemj: 3 uzņēmumi\nNodoti tev: 1 cilvēks\n\nhttps:\/\/intake\.novikontas\.org\/#\/tc\/mylist\/AB\n\nŠī ir automātiska Intake ziņa\.\n$/);
+  assert.match(ab.text, /^Tavā Grand Opening sarakstā vēl palicis:\n\nVēl jāizlemj: 3 uzņēmumi\nNodoti tev: 1 cilvēks\nLūdzu izdari līdz piektdienai, 18\. decembrim\.\n\nhttps:\/\/intake\.novikontas\.org\/#\/tc\/mylist\/AB\n\nŠī ir automātiska Intake ziņa\.\n$/);
   assert.equal(ab.subject, 'Intake: pēdējais atgādinājums par Grand Opening sarakstu');
   assert.doesNotMatch(r.mails[1].text, /Nodoti tev/, 'no line for a zero');
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM tc_go_reminders').get()).n, 0, 'a dry run writes nothing');
@@ -149,4 +149,10 @@ test('1. "Except Dmitrijs" (the owner, 14.12.2026): the DS list never gets the l
   await pass.lastCall(db, open(db), async (m) => { to.push(m.text); return { ok: true }; });
   assert.ok(to.length === 2 && to.every((t) => !t.includes('/tc/mylist/DS')), 'never sent');
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM tc_go_reminders WHERE sender = 'DS'").get()).n, 0);
+});
+
+test('1. the deadline (his pick 14.12.2026, "Fri 18.12"): one line right after the counts, also when only one count is shown', () => {
+  const t = pass.lastCallMail({ code: 'JS' }, { companies: 2, passed: 0 }).text;
+  assert.ok(t.includes('Vēl jāizlemj: 2 uzņēmumi\nLūdzu izdari līdz piektdienai, 18. decembrim.\n\nhttps://'));
+  assert.equal(t.split('Lūdzu izdari').length, 2, 'once');
 });
