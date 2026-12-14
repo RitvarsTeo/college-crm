@@ -137,3 +137,16 @@ test('3. every waiver can be double-checked: his hidden ones come flagged; Show 
   assert.ok(sec.includes('<h2>Shared list · ${tcN(A.length - hiddenN)}'), 'the count is the visible ones');
   assert.ok(sec.includes("' <em class=\"tcwv-hid\">Hidden by you</em>'"));
 });
+
+test('1. "Except Dmitrijs" (the owner, 14.12.2026): the DS list never gets the last call, in the dry run or the send; the dry run says so', async () => {
+  const db = await lists();
+  await row(db, 'DS', 'Dora Open');
+  const r = await pass.lastCall(db, open(db));
+  assert.ok(!r.mails.some((m) => m.code === 'DS'), 'not in the dry run');
+  assert.deepEqual(plain(r.notSent), [{ code: 'DS', name: 'Dmitrijs', why: 'his word' }]);
+  assert.ok(pass.lastCallPage(r, String).includes('<p class="k">Not sent: Dmitrijs (his word)</p>'));
+  const to = [];
+  await pass.lastCall(db, open(db), async (m) => { to.push(m.text); return { ok: true }; });
+  assert.ok(to.length === 2 && to.every((t) => !t.includes('/tc/mylist/DS')), 'never sent');
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM tc_go_reminders WHERE sender = 'DS'").get()).n, 0);
+});
