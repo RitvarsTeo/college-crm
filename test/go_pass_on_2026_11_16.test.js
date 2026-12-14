@@ -112,7 +112,7 @@ test('reminders: at most two per owner, the morning before at 09:00 (his pick 16
 });
 
 test('wired: the routes check the list, the cron runs every 10 minutes 08:00-17:50 Riga, the page has Passed to you and Pass on', () => {
-  assert.match(SERVER, /\['\/api\/tc\/go\/mylist\/pass', '\/api\/tc\/go\/mylist\/accept', '\/api\/tc\/go\/mylist\/waiver', '\/api\/tc\/go\/mylist\/take'\]\.includes\(p\) && req\.method === 'POST'\) \{\n\s+const me = await currentUser\(req\), admin = Boolean\(await adminOf\(req\)\);\n\s+const b = await body\(req\), code = String\(b\.sender \|\| ''\);\n\s+if \(!tcmylist\.mayOpen\(me, admin, code\)\) return json\(res, 403/);
+  assert.match(SERVER, /\['\/api\/tc\/go\/mylist\/pass', '\/api\/tc\/go\/mylist\/accept', '\/api\/tc\/go\/mylist\/waiver', '\/api\/tc\/go\/mylist\/take', '\/api\/tc\/go\/mylist\/hide'\]\.includes\(p\) && req\.method === 'POST'\) \{\n\s+const me = await currentUser\(req\), admin = Boolean\(await adminOf\(req\)\);\n\s+const b = await body\(req\), code = String\(b\.sender \|\| ''\);\n\s+if \(!tcmylist\.mayOpen\(me, admin, code\)\) return json\(res, 403/);
   assert.equal(VERCEL.crons.find((x) => x.path === '/api/cron/go-reminders').schedule, '*/10 6-15 * * *');
   assert.ok(fs.existsSync(path.join(ROOT, 'api', 'cron', 'go-reminders.js')));
   assert.match(APP, /<h2>Passed to you · \$\{tcN\(L\.length\)\}<\/h2>/);

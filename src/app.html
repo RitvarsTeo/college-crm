@@ -2945,7 +2945,7 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c .tcpo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px} html.ui-c .tcpo-c{border:1px solid var(--rule);border-radius:10px;padding:10px 12px}
   html.ui-c .tcpo-c b{display:block;font-size:14px} html.ui-c .tcpo-c span{display:block;font-size:12.5px;color:var(--t3)} html.ui-c .tcpo-from{font-size:12px;font-weight:600;color:var(--c-sis);margin:6px 0 8px}
   html.ui-c .tcpo-btns{display:flex;gap:8px} html.ui-c .tcpo-btns .btn{flex:1}
-  html.ui-c .tcpo-links{display:flex;gap:14px} html.ui-c .tcwv{border-color:#8a94a6} html.ui-c .tcpo-c.likely{border-color:#29a8df;background:#f3fafd}
+  html.ui-c .tcpo-links{display:flex;gap:14px} html.ui-c .tcml-t{position:relative} html.ui-c .tcml-t > .tcml-ctick{position:absolute;top:14px;right:14px;grid-area:auto} html.ui-c .tcml-t > b{padding-right:30px} html.ui-c .tcml-prow{display:grid;grid-template-columns:26px minmax(0,1fr);border-top:1px solid var(--rule2)} html.ui-c .tcml-prow .tcml-p{border-top:0} html.ui-c .tcml-prow > .tcrv-tick, html.ui-c .tcml-prow > div{grid-area:auto;min-width:0} html.ui-c .tcml-prow .tcrv-tick{padding-top:8px} html.ui-c .tcml-tickall{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--t2);padding:4px 0 6px} html.ui-c .tcrv-bulk.tcml-bulk .tcrv-place{margin-left:0} html.ui-c .tcrv-bulk.tcml-bulk > span{margin-right:auto} html.ui-c .tcml-tickall input, html.ui-c .tcwv-tickall input{width:auto;margin:0} html.ui-c .tcml-bulk .tcml-bclear{color:var(--on-navy);border-color:transparent;background:none} html.ui-c .tcwv .tcpo-c{position:relative;padding-left:38px} html.ui-c .tcwv .tcpo-c > .tcrv-tick{position:absolute;left:12px;top:14px;grid-area:auto} html.ui-c .tcwv-tickall{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;color:var(--t2);font-weight:400;margin-left:14px} html.ui-c .tcwv{border-color:#8a94a6} html.ui-c .tcpo-c.likely{border-color:#29a8df;background:#f3fafd}
   html.ui-c .tcpo-link{display:inline-block;align-self:flex-start;text-align:left;width:auto;font:inherit;font-size:12px;font-weight:600;color:var(--c-sis);background:none;border:0;padding:0;margin:0 0 6px;text-decoration:underline;cursor:pointer}
   html.ui-c .tcpo-likely{font-style:normal;font-size:11px;font-weight:700;color:#0f6f99;background:#e8f6fc;border-radius:999px;padding:1px 8px} html.ui-c .tcpo-pick label.likely{font-weight:700}
   html.ui-c .tcpo-pick{border:1px solid var(--rule);border-radius:8px;padding:8px;margin:0 0 8px} html.ui-c .tcpo-pick legend{font-size:12.5px;font-weight:600;padding:0 4px}
@@ -14800,7 +14800,7 @@ function tcMlDemoBase() {
 }
 function viewTcMyListDemo() {
   const base = tcMlDemoBase();
-  T_ML = { demo: true, lists: ['demo'], names: { demo: 'Demo Director' }, code: 'demo', base, version: 0, saved: tcMlStateOf(base), undo: [], open: new Set(), edit: new Set(), bump: '', q: '', filter: 'all',
+  T_ML = { demo: true, lists: ['demo'], names: { demo: 'Demo Director' }, code: 'demo', base, version: 0, saved: tcMlStateOf(base), undo: [], open: new Set(), tick: new Set(), wtick: new Set(), ctick: new Set(), edit: new Set(), bump: '', q: '', filter: 'all',
     dirty: false, status: '', statusAt: '', lastDraft: '', error: '', conflict: '', seq: 0, hash: location.hash, demoNote: '' };
   T_ML.W = mlClone(T_ML.saved);
   tcMlDraw();
@@ -14835,7 +14835,7 @@ async function viewTcMyList(code) {
   if (!pick) { $('#view').innerHTML = '<div class="c-head"><div><h1>My Grand Opening list</h1></div></div>'; return; }
   const base = await api('/api/tc/go/mylist?sender=' + encodeURIComponent(pick));
   try { T_GO_DEMO = Boolean((await api('/api/tc/go/demo-access')).ok); } catch (e) { T_GO_DEMO = false; }
-  T_ML = { lists: L.lists, names: L.names || {}, code: pick, base, version: (base.version || {}).id || 0, saved: tcMlStateOf(base), undo: [], open: new Set(), edit: new Set(), bump: '', q: '', filter: 'all',
+  T_ML = { lists: L.lists, names: L.names || {}, code: pick, base, version: (base.version || {}).id || 0, saved: tcMlStateOf(base), undo: [], open: new Set(), tick: new Set(), wtick: new Set(), ctick: new Set(), edit: new Set(), bump: '', q: '', filter: 'all',
     dirty: false, status: '', statusAt: '', lastDraft: '', error: '', conflict: '', seq: 0, hash: location.hash };
   T_ML.W = mlClone(T_ML.saved);
   // the editor's own draft, made on this saved version, comes back; one equal to what is saved is no unsaved change
@@ -14909,7 +14909,14 @@ function tcMlDraw() {
       // no email (patch 149): Postcard only until somebody adds the email here
       + (p.postcard ? `<form class="tcml-addmail" onsubmit="tcMlAddEmail(event, ${Number(p.id)})"><input type="email" required placeholder="Add email" aria-label="Add email for ${esc(p.label)}" autocomplete="off"><button type="submit" class="btn sm ghost">Save email</button></form>` : '')
       + '';   // item 7 (27.11.2026): on a phone too, a person moves only by Pass on or Waiver (the Move to box is gone)
-    const ppl = open ? `<div class="tcml-ppl">${g.people.map(person).join('')}</div>` : '';
+    // BULK WITH TICKS (his picks 14.12.2026 "make it possible to do bulk actions! with ticks." + "for everyone make this update"):
+    // a tick on every person and Tick all per company, for every list owner; the bar at the bottom acts on everyone ticked
+    // COMPANY TICKS (his words 14.12.2026 "kompanijam ari bulk actions"): a tick on the tile itself; the bar then decides them all
+    const ctk = `<label class="tcrv-tick tcml-ctick"><input type="checkbox" aria-label="Tick ${esc(g.name)}"${T_ML.ctick.has(g.key) ? ' checked' : ''} onchange="tcMlCoTick(${esc(JSON.stringify([String(g.key)]))}, this.checked)"></label>`;
+    const ticked = (id) => T_ML.tick.has(Number(id)), allOn = g.people.length > 0 && g.people.every((p) => ticked(p.id));
+    const row = (p) => `<div class="tcml-prow"><label class="tcrv-tick"><input type="checkbox" aria-label="Tick ${esc(p.label)}"${ticked(p.id) ? ' checked' : ''} onchange="tcMlTick([${Number(p.id)}], this.checked)"></label><div>${person(p)}</div></div>`;
+    const tickAll = `<label class="tcml-tickall"><input type="checkbox"${allOn ? ' checked' : ''} onchange="tcMlTick(${esc(JSON.stringify(g.people.map((p) => Number(p.id))))}, this.checked)"> Tick all</label>`;
+    const ppl = open ? `<div class="tcml-ppl">${g.people.length > 1 ? tickAll : ''}${g.people.map(row).join('')}</div>` : '';
     const wp = mlWayParts(g.way);
     const how = g.decision === 'invite' ? `<div class="tcml-how tcml-extra">${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)} aria-pressed="${mlPrinted(g.way)}" onclick="tcMlWayAsk(${esc(JSON.stringify(String(g.key)))}, ${esc(JSON.stringify(String(w)))})">${mlPrinted(g.way) ? '✓ ' : ''}${t}</button>`).join('')}</div>` : '';
     const drop = g.intake && !narrow ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="tcMlDrop(event, ${esc(JSON.stringify(String(g.key)))})"` : '';
@@ -14918,7 +14925,7 @@ function tcMlDraw() {
     const calAsk = `<div class="tcc-ask">Also a printed invitation? <button type="button" class="tcc-yes"${tccTip('calYes')} onclick="tcMlCalYes(${esc(JSON.stringify(String(g.key)))})">Yes</button></div>`;
     // A NO IS A NO (07.12.2026): another director's No, as a No card; Change opens it for this list's own choice
     if (g.theirNo && !T_ML.edit.has(g.key)) {
-      return `<div class="tcml-t done no" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
+      return `<div class="tcml-t done no" data-k="${esc(g.key)}"${drop}>${ctk}<b>${esc(g.name)}</b>
         <div class="tcml-res">✕ No · ${esc(g.noBy.join(', '))}</div>${calChip}<button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
     }
     if (mlDone(g) && !T_ML.edit.has(g.key)) {
@@ -14926,10 +14933,10 @@ function tcMlDraw() {
       // patch 207 (his pick 30.11.2026 "Yes, fix all three"): an Invite with every person taken out invites nobody, so it reads Not invited
       const inv = g.decision === 'invite' && left < g.people.length;
       const res = inv ? `<span class="tcml-ck" aria-hidden="true">✓</span>Invited · ${esc(way)} · ${tcN(g.people.length - left)} of ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}` : `Not invited · ${tcN(g.people.length)} ${g.people.length === 1 ? 'person' : 'people'}`;
-      return `<div class="tcml-t done ${inv ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b>
+      return `<div class="tcml-t done ${inv ? 'inv' : 'no'}" data-k="${esc(g.key)}"${drop}>${ctk}<b>${esc(g.name)}</b>
         <div class="tcml-res">${res}</div>${calChip}${inv && tcMlCalNp(g) ? calAsk : ''}<button type="button" class="tcml-chg"${tcMlTip('change')} onclick="tcMlEdit(${esc(JSON.stringify(String(g.key)))})">Change</button></div>`;
     }
-    return `<div class="tcml-t${g.decision === 'invite' ? ' inv' : g.decision === 'no' ? ' no' : ''}" data-k="${esc(g.key)}"${drop}><b>${esc(g.name)}</b><small>${count}${g.country ? ' · ' + esc(g.country) : ''}</small>${calChip}
+    return `<div class="tcml-t${g.decision === 'invite' ? ' inv' : g.decision === 'no' ? ' no' : ''}" data-k="${esc(g.key)}"${drop}>${ctk}<b>${esc(g.name)}</b><small>${count}${g.country ? ' · ' + esc(g.country) : ''}</small>${calChip}
       <button type="button" class="tcml-fold" aria-expanded="${open}" onclick="tcMlFold(${esc(JSON.stringify(String(g.key)))})">${open ? 'Hide people ▴' : 'Show people ▾'}</button>${ppl}
       <div class="tcml-yn"><button type="button" class="btn sm yes"${tcMlTip('doInvite')} aria-pressed="${g.decision === 'invite'}" onclick="tcMlDo({ type: 'decide', key: ${esc(JSON.stringify(String(g.key)))}, decision: 'invite' })">Digital Invitation</button><button type="button" class="btn sm nay"${tcMlTip('doNo')} aria-pressed="${g.decision === 'no'}" onclick="tcMlDo({ type: 'decide', key: ${esc(JSON.stringify(String(g.key)))}, decision: 'no' })">No</button></div>${how}
       <button type="button" class="btn tcml-donebtn"${tcMlTip('done')} ${mlDecided(g) ? '' : 'disabled'} onclick="tcMlFinish(${esc(JSON.stringify(String(g.key)))})">Done</button></div>`;
@@ -14953,7 +14960,7 @@ function tcMlDraw() {
     ${todoN === 0 && V.groups.length ? '<div class="tcml-finished" role="status"><b>✓ Your list is done.</b> Every company is decided. Nothing more is needed.</div>' : ''}
     ${tcPoSection()}${tcWvSection()}
     ${tcMlShowing(shown.length)}<div class="tcml-find"><input id="tcMlQ" class="c-search" type="search" placeholder="Search a company, a person or an email" aria-label="Search the list" autocomplete="off" value="${esc(T_ML.q)}" oninput="tcMlSearch(this.value)">${T_ML.q ? `<span class="tcml-found">${tcN(shown.length)} ${shown.length === 1 ? 'company' : 'companies'}</span>` : ''}</div>
-    <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : (T_ML.q ? '<p class="tcml-none">No company or person on this list matches.</p>' : '')}</div>`;
+    <div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile) : (T_ML.q ? '<p class="tcml-none">No company or person on this list matches.</p>' : '')}</div>${tcMlBulkBar()}`;
 }
 // HIS PICK 27.11.2026 "A + coloured edge": a pressed box says in words what the list shows, and Show all takes it back to everything
 const TCML_FILTER_NAMES = { todo: 'Still to decide', invite: 'Invite · digital', postcard: 'Printed invitation', calnp: 'Calendar goes · digital only', no: 'No' };
@@ -15195,10 +15202,132 @@ function tcWvSection() {
   const L = (T_ML.base.shared || []);
   if (!L.length) return '';
   const sorted = [...L.filter((x) => x.likelyYou), ...L.filter((x) => !x.likelyYou)];
-  const card = (x) => `<div class="tcpo-c${x.likelyYou ? ' likely' : ''}"><b>${esc(x.label)}${x.likelyYou ? ' <em class="tcpo-likely">You most likely know</em>' : ''}</b><span>${esc([x.position, x.company].filter(Boolean).join(' · '))}</span>
+  const card = (x) => `<div class="tcpo-c${x.likelyYou ? ' likely' : ''}"><label class="tcrv-tick"><input type="checkbox" aria-label="Tick ${esc(x.label)}"${T_ML.wtick.has(Number(x.id)) ? ' checked' : ''} onchange="tcWvTick([${Number(x.id)}], this.checked)"></label><b>${esc(x.label)}${x.likelyYou ? ' <em class="tcpo-likely">You most likely know</em>' : ''}</b><span>${esc([x.position, x.company].filter(Boolean).join(' · '))}</span>
     <div class="tcpo-from">${x.mine ? 'You put on the shared list' : `From ${esc(x.fromName)}'s list`} · ${esc(x.when)}</div>
-    <div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button></div></div>`;   // patch 207: the one who put him there takes him back
-  return `<section class="tcpo tcwv" aria-label="Shared list"><h2>Shared list · ${tcN(L.length)}</h2><div class="tcpo-grid">${sorted.map(card).join('')}</div></section>`;
+    <div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button>${x.mine ? '' : `<button type="button" class="btn sm ghost" onclick="T_ML.tick.clear();T_ML.wtick=new Set([${Number(x.id)}]);tcWvBulkHideAsk()">Don't invite</button>`}</div></div>`;   // patch 207: the one who put him there takes him back
+  return `<section class="tcpo tcwv" aria-label="Shared list"><h2>Shared list · ${tcN(L.length)}${L.length > 1 ? `<label class="tcwv-tickall"><input type="checkbox"${L.every((x) => T_ML.wtick.has(Number(x.id))) ? ' checked' : ''} onchange="tcWvTick(${esc(JSON.stringify(L.map((x) => Number(x.id))))}, this.checked)"> Tick all</label>` : ''}</h2><div class="tcpo-grid">${sorted.map(card).join('')}</div></section>`;
+}
+// BULK WITH TICKS (Aleksejs 14.12.2026; his picks 14.12 "Build it (Recommended)", "make it possible to do bulk actions! with ticks.",
+// "for everyone make this update", "dont invite or pass on to someone else or waiver"): ticks on people (any company) and on the
+// shared list; one bar in the 20.10 "Table with bulk" look. Don't invite = the per-person Leave out on each; Pass on = the colleague
+// picked once; Waiver = asked once. Then the same per-person routes run one after another, one reload; a person already moved is skipped.
+// On the shared list: Take onto my list, and Don't invite = hidden for this list owner only (others still see and take him).
+const TCML_ALREADY = /already on the shared list|passed on already|not on a list|Only the list this person is on|not on the shared list any more|has just taken/;
+const tcMlIds = (set) => [...set].map(Number);
+function tcMlTick(ids, on) {
+  if (!T_ML) return;
+  T_ML.wtick.clear(); T_ML.ctick.clear(); T_ML.said = '';
+  for (const id of ids) on ? T_ML.tick.add(Number(id)) : T_ML.tick.delete(Number(id));
+  tcMlDraw();
+}
+function tcWvTick(ids, on) {
+  if (!T_ML) return;
+  T_ML.tick.clear(); T_ML.ctick.clear(); T_ML.said = '';
+  for (const id of ids) on ? T_ML.wtick.add(Number(id)) : T_ML.wtick.delete(Number(id));
+  tcMlDraw();
+}
+function tcMlCoTick(keys, on) {
+  if (!T_ML) return;
+  T_ML.tick.clear(); T_ML.wtick.clear(); T_ML.said = '';
+  for (const k of keys) on ? T_ML.ctick.add(String(k)) : T_ML.ctick.delete(String(k));
+  tcMlDraw();
+}
+// the company's own choices for every ticked company: Digital Invitation / No (tcMlDo decide) and Done (tcMlFinish), one Undo, one
+// autosave; a company another director said No to is skipped; the printed extras stay per company
+function tcMlCoBulk(what) {
+  const groups = mlView(T_ML.base, T_ML.W).groups, keys = [...T_ML.ctick], skipped = [];
+  const todo = keys.map((k) => groups.find((g) => g.key === k)).filter((g) => {
+    if (!g) return false;
+    if (g.theirNo && !T_ML.edit.has(g.key)) { skipped.push(`${g.name}: No from ${g.noBy.join(', ')}`); return false; }
+    if (what === 'done' && !mlDecided(g)) { skipped.push(`${g.name}: choose Digital Invitation or No first`); return false; }
+    return true;
+  });
+  if (todo.length) {
+    T_ML.undo.push(mlClone(T_ML.W));
+    for (const g of todo) {
+      if (what === 'done') {
+        const waiting = g.people.filter((p) => p.waiting).map((p) => p.id);
+        if (waiting.length) T_ML.W = mlApply(T_ML.W, { type: 'settle', ids: waiting });
+        T_ML.edit.delete(g.key); T_ML.open.delete(g.key);
+      } else {
+        // decide toggles on a tile (a second Invite takes it back); here it only ever sets, so a company already invited stays invited
+        if (g.decision !== what) T_ML.W = mlApply(T_ML.W, { type: 'decide', key: g.key, decision: what });
+        T_ML.edit.add(g.key);
+      }
+    }
+    if (what === 'done') T_ML.ctick.clear();
+    T_ML.bump = what === 'done' ? '' : what; T_ML.next = '';
+  }
+  T_ML.said = skipped.length ? `${tcN(skipped.length)} not changed: ${skipped.join('; ')}` : '';
+  if (todo.length) tcMlMarkDirty(); else tcMlDraw();
+}
+function tcMlBulkBar() {
+  const n = T_ML.tick.size, w = T_ML.wtick.size, c = T_ML.ctick.size;
+  const said = T_ML.said ? `<span class="tcrv-said" role="status">${esc(T_ML.said)}</span>` : '';
+  if (c) return `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen"><span><b>${tcN(c)}</b> ${c === 1 ? 'company' : 'companies'} chosen</span>${said}<button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('invite')">Digital Invitation</button><button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('no')">No</button><button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('done')">Done</button><button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.ctick.clear();T_ML.said='';tcMlDraw()">Clear</button></div>`;
+  if (!n && !w) return T_ML.said ? `<div class="tcrv-bulk tcml-bulk" role="status">${said}<button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.said='';tcMlDraw()">Clear</button></div>` : '';
+  const k = n || w, chosen = `<span><b>${tcN(k)}</b> chosen</span>`;
+  const clear = `<button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.tick.clear();T_ML.wtick.clear();tcMlDraw()">Clear</button>`;
+  return n
+    ? `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">${chosen}<button type="button" class="btn tcrv-place" onclick="tcMlBulkOutAsk()">Don't invite</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick()">Pass on</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkWvAsk()">Waiver</button>${clear}</div>`
+    : `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">${chosen}<button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkHideAsk()">Don't invite</button>${clear}</div>`;
+}
+const tcMlWho = (n) => `${tcN(n)} ${n === 1 ? 'person' : 'people'}`;
+function tcMlBulkOutAsk() {
+  const ids = tcMlIds(T_ML.tick).filter((id) => !(T_ML.W.out || []).includes(id));
+  if (!ids.length) { T_ML.tick.clear(); tcMlDraw(); return; }
+  tcMlAsk("Don't invite?", `${tcMlWho(ids.length)} get no Grand Opening invitation from your list. Tap a name again to bring them back.`, "Don't invite", () => {
+    T_ML.undo.push(mlClone(T_ML.W));
+    for (const id of ids) T_ML.W = mlApply(T_ML.W, { type: 'out', id });
+    T_ML.bump = ''; T_ML.next = ''; T_ML.tick.clear();
+    tcMlMarkDirty();
+  });
+}
+function tcMlBulkPassPick() {
+  const ppl = tcMlIds(T_ML.tick).map(tcMlPersonOf).filter(Boolean);
+  const owners = ppl.reduce((acc, p) => acc.filter((o) => tcPoLeft(p).includes(o)), tcPoLeft(ppl[0] || {}));
+  const opts = owners.map((o) => `<label><input type="radio" name="tcpoall" value="${esc(o.code)}"> ${esc(o.name)}</label>`).join('');
+  modal(`Pass ${tcMlWho(ppl.length)} on to`, `<fieldset class="tcpo-pick" onchange="const b = this.querySelector('.tcpo-go'); if (b) b.disabled = false">${owners.length ? opts : '<label>No colleague is free for all of them: pass them on one by one.</label>'}
+    <div class="tcpo-btns">${owners.length ? '<button type="button" class="btn sm tcpo-go" disabled onclick="tcMlBulkPassAsk()">Pass on</button>' : ''}<button type="button" class="btn sm ghost" onclick="closeModal()">Cancel</button></div></fieldset>`);
+}
+function tcMlBulkPassAsk() {
+  const box = document.querySelector('input[name="tcpoall"]:checked');
+  if (!box) return;
+  const to = box.value, owner = (T_ML.base.owners || []).find((o) => o.code === to), toName = owner ? owner.name : to, n = T_ML.tick.size;
+  tcMlAsk('Pass on?', `${tcMlWho(n)} leave your list and go to ${esc(toName)}, under Passed to you. ${esc(toName)} accepts or passes them on.`,
+    `Pass on to ${esc(toName)}`, () => tcMlBulkRun(tcMlIds(T_ML.tick), 'pass', to, toName));
+}
+function tcMlBulkWvAsk() {
+  const n = T_ML.tick.size;
+  tcMlAsk('Put on the shared list?', `${tcMlWho(n)} leave your list and go onto the shared list. A colleague who knows them can take them onto their list.`,
+    'Put on the shared list', () => tcMlBulkRun(tcMlIds(T_ML.tick), 'waiver'));
+}
+function tcWvBulkHideAsk() {
+  const n = T_ML.wtick.size;
+  tcMlAsk("Don't invite?", `${tcMlWho(n)} leave the shared list for you only. Your colleagues still see them and can take them.`,
+    "Don't invite", () => tcWvBulkRun('hide'));
+}
+const tcWvBulkRun = (how) => tcMlBulkRun(tcMlIds(T_ML.wtick), how);
+async function tcMlBulkRun(ids, how, to = '', toName = '') {
+  if (T_ML.demo) {
+    for (const id of ids) {
+      if (how === 'pass') { T_ML.poAsk = { id, to, toName }; await tcPoPass(id); }
+      else if (how === 'waiver') await tcWvPut(id);
+      else if (how === 'take') await tcWvTake(id);
+      else T_ML.base.shared = T_ML.base.shared.filter((x) => x.id !== id);
+    }
+    T_ML.demoNote = `${tcMlWho(ids.length)}: ${how === 'pass' ? 'passed on to ' + toName : how === 'waiver' ? 'on the shared list' : how === 'take' ? 'on your list now' : 'not invited by you'}.`;
+    T_ML.tick.clear(); T_ML.wtick.clear(); T_ML.po = null; T_ML.poAsk = null; tcMlDraw(); return;
+  }
+  const refused = [];
+  for (const id of ids) {
+    try { await post('/api/tc/go/mylist/' + how, how === 'pass' ? { sender: T_ML.code, id, to: String(to) } : { sender: T_ML.code, id }); }
+    catch (e) { if (!TCML_ALREADY.test(e.message)) refused.push(e.message); }
+  }
+  T_ML.tick.clear(); T_ML.wtick.clear(); T_ML.po = null; T_ML.poAsk = null; T_ML.error = '';
+  if (T_ML.dirty) await tcMlAutosave();
+  await tcMlReload();
+  if (refused.length && T_ML) { T_ML.error = `${tcN(refused.length)} not moved: ${refused[0]}`; tcMlDraw(); }
 }
 // patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first (tcWvAsk); the shared list keeps a Take back for the one who put him there
 async function tcWvPut(id) {

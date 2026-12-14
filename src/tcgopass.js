@@ -112,6 +112,17 @@ export async function take(db, code, id, actor, at = nowIso()) {
   });
 }
 
+/** DON'T INVITE (his pick 14.12.2026, "nononon make better dont invite"): list owner `code` hides a person on the shared list for
+ *  himself only; colleagues still see and take him. Stored as the owner's own 'hide:<id>' row in tc_go_company_picks (no decision),
+ *  which his list already reads, so it costs no extra query. Nothing is deleted. */
+export async function hide(db, code, id, actor, at = nowIso()) {
+  if (!S2().some((s) => s.code === code)) throw new TcInputError('There is no such list.');
+  if (!(await openWaiver(db, id))) throw new TcInputError('This person is not on the shared list any more.');
+  await db.prepare(`INSERT INTO tc_go_company_picks (sender, company_key, decision, way, set_at, set_by) VALUES (?,?,?,?,?,?)
+    ON CONFLICT (sender, company_key) DO NOTHING`).run(code, 'hide:' + Number(id), null, null, at, actor);
+  return { state: 'hidden' };
+}
+
 /** The shared list, newest first: [{ id, label, position, company, email, from, fromName, when }]; and the ids on it. */
 export async function waiverState(db) {
   const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, s.company, s.email FROM tc_go_waivers w
