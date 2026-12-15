@@ -32,7 +32,7 @@ function load(people) {
     C_OUT_TAG: null, C_OUT_REASON: null, C_OUT_FILTER: null, C_OUTCOME: null, C_JF: {}, C_JF_EMPTY: () => ({}),
     C_JALL: null, C_PQ_ALL: false, cScopeList: () => 'all',   // the search across years (20.11.2026)
   };
-  vm.runInNewContext([line('const cWhenClass ='), line('const cNotSaid ='), line('const cTask ='), fn('function groupForAction('),
+  vm.runInNewContext([line('const cWhenClass ='), line('const cNotSaid ='), fn('function cChanKey('), line('const cTask ='), fn('function groupForAction('),
     line('const cDaysLate ='), line('const cDdMm ='), fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('), line('const cJNum ='), line('const C_TERMINAL ='), fn('function cJourneyMatch('), line('const C_PF_EMPTY ='),
     line('const C_PF_DUE ='), line('const C_PF_DATA ='), line('const C_SIS_HOLDS ='), line('const cSisHolds ='), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '), fn('function cPeopleMatch('),
     APP.slice(APP.indexOf('const cPoolSelect ='), APP.indexOf('function cPoolFrame(')),

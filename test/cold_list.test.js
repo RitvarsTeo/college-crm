@@ -47,7 +47,7 @@ test('one card per programme, in the configured order, unknown and not-said last
   assert.match(html, />Phone</);
   assert.match(html, />2026-09-20</);
   assert.match(load().cColdGroups([]), /Nobody here\./);
-  assert.match(load().cColdWhy({}), /reason not recorded/);
+  assert.match(load().cColdWhy({}), /No reason given/);
 });
 
 test('nothing is sent, exported or campaigned from the lists', () => {

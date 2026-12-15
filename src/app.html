@@ -4034,7 +4034,11 @@ const cPeopleRows = async (qs = '') => {
   const rows = r.rows || [];
   rows.forEach((p) => C_STAGE_OF.set(p.id, p.status));
   // EU switch (07.12.2026): the chosen years' "not known", read on the pages that show the switch
-  if (typeof r.euNotKnown === 'number' && typeof cEuPage === 'function' && cEuPage() && r.euNotKnown !== C_EU_UNKNOWN) { C_EU_UNKNOWN = r.euNotKnown; cDrawScope(); }
+  if (typeof r.euNotKnown === 'number' && typeof cEuPage === 'function' && cEuPage()) {
+    // nobody placed yet (15.12.2026): the switch waits until somebody's nationality is known
+    const none = !C_EU && rows.length > 0 && r.euNotKnown >= rows.length;
+    if (r.euNotKnown !== C_EU_UNKNOWN || none !== C_EU_NONE) { C_EU_UNKNOWN = r.euNotKnown; C_EU_NONE = none; cDrawScope(); }
+  }
   return rows;
 };
 const C_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -4090,6 +4094,7 @@ let C_SCOPE_OPEN = false;
 // Year filter on Home, Reports and the Journey; every number there follows it (the server's ?eu=, src/eu.js). App-wide
 // like the years; ?eu=eu or ?eu=non-eu in the link opens on it. '' = All.
 let C_EU = '';
+let C_EU_NONE = false;   // 15.12.2026: while nobody of the chosen years can be placed EU or non-EU, the switch is hidden
 let C_EU_UNKNOWN = 0;   // the people of the chosen years nobody can place yet: "N not known" beside the switch, only when N > 0
 const cEuQs = () => (C_EU ? 'eu=' + C_EU : '');
 const cEu = (path) => (C_EU ? path + (path.includes('?') ? '&' : '?') + 'eu=' + C_EU : path);
@@ -4099,7 +4104,7 @@ function cEuPage() {
   return place === 'home' || place === 'reports' || (place === 'people' && page !== 'person');
 }
 function cEuHtml() {
-  if (!cEuPage()) return '';
+  if (!cEuPage() || (C_EU_NONE && !C_EU)) return '';
   const b = (v, label) => `<button type="button" aria-pressed="${C_EU === v}" onclick="cSetEu('${v}')">${label}</button>`;
   return `<div class="c-seg c-eu" role="group" aria-label="EU or non-EU">${b('', 'All')}${b('eu', 'EU')}${b('non-eu', 'Non-EU')}</div>${
     C_EU_UNKNOWN > 0 ? `<span class="c-eu-nk">${Number(C_EU_UNKNOWN)} not known</span>` : ''}`;
@@ -5175,7 +5180,7 @@ const cTagChip = (id) => { const t = (CFG.closedTags || []).find((x) => x.id ===
 // Reject, one card per programme (what a campaign is aimed at): name and how to reach them, why, where they came
 // from, the last contact. The "why they stopped" breakdown, which counts every Not proceeding, stays out of a tag's
 // list. Nothing is sent, exported or campaigned from Intake. People still filters by Stage Cold / Reject.
-const cColdWhy = (p) => (p.closed_reason ? esc(p.closed_reason) + (p.closed_note ? ` <small>${esc(p.closed_note)}</small>` : '') : '<span class="c-gap">reason not recorded</span>');
+const cColdWhy = (p) => (p.closed_reason ? esc(p.closed_reason) + (p.closed_note ? ` <small>${esc(p.closed_note)}</small>` : '') : '<span class="c-gap">No reason given</span>');
 // THE SAME PERSON (Q33, the owner 05.10.2026: "cant find them even to check if they match someone in the app being in
 // a different stage maybe falsely"). A Not proceeding row says so when its email or phone matches another person in a
 // DIFFERENT stage, by the rule Intake uses for duplicates (src/identity.js findMatches): the email trimmed and lower
@@ -5830,7 +5835,7 @@ function cTodayTap(id) {
 function cTodayPool() {
   const D = C_TPD; if (!D) return;
   const okP = (p) => Boolean(p) && (!C_TP.programme || (p.programme || cNotSaid) === C_TP.programme) && (!C_TP.stage || p.status === C_TP.stage)
-    && (!C_TP.source || (p.source_channel || cNotSaid) === C_TP.source);
+    && (!C_TP.source || (cChanKey(p.source_channel) || cNotSaid) === C_TP.source);
   const okG = (g) => okP(D.byId.get(g[0].person_id));
   const groups = [
     { id: 'over', label: 'Overdue', rows: cByPerson(D.over).filter(okG), fn: D.pTasks, tone: 'over' },
@@ -5845,7 +5850,7 @@ function cTodayPool() {
   const open = D.people.filter((p) => !C_TERMINAL.includes(p.status));
   const progs = [...new Set(open.map((p) => p.programme || cNotSaid))].sort();
   const stages = (CFG.stages || []).filter((st) => !C_TERMINAL.includes(st.id));
-  const sources = [...new Set(open.map((p) => p.source_channel || cNotSaid))].sort().map((v) => [v, v === cNotSaid ? 'not recorded' : channelLabel(v)]);
+  const sources = [...new Set(open.map((p) => cChanKey(p.source_channel) || cNotSaid))].sort().map((v) => [v, v === cNotSaid ? 'not recorded' : channelLabel(v)]);
   $('#view').innerHTML = cPoolFrame({
     title: 'Due',
     act: `<a class="c-planned" href="#/journey" onclick="cGoPeople({ stage: 'open' });return false"><b>${D.pct}%</b> planned <small>${D.open.length - D.none.length} of ${D.open.length} open people have a next step</small></a>`,
@@ -6249,7 +6254,7 @@ function cDrawJourneyPool() {
     if (oF.progs) list = list.filter((p) => oF.progs.includes(p.programme));
     else if (oF.kind === 'year') list = list.filter((p) => cDay(p.admitted_at).startsWith(oF.key));
     if (oF.kind === 'prog') list = list.filter((p) => (p.programme || '(not recorded)') === oF.key);
-    if (oF.kind === 'chan') list = list.filter((p) => (p.source_channel || 'unknown') === oF.key);
+    if (oF.kind === 'chan') list = list.filter((p) => (cChanKey(p.source_channel) || 'unknown') === oF.key);
   }
   // Q87 (Admissions, 12.10.2026: "tur leadi iet pēc datumiem, lai augšā vistuvākie datumi"): the list runs by the next-step
   // date - overdue first, then today, then the coming dates; people with no date after them, and the finished last.
@@ -6257,7 +6262,7 @@ function cDrawJourneyPool() {
   list = cJSort(list, taskOf, C_JP.admOrder || 'new');
   list = [...list.filter((p) => !C_TERMINAL.includes(p.status)), ...list.filter((p) => C_TERMINAL.includes(p.status))];
   const others = cOtherYears(people);
-  const distinct = (key) => [...new Set(people.map((p) => p[key] || cNotSaid))];
+  const distinct = (key) => [...new Set(people.map((p) => (key === 'source_channel' ? cChanKey(p[key]) : p[key]) || cNotSaid))];
   const progs = distinct('programme').sort((a, b) => ((CFG.programmes || []).indexOf(a) + 1 || 99) - ((CFG.programmes || []).indexOf(b) + 1 || 99) || a.localeCompare(b));
   const owners = [...new Set([...(CFG.owners || []), ...distinct('owner')])];
   const sources = distinct('source_channel').sort((a, b) => a.localeCompare(b));
@@ -6836,8 +6841,15 @@ function cJfClear() { C_JF = C_JF_EMPTY(); C_JFOPEN = null; cDrawJourney(); }
 // the State filter (Q66): the five states of the cards; "Overdue or today" was dropped earlier, it was just the two together
 const C_JF_DUE = [['over', 'Overdue'], ['today', 'Due today'], ['due', 'Planned'], ['none', 'No next step'], ['sis', 'With the SIS'], ['agent', 'Sent to agent'], ['draft', 'Draft in the SIS']];
 const cNotSaid = '\u2014';   // stands for "no value recorded" in a filter
+// ONE NAME PER CHANNEL (15.12.2026): a stored alias (gmail, website_form, klatiene) counts and filters as its channel, so
+// "Email" is one row and one option, never two; the same mapping as the server's channelRow (src/reports.js)
+function cChanKey(v) {
+  if (v == null || v === '') return v;
+  const a = CFG.channelAliases && CFG.channelAliases[String(v).trim()];
+  return (a && Object.keys(CFG.channels || {}).find((c) => CFG.channels[c] === a)) || v;
+}
 function cJourneyMatch(p, t, f) {
-  const prog = p.programme || cNotSaid, owner = p.owner || cNotSaid, src = p.source_channel || cNotSaid;
+  const prog = p.programme || cNotSaid, owner = p.owner || cNotSaid, src = cChanKey(p.source_channel) || cNotSaid;
   // An empty list means every value, so a filter nobody has touched holds nothing back.
   // Array.isArray is not defensive dressing: a bare string passes .length AND .includes, and
   // 'over'.includes('') is true, so a filter left as a string would quietly keep the people it was
@@ -6857,7 +6869,7 @@ function cJourneyMatch(p, t, f) {
   return true;
 }
 function cJourneyFilters(open) {
-  const distinct = (key) => [...new Set(open.map((p) => p[key] || cNotSaid))];
+  const distinct = (key) => [...new Set(open.map((p) => (key === 'source_channel' ? cChanKey(p[key]) : p[key]) || cNotSaid))];
   const known = CFG.programmes || [];
   const progs = distinct('programme').sort((a, b) => (known.indexOf(a) + 1 || 99) - (known.indexOf(b) + 1 || 99) || a.localeCompare(b));
   // every configured owner role, even one nobody holds right now (the owner: "add coordinator also")
@@ -7107,7 +7119,7 @@ function cJTargetKeep(p, taskOf) {
     if ((oF.kind === 'month' || oF.kind === 'year') && !cDay(p.admitted_at).startsWith(oF.key)) return false;
     if (oF.progs && !oF.progs.includes(p.programme)) return false;   // a month of one programme or group (13.11.2026)
     if (oF.kind === 'prog' && (p.programme || '(not recorded)') !== oF.key) return false;
-    if (oF.kind === 'chan' && (p.source_channel || 'unknown') !== oF.key) return false;
+    if (oF.kind === 'chan' && (cChanKey(p.source_channel) || 'unknown') !== oF.key) return false;
   }
   return true;
 }
@@ -7297,7 +7309,7 @@ async function viewPersonC(id) {
         <div class="c-row-acts"><button class="btn sm" onclick="openComplete(${Number(t.id)}, ${esc(JSON.stringify(t.label))}, false, ${esc(JSON.stringify(String(p.id ?? '')))})">Done</button><button class="btn sm ghost" onclick="openReschedule(${Number(t.id)})">Move the date</button></div></div>`
       : cHeld(p) ? `<div class="c-next"><b>Next step</b>${cHeldText(p)}<div class="c-row-acts"><button class="btn sm ghost" onclick="openNewTask(${esc(JSON.stringify(String(p.id ?? '')))})">Plan a next step</button>${cAgentHolds(p) && !cSisHolds(p) ? cAgentUndoBtn(p) : ''}</div></div>`
       : `<div class="c-next none"><b>Next step</b>No next step<div class="c-row-acts">${cChooseNext(p.id)}</div></div>`)
-    : `<div class="c-next c-finished"><b>Outcome</b>${p.status === (CFG.stageRoles || {}).closed ? `<span class="c-no">✕</span>${esc(cStage(p.status))}${cTagLabel(p) ? ' · ' + esc(cTagLabel(p)) : ''}${p.closed_reason ? ' · ' + esc(p.closed_reason) : ' · <span class="c-gap">reason not recorded</span>'}${p.closed_note ? `<div class="c-evt-body">${esc(p.closed_note)}</div>` : ''}` : `<span class="c-ok">✓</span>${esc(cStage(p.status))}${p.admitted_at ? ' on ' + fmtDate(p.admitted_at) : ''}`}${t ? `
+    : `<div class="c-next c-finished"><b>Outcome</b>${p.status === (CFG.stageRoles || {}).closed ? `<span class="c-no">✕</span>${esc(cStage(p.status))}${cTagLabel(p) ? ' · ' + esc(cTagLabel(p)) : ''}${p.closed_reason ? ' · ' + esc(p.closed_reason) : ' · <span class="c-gap">No reason given</span>'}${p.closed_note ? `<div class="c-evt-body">${esc(p.closed_note)}</div>` : ''}` : `<span class="c-ok">✓</span>${esc(cStage(p.status))}${p.admitted_at ? ' on ' + fmtDate(p.admitted_at) : ''}`}${t ? `
         <div class="c-still"><b>Still open</b><div class="c-next-row"><span>${esc(cTask(t.label))}</span><span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span></div>
         <div class="c-row-acts"><button class="btn sm" onclick="openComplete(${Number(t.id)}, ${esc(JSON.stringify(t.label))}, true, ${esc(JSON.stringify(String(p.id ?? '')))})">Done</button><button class="btn sm ghost" onclick="openReschedule(${Number(t.id)})">Move the date</button></div></div>` : ''}</div>`;
   $('#view').innerHTML = `<p class="c-crumb"><a href="#/people">People</a></p>
@@ -10690,7 +10702,9 @@ const chWhoActs = (c) => {
 // word and is never printed. Parked and dropped are not shown; notes live in docs/.
 function chState(c, env) {
   const k = chKind(c, env);
-  if (k === 'live') return { word: 'Live', cls: 'k-live' };
+  // LIVE · TESTING (15.12.2026): a channel whose Meta App Review is not approved yet works for the test accounts only
+  const ar = chRec(c).appReview;
+  if (k === 'live') return ar && ar.state !== 'approved' ? { word: 'Live · testing', cls: 'k-live' } : { word: 'Live', cls: 'k-live' };
   if (k === 'configured') return { word: 'Configured', cls: 'k-conf' };
   if (k === 'hand') return { word: 'By hand', cls: 'k-hand' };
   // Blocked means an outside party SAID NO, and only that (Q24, 05.10.2026: "why some channels

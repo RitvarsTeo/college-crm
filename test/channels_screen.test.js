@@ -102,7 +102,7 @@ test('each line is the channel name and one state word, read from the record', (
   assert.deepEqual({ ...words }, {
     website: 'Live', gmail: 'Live', facebook: 'Waiting on Oksana', messenger: 'Waiting on Oksana',
     instagram: 'Waiting on Oksana', whatsapp: 'Waiting on Oksana', mailchimp: 'Live', phone: 'Live',
-    agent: 'Live', in_person: 'By hand', linkedin: 'Live', tiktok: 'Waiting on Oksana',
+    agent: 'Live', in_person: 'By hand', linkedin: 'Live', tiktok: 'Waiting on Tetiana',
   });
 });
 

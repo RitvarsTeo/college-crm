@@ -46,7 +46,7 @@ test('RUN the Due page: its title and its band are "Due"; the sections keep thei
     byId: new Map(people.map((p) => [p.id, p])), pTasks: () => '<row>', pRow: () => '<prow>', done: () => '' };
   const frames = [], cards = [];
   const ctx = { C_TPD: D, C_TP: { col: null, programme: '', stage: '', source: '', upOpen: false, more: {}, pick: null }, C_TERMINAL: ['Admitted', 'Not proceeding'],
-    CFG: CONFIG, cNotSaid: 'not said', channelLabel: (c) => c, esc: (s) => String(s ?? ''),
+    CFG: CONFIG, cNotSaid: 'not said', cChanKey: (v) => v, channelLabel: (c) => c, esc: (s) => String(s ?? ''),
     cPoolFrame: (o) => { frames.push(o); return '<frame>'; }, cPoolCards: (name, title, cols) => { cards.push([name, title, cols.map((c) => c.label)]); return '<band>'; },
     cPoolFilters: () => '', cPoolSelect: () => '', cTodayBoard: () => '<board>', $: () => ({ innerHTML: '' }), cTodayWire() {}, cPoolWire() {}, cPoolOpened() {} };
   vm.runInNewContext(fn('function cByPerson(') + '\n' + (FOLD + fn('function cTodayPool(')) + '\ncTodayPool();', ctx);

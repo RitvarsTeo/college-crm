@@ -18,7 +18,7 @@ const line = (start) => { const i = APP.indexOf(start); assert.ok(i >= 0, start)
 
 function page(stageFilter = []) {
   const ctx = { CFG: CONFIG, esc: (s) => String(s ?? ''), Math, C_JF: { stage: stageFilter }, cTodayIso: () => '2026-11-11',
-    cDay: (iso) => String(iso).slice(0, 10), cTask: (l) => l, groupForAction: () => null, cNotSaid: '(not said)',
+    cDay: (iso) => String(iso).slice(0, 10), cTask: (l) => l, groupForAction: () => null, cNotSaid: '(not said)', cChanKey: (v) => v,
     cWhenClass: (iso) => (iso === 'over' ? 'over' : iso === 'today' ? 'today' : '') };
   vm.runInNewContext([line('const cDaysLate = '), line('const C_SIS_HOLDS = '), line('const cSisHolds = '), line('const cAgentHolds = '), line('const cAgentHeld = '), line('const cHeld = '), line('const cHeldText = '), line('const cAgentChip = '), line('const C_ST = '), line('const cDdMm = '),
     fn('function cStepState('), line('const cIsDraft ='), line('const C_JDRAFT ='), line('const cJStage ='), fn('function cJStagesOpen('),

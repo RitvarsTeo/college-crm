@@ -410,6 +410,11 @@
       "reliability": "As Facebook: the same Meta signature and the same connection. A repeat event id is dropped.",
       "reconciliation": "None built. As Facebook.",
       "record": {
+        "appReview": {
+          "state": "pending",
+          "detail": "Meta App Review for the Messenger and Instagram permissions; until it is approved only people with a role on the app reach Intake, and the channel reads Live · testing. Set state to approved the day Meta approves it.",
+          "source": "Academy QA 15.12.2026"
+        },
         "access": {
           "state": "pending",
           "seen": "2026-09-30",
@@ -505,6 +510,11 @@
       "reliability": "As Facebook: the same Meta signature. A repeat event id is dropped.",
       "reconciliation": "None built. As Facebook.",
       "record": {
+        "appReview": {
+          "state": "pending",
+          "detail": "Meta App Review for the Messenger and Instagram permissions; until it is approved only people with a role on the app reach Intake, and the channel reads Live · testing. Set state to approved the day Meta approves it.",
+          "source": "Academy QA 15.12.2026"
+        },
         "access": {
           "state": "pending",
           "seen": "2026-09-30",
@@ -1253,9 +1263,10 @@
           "detail": "0 rows from a real provider for this channel"
         },
         "nextAction": {
-          "owner": "Oksana",
-          "action": "Give Ritvars access to the TikTok business account",
-          "input": null
+          "owner": "Tetiana",
+          "action": "Turn the TikTok account into a business account and connect Ritvars",
+          "input": null,
+          "_owner": "15.12.2026: TikTok goes through Tetiana Viegliņa (she converts the account to a business account, then connects Ritvars), as Oksana said 05.10.2026"
         },
         "blocker": null,
         "gateAhead": {
