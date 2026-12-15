@@ -20,7 +20,18 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 |---|---|
 | HIS ASK 15.12: one Overview page for Marina (head of CRD), so she sees everything she needs in one place instead of going through several tabs | SAID |
 | Who sees it: Marina, Aigars, Ritvars, Maris Cirulis, Aleksejs Bogdanecs. Nobody else | SAID |
-| What is on it: Marina names the essentials herself, through Ritvars. Nothing is built before her list | WAITING (her list) |
+| What is on it: Marina names the essentials herself and sends them to Ritvars and Aigars. Nothing is built before her list | WAITING (her list) |
+
+### 15.12.2026 - Meeting action items (Marina, Aigars, Ritvars)
+
+| What | Owner | Status |
+|---|---|---|
+| Plan to clear the 13 overdue actions now | Marina | SAID |
+| Define what the Overview page shows; send to Ritvars and Aigars | Marina | WAITING |
+| Fix the conversion-rate calculation so it shows a realistic picture | Ritvars (Intake) | SAID |
+| Continue the Meta / WhatsApp App Review; Marina gets the phone and codes from the team when needed | Ritvars | SAID |
+| AI Agent for Intake replies and call analysis (the Agent section below); talk to Abdul about the SIS chatbot | Ritvars | IN BUILD (phase 0+1) |
+| Surveys and interviews about the matriculation process (the Agent phase 0 surveys) | Team | IN BUILD (surveys) |
 
 ## 15.12.2026 - Agent: Intake AI, admission median 14 days (concept: College CRM/Agent/AGENT_CONCEPT.md)
 
