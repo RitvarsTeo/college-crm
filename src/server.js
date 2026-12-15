@@ -32,7 +32,7 @@ import { pbxLive } from '../lib/pbx.js';
 import { adapt, adaptAll, toIntake, hasAdapter, adapterIds, whatsappEchoes } from './adapters.js';
 import { fixtureFor } from './fixtures.js';
 import { buildPayload, scenariosFor, allScenarios, CHANNEL_LABELS, META_GROUP } from './scenarios.js';
-import { report as buildReport, reportRows, boldRowsOf, periodOf, maturedConversion, EXPORT_SECTIONS, DEFAULT_SECTIONS } from './reports.js';
+import { report as buildReport, reportRows, boldRowsOf, periodOf, liveConversion, EXPORT_SECTIONS, DEFAULT_SECTIONS } from './reports.js';
 import { rowsToXlsx, XLSX_TYPE } from './xlsx.js';
 import * as sheets from './sheets.js';
 import * as snapshot from './snapshot.js';
@@ -2265,16 +2265,16 @@ const handleRequest = async (req, res) => {
       const monthStart = new Date().toISOString().slice(0, 8) + '01T00:00:00.000Z';
       const newLeads = (await db.prepare('SELECT COUNT(*) n FROM people WHERE created_at >= ?').get(monthStart)).n;
       const admitted = (await db.prepare('SELECT COUNT(*) n FROM people WHERE admitted_at >= ?').get(monthStart)).n;
-      // Conversion: the ONE definition (src/reports.js maturedConversion, the owner 05.10.2026), over this month's
-      // arrivals - so it stays empty until they are matured, which is the point.
-      const conv = await maturedConversion(db, periodOf());
+      // Conversion: the ONE definition (src/reports.js liveConversion, the owner's rule 15.12.2026), over this month's
+      // arrivals, as it stands today.
+      const conv = await liveConversion(db, periodOf());
       return json(res, 200, {
         month: monthStart.slice(0, 7),
         newLeadsThisMonth: newLeads,
         admissionsThisMonth: admitted,
         conversionPct: conv.pct,
         conversionOf: `${conv.admitted} of ${conv.of} people ${conv.who}`,
-        caution: `Admissions this month and conversion count different populations: somebody admitted today may have arrived months ago. Conversion counts only people who arrived ${conv.days}+ days before the end of the period.`,
+        caution: `Admissions this month and conversion count different populations: somebody admitted today may have arrived months ago. Conversion counts everyone who arrived in the period, as it stands today.`,
       });
     }
 

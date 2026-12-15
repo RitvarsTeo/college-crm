@@ -55,38 +55,26 @@ const PP = (p) => (p && p.people) || REAL_PEOPLE;
 // the app already has (benchmarks.minN, 20), else 10
 export const MIN_GROUP = Number(CFG.benchmarks && CFG.benchmarks.minN) || 10;
 
-// ---------------------------------------------------------- conversion, MATURED --
-// THE ONE DEFINITION (the owner, 05.10.2026: "Conversion counts only MATURED people, everywhere"). Conversion =
-// admitted / the people who arrived in the period at least N days (config conversion.maturedDays) before its end, or
-// before today when the period has not ended yet. Somebody who arrived last week has not had time to be admitted, so
-// counting them made the figure read low and impossible to compare with a benchmark. Home's card, Reports' tab and the
-// export all read this; the screen draws the same people from `cutoff`, never its own rule.
-export const MATURED_DAYS = Number(CFG.conversion && CFG.conversion.maturedDays) || 60;
-export function maturedBasis(p, { now = new Date(), days = MATURED_DAYS } = {}) {
-  const end = Math.min(Date.parse(p.to) - 1, now.getTime());
-  const [y, m, d] = localDate(new Date(end)).split('-').map(Number);
-  const lastDay = new Date(Date.UTC(y, m - 1, d - days)).toISOString().slice(0, 10);   // the last Riga day that is matured
-  const toNow = Date.parse(p.to) > now.getTime();
-  return { days, cutoff: dayAfterStartOf(lastDay), lastDay,
-    who: toNow ? `who arrived ${days}+ days ago` : `who arrived ${days}+ days before ${localDate(new Date(end))}` };
-}
-export async function maturedConversion(db, p, opts = {}) {
-  const basis = maturedBasis(p, opts);
-  const until = basis.cutoff < p.to ? basis.cutoff : p.to;
+// ---------------------------------------------------------- conversion, LIVE --
+// THE ONE DEFINITION (the owner's rule 15.12.2026: "we need real live data, not 60 days before or after"; it replaces
+// the 05.10.2026 rule that left out people who arrived in the last 60 days). Conversion = admitted / everyone who
+// arrived in the period, as it stands today. Home's card, Reports' tab and the export all read this.
+export const CONVERSION_WHO = 'who arrived';
+export async function liveConversion(db, p, opts = {}) {
   const [inR, rArgs] = inP('created_at', p);
-  // PEOPLE (11.11.2026): a person is matured by their earliest record, admitted when any of their records is
-  const ripe = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at FROM ${PP(p)} people
-    WHERE ${inR}`).all(...rArgs)).filter((pp) => pp.created_at < until);
-  const of = ripe.length;
+  // PEOPLE (11.11.2026): a person counts once, by their earliest record, admitted when any of their records is
+  const everyone = mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, admitted_at FROM ${PP(p)} people
+    WHERE ${inR}`).all(...rArgs));
+  const of = everyone.length;
   // asOfEnd (Home's "Last year around this time", 05.11.2026): only admissions up to the period's last day, as it stood then
-  const admitted = ripe.filter((pp) => pp.admitted_at && (!opts.asOfEnd || pp.admitted_at < p.to)).length;
-  return { ...basis, admitted, of, pct: of ? Math.round((admitted / of) * 1000) / 10 : null };
+  const admitted = everyone.filter((pp) => pp.admitted_at && (!opts.asOfEnd || pp.admitted_at < p.to)).length;
+  return { who: CONVERSION_WHO, admitted, of, pct: of ? Math.round((admitted / of) * 1000) / 10 : null };
 }
 
-// ---------------------------------------------------------- steps, MATURED --
+// ---------------------------------------------------------- steps, LIVE --
 // BENCHMARKS on Reports > Conversion (the owner picked variant A, 06.10.2026). A benchmark is a stage rate, so ours
-// is one too, over the SAME matured people as Conversion: of the people who arrived in the period at least N days
-// ago, how many ever REACHED the next stage. Reached = where they are now is that stage or later, they were ever moved
+// is one too, over the SAME people as Conversion: of everyone who arrived in the period, how many ever REACHED the
+// next stage. Reached = where they are now is that stage or later, they were ever moved
 // to it (History: a status event with that new value), or they are admitted. Somebody who reached Application and
 // later stopped still reached it: that is what a funnel step counts. Stage order = config.stageOrder.
 // Each step carries the ids, so the screen opens exactly the people the dot counts.
@@ -96,15 +84,13 @@ export const STEPS = [
   { id: 'leadToApplication', from: null, to: 'Application' },
   { id: 'applicationToAdmitted', from: 'Application', to: 'Admitted' },
 ];
-export async function maturedSteps(db, p, opts) {
-  const basis = maturedBasis(p, opts);
-  const until = basis.cutoff < p.to ? basis.cutoff : p.to;
+export async function liveSteps(db, p) {
   const [inR, rArgs] = inP('created_at', p);
-  // PEOPLE (11.11.2026): a person is matured by their earliest record and reached a stage when any of their records did;
+  // PEOPLE (11.11.2026): a person counts once and reached a stage when any of their records did;
   // the ids are each person's earliest record, as everywhere in Reports
   const all = await db.prepare(`SELECT id, name, email, phone, created_at, status, admitted_at FROM ${PP(p)} people WHERE ${inR}`).all(...rArgs);
   const groups = peopleGroups(all).map((g) => [...g].sort((a, b) => String(a.created_at || '\uffff').localeCompare(String(b.created_at || '\uffff')) || String(a.id).localeCompare(String(b.id))))
-    .filter((g) => g[0].created_at < until).sort((a, b) => String(a[0].id).localeCompare(String(b[0].id)));
+    .sort((a, b) => String(a[0].id).localeCompare(String(b[0].id)));
   const ever = new Map();
   if (groups.length) {
     const rows = await db.prepare(`SELECT DISTINCT person_id, new_value FROM events WHERE kind = 'status' AND new_value IS NOT NULL
@@ -117,22 +103,21 @@ export async function maturedSteps(db, p, opts) {
     return later.includes(pp.status) || !!pp.admitted_at || [...(ever.get(pp.id) || [])].some((s) => later.includes(s));
   };
   const reached = (g, stage) => g.some((pp) => one(pp, stage));
-  const ripe = groups;
   const steps = {};
   for (const s of STEPS) {
-    const base = s.from ? ripe.filter((pp) => reached(pp, s.from)) : ripe;
+    const base = s.from ? groups.filter((pp) => reached(pp, s.from)) : groups;
     const won = base.filter((pp) => reached(pp, s.to));
     steps[s.id] = { from: s.from || 'Lead', to: s.to, of: base.length, reached: won.length,
       pct: base.length ? Math.round((won.length / base.length) * 1000) / 10 : null,
       ofIds: base.map((g) => g[0].id), reachedIds: won.map((g) => g[0].id) };
   }
-  return { ...basis, steps };
+  return { steps };
 }
 
 // ---------------------------------------------------------- the pipeline --
 // PIPELINE + 14-DAY TARGET (the owner's pick A "funnel rows", 07.12.2026: "the full pipeline so we can see where people
-// fall off or wait"). Over the people who ARRIVED in the period (no matured cutoff: this is where everyone got to), one
-// row per stage in config.stageOrder: how many REACHED it, ever (the maturedSteps rule: where they are now is that stage
+// fall off or wait"). Over the people who ARRIVED in the period (this is where everyone got to), one
+// row per stage in config.stageOrder: how many REACHED it, ever (the liveSteps rule: where they are now is that stage
 // or later, they were ever moved to it, or they are admitted; the first stage is everybody), and the median days they
 // stayed in it. A stay runs from the day they entered the stage (the first stage: their arrival; any other: the first
 // status event to it) to their next status event, or to today while they are still in it. A stay with no known start
@@ -207,7 +192,7 @@ export async function firstReply(db, p, { now = new Date() } = {}) {
 }
 
 // ---------------------------------------------------------- submitted in the period --
-// MONTH CARDS (the owner's pick 7A, 07.12.2026): with one month chosen on Reports, Conversion (which needs 60+ days) reads
+// MONTH CARDS (the owner's pick 7A, 07.12.2026): with one month chosen on Reports, Conversion reads
 // "Submitted applications" and the Applications card gets its count. SUBMITTED = the SIS's own submittedAt on an
 // application, the one dated step the SIS sends (src/lifecycle.js). A person the SIS does not date (moved to Submitted
 // application by hand) counts by the day they were moved there (a status event to Application). A record staff typed
@@ -297,11 +282,11 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
     WHERE pe.status NOT IN ('Admitted','Not proceeding') AND NOT ${SIS_HOLDS_SQL} AND NOT ${AGENT_HOLDS_SQL} AND NOT ${SIS_DRAFT_SQL}
       AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.person_id = pe.id AND t.done_at IS NULL)`);
 
-  // Conversion follows the MATURED people who arrived in the period (maturedConversion above), so the two numbers
+  // Conversion follows everyone who arrived in the period (liveConversion above), so the two numbers
   // describe one population. Admitted-this-month counts a different one and says so.
-  const conv = await maturedConversion(db, p, { asOfEnd });
+  const conv = await liveConversion(db, p, { asOfEnd });
   const conversion = conv.pct;
-  const stepRates = (await maturedSteps(db, p)).steps;   // the two stage rates the benchmarks compare with
+  const stepRates = (await liveSteps(db, p)).steps;   // the two stage rates the benchmarks compare with
   const reply = await firstReply(db, p);                    // and the first-reply time, when anything is known
   if (reply) stepRates.firstReply = reply;
 
@@ -315,7 +300,7 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
   let median = durations.length ? durations[Math.floor(durations.length / 2)] : null;
   // A SMALL GROUP SHOWS NO MEDIAN OR RATE (MASTER 07.12.2026, his rule "no figure that makes us look bad": no early or tiny
   // counts). On one side of the EU switch only: a median over fewer than MIN_GROUP people, or a conversion over fewer than
-  // MIN_GROUP matured people or with nobody admitted yet, is left out (null) and the screen shows nothing, never a 0%.
+  // MIN_GROUP people or with nobody admitted yet, is left out (null) and the screen shows nothing, never a 0%.
   // MIN_GROUP is the small-sample line the app already uses (benchmarks.minN).
   let convHidden = false, medianHidden = false;
   if (euSide) {
@@ -398,8 +383,6 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
       conversionA: convHidden ? null : conv.admitted,
       conversionB: convHidden ? null : conv.of,
       conversionWho: conv.who,
-      conversionDays: conv.days,
-      conversionCutoff: conv.cutoff,
       medianDaysToAdmission: median,
       medianOf: durations.length,   // the people with a known first contact the median is over
       admitDays: medianHidden ? [] : durations,   // each of them, in days (sorted): Home draws them as a strip (05.11.2026)

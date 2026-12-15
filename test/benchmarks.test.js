@@ -1,4 +1,4 @@
-// BENCHMARKS on Reports > Conversion, variant A (the owner picked it 06.10.2026): our matured step rate as a dot on the
+// BENCHMARKS on Reports > Conversion, variant A (the owner picked it 06.10.2026): our live step rate as a dot on the
 // grey "typical" band, the value above, the working (a -> b) under the name, a small source label under the band.
 // Pinned here: a drawn benchmark always has its source; values come only from config; our dot is the server's figure;
 // the dot and the working open exactly the people they count.
@@ -9,7 +9,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { openDb } from '../src/db.js';
-import { report, maturedSteps, periodOf } from '../src/reports.js';
+import { report, liveSteps, periodOf } from '../src/reports.js';
 import { localDate } from '../src/bizday.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -62,14 +62,14 @@ async function dataset(rows) {
 }
 const YEAR_TO_TODAY = () => ({ from: '2000-01-01', to: localDate() });
 const ROWS = [
-  // matured (60+ days)
+  // arrived long ago
   ['m1', 200, 'Admitted', true, ['Application', 'Contract', 'Admitted']],
   ['m2', 150, 'Not proceeding', false, ['Application', 'Contract', 'Not proceeding']],   // reached Contract, then stopped
   ['m3', 120, 'Not proceeding', false, ['Contacted', 'Application', 'Not proceeding']],   // reached Application only
   ['m4', 100, 'Contacted', false, ['Contacted']],
   ['m5', 90, 'Application', false, ['Application', 'Contract', 'Application']],   // moved back when Contract was removed
   ['m6', 70, 'New', false],
-  // too young to count
+  // arrived recently: counted too (live, 15.12.2026)
   ['y1', 20, 'Application', false, ['Application']],
   ['y2', 5, 'Admitted', true, ['Application', 'Contract', 'Admitted']],
 ];
@@ -109,15 +109,15 @@ test('a benchmark without its source is never drawn, and the page holds no bench
   for (const hard of ['15', '35', '88', '93', 'Noel', '2010', 'typical colleges']) assert.ok(!page.includes(hard), 'hard-coded: ' + hard);
 });
 
-test('server: the step rates count matured people who EVER reached the stage, from History too', async () => {
+test('server: the step rates count everyone who arrived and EVER reached the stage, from History too', async () => {
   const db = await dataset(ROWS);
-  const s = (await maturedSteps(db, periodOf(YEAR_TO_TODAY().from, YEAR_TO_TODAY().to))).steps;
-  assert.deepEqual([s.leadToApplication.of, s.leadToApplication.reached, s.leadToApplication.pct], [6, 4, 66.7],
-    'm1 m2 m3 m5 reached Application (m2 m3 stopped later); y1 y2 are too young');
-  assert.deepEqual(s.leadToApplication.reachedIds, ['m1', 'm2', 'm3', 'm5']);
-  assert.deepEqual([s.applicationToAdmitted.of, s.applicationToAdmitted.reached, s.applicationToAdmitted.pct], [4, 1, 25],
-    'm1 m2 m3 m5 reached Submitted application; m1 admitted');
-  assert.deepEqual(s.applicationToAdmitted.ofIds, ['m1', 'm2', 'm3', 'm5']);
+  const s = (await liveSteps(db, periodOf(YEAR_TO_TODAY().from, YEAR_TO_TODAY().to))).steps;
+  assert.deepEqual([s.leadToApplication.of, s.leadToApplication.reached, s.leadToApplication.pct], [8, 6, 75],
+    'm1 m2 m3 m5 y1 y2 reached Application (m2 m3 stopped later); nobody is left out for being recent');
+  assert.deepEqual([...s.leadToApplication.reachedIds].sort(), ['m1', 'm2', 'm3', 'm5', 'y1', 'y2']);
+  assert.deepEqual([s.applicationToAdmitted.of, s.applicationToAdmitted.reached, s.applicationToAdmitted.pct], [6, 2, 33.3],
+    'm1 m2 m3 m5 y1 y2 reached Submitted application; m1 and y2 admitted');
+  assert.deepEqual([...s.applicationToAdmitted.ofIds].sort(), ['m1', 'm2', 'm3', 'm5', 'y1', 'y2']);
   assert.equal(s.contractToAdmitted, undefined, 'no step from a stage that no longer exists');
   const r = await report(db, YEAR_TO_TODAY());
   assert.deepEqual(r.steps.leadToApplication.reachedIds, s.leadToApplication.reachedIds, 'the report carries the same figure');
@@ -130,7 +130,7 @@ test('the page: our dot is the server figure; the track (dot) and the working op
   const ctx = load(ON);
   const M = ctx.X.cRepModel(r, people, ON, localDate());
   const B = M.conversion.bench;
-  assert.deepEqual(B.map((x) => [x.b.id, x.pct, x.few]), [['lead_to_application', 66.7, true]], 'the parked contract row is not drawn');
+  assert.deepEqual(B.map((x) => [x.b.id, x.pct, x.few]), [['lead_to_application', 75, true]], 'the parked contract row is not drawn');
   for (const x of B) {
     const s = r.steps[x.b.step];
     assert.equal(x.pct, s.pct, 'dot = server');
@@ -140,18 +140,18 @@ test('the page: our dot is the server figure; the track (dot) and the working op
   const html = ctx.X.cRepBench(B);
   const row = (id) => html.slice(html.indexOf(`data-bench="${id}"`), html.indexOf('</div></div>', html.indexOf(`data-bench="${id}"`)));
   const a = row('lead_to_application');
-  assert.match(a, /<b>Lead to application<\/b><small><a class="rp-go"[^>]*data-coh="(q\d+)"[^>]*>6<\/a> &rarr; <a class="rp-go"[^>]*>4<\/a><\/small>/, 'working in word order, both open their people');
+  assert.match(a, /<b>Lead to application<\/b><small><a class="rp-go"[^>]*data-coh="(q\d+)"[^>]*>8<\/a> &rarr; <a class="rp-go"[^>]*>6<\/a><\/small>/, 'working in word order, both open their people');
   assert.match(a, /<span class="bm-band" style="left:15%;width:20%"><\/span>/);
   assert.match(a, />15-35% typical<small>US 4-year colleges, 2010<\/small>/);
   const won = B[0].won.k;
-  assert.match(a, new RegExp(`<div class="bm-trackbox" tabindex="0" role="button" data-coh="${won}" data-kgo="cohort\|${won}" data-tip="Lead to application\|~66.7%\|15-35% typical · US 4-year colleges, 2010">`),
+  assert.match(a, new RegExp(`<div class="bm-trackbox" tabindex="0" role="button" data-coh="${won}" data-kgo="cohort\|${won}" data-tip="Lead to application\|~75%\|15-35% typical · US 4-year colleges, 2010">`),
     'the whole track, dot included, is one click to the people the dot counts');
-  assert.match(a, /<span class="bm-dot few" style="left:66.7%" data-v="~66.7%"><b>~66.7%<\/b><i><\/i><\/span>/, 'hollow and "~" under minN');
+  assert.match(a, /<span class="bm-dot few" style="left:75%" data-v="~75%"><b>~75%<\/b><i><\/i><\/span>/, 'hollow and "~" under minN');
   assert.match(a, /<span class="bm-end bm-0">0<\/span><span class="bm-end bm-100">100%<\/span>/, 'the track says its scale');
   // enough people: solid dot, no "~"
   const many = ctx.X.cRepBench([{ ...B[0], few: false }]);
-  assert.match(many, /<span class="bm-dot" style="left:66.7%" data-v="66.7%"><b>66.7%<\/b>/);
-  // nobody matured: no dot, the band still there
+  assert.match(many, /<span class="bm-dot" style="left:75%" data-v="75%"><b>75%<\/b>/);
+  // nobody arrived: no dot, the band still there
   const none = ctx.X.cRepBench([{ ...B[0], pct: null }]);
   assert.ok(!none.includes('bm-dot') && none.includes('bm-band'));
 });

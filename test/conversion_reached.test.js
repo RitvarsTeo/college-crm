@@ -1,6 +1,6 @@
 // REACHED APPLICATION IN THE CONVERSION CARD (the owner picked "B in the card", 07.10.2026, after the industry
-// benchmarks were parked). Under "8 / 33 who arrived 60+ days ago" the card says "23 / 33 reached Application": the same
-// matured people, the server's steps.leadToApplication. Home and Reports say it word for word (Q35: each tab starts with
+// benchmarks were parked). Under "8 / 33 who arrived" the card says "23 / 33 reached Application": the same
+// people (live, 15.12.2026), the server's steps.leadToApplication. Home and Reports say it word for word (Q35: each tab starts with
 // its Home card); each number opens its people; a missing figure draws nothing. These RUN Home's card and the Reports
 // tab on the same synthetic database.
 import test from 'node:test';
@@ -83,10 +83,10 @@ test('Home and Reports say the same words, from the server figure, in one year, 
     const R = reports();
     const M = R.X.cRepModel(r, people, CFG, localDate());
     const tab = text(R.X.cRepEcho('conversion', M).small);
-    if (!(st.of > 0)) { assert.doesNotMatch(tab, /reached Application/, 'nobody matured: no line'); continue; }
+    if (!(st.of > 0)) { assert.doesNotMatch(tab, /reached Application/, 'nobody arrived: no line'); continue; }
     assert.equal(tab.split('\n')[1], `${st.reached} / ${st.of} reached Submitted application`, 'Reports: the server figure');
     assert.equal(M.coh[M.conversion.reached.won.k].ids.join(), st.reachedIds.join(), 'the 23 opens the people who reached Application');
-    assert.equal(M.coh[M.conversion.reached.of.k].ids.join(), st.ofIds.join(), 'the 33 opens the matured people');
+    assert.equal(M.coh[M.conversion.reached.of.k].ids.join(), st.ofIds.join(), 'the 33 opens everyone who arrived');
     assert.deepEqual([...M.coh[M.conversion.reached.of.k].ids].sort(), [...M.coh[M.conversion.base.k].ids].sort(), 'the same 33 as "8 / 33" above it');
     if (!period.years) continue;   // Home reads the corner's years, never a month
     const H = home(r, people);
@@ -98,7 +98,8 @@ test('Home and Reports say the same words, from the server figure, in one year, 
     assert.equal(H.opened.ids.join(), st.reachedIds.join(), 'Home: the 23 opens exactly them');
     H.go('of');
     assert.equal(H.opened.ids.join(), st.ofIds.join(), 'Home: the 33 opens exactly them');
-    assert.match(H.opened.label, /who arrived 60\+ days/);
+    assert.match(H.opened.label, /who arrived/);
+    assert.doesNotMatch(H.opened.label, /days/);
   }
   await db.close();
 });
@@ -106,7 +107,7 @@ test('Home and Reports say the same words, from the server figure, in one year, 
 test('a missing figure draws nothing, on Home and on Reports', async () => {
   const { people } = await data();
   const r = { period: { from: '2026-01-01T00:00:00Z', to: '2027-01-01T00:00:00Z', label: '2026-01-01 to 2026-12-31' },
-    summary: { newLeads: 0, conversionPct: null, conversionA: 0, conversionB: 0, conversionWho: 'who arrived 60+ days ago', conversionCutoff: '2026-01-01T00:00:00Z' },
+    summary: { newLeads: 0, conversionPct: null, conversionA: 0, conversionB: 0, conversionWho: 'who arrived' },
     trend: [], steps: {} };
   const R = reports();
   assert.doesNotMatch(R.X.cRepEcho('conversion', R.X.cRepModel(r, people, CFG, localDate())).small, /reached Application/);
@@ -114,5 +115,5 @@ test('a missing figure draws nothing, on Home and on Reports', async () => {
   assert.doesNotMatch(homeCard(H.B(await H.data())), /reached Application/);
   const zero = { ...r, steps: { leadToApplication: { of: 0, reached: 0, pct: null, ofIds: [], reachedIds: [] } } };
   const H0 = home(zero, people);
-  assert.doesNotMatch(homeCard(H0.B(await H0.data())), /reached Application/, 'nobody matured: no line');
+  assert.doesNotMatch(homeCard(H0.B(await H0.data())), /reached Application/, 'nobody arrived: no line');
 });

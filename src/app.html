@@ -2503,7 +2503,7 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .rp .rp-wait.late{color:var(--v-tgt);font-weight:700}
   html.ui-c .rp .rp-medt{margin:14px 0 4px}
   html.ui-c .rp .rp-medt .ktgt-n{display:block;margin-top:5px;font-size:12.5px;color:var(--t3)}
-  /* BENCHMARKS on Reports > Conversion (variant A, picked 06.10.2026): our matured step rate as a blue dot on the grey
+  /* BENCHMARKS on Reports > Conversion (variant A, picked 06.10.2026): our live step rate as a blue dot on the grey
      "typical" band, the value above it, the working under the name, the source small under the band. Flat marks on a
      hairline with 0 and 100% at its ends. Hollow dot and "~" under config benchmarks.minN people. */
   html.ui-c{--bm-band:#c9d3de;--bm-ring:#fff}
@@ -4482,7 +4482,7 @@ async function cHomeData() {
     year, s, months, progMonths, people, admitted, undated, progs, chans, stages, open, closed,
     lastYear: lyRep && lyRep.summary ? { admitted: lyRep.summary.admitted, leads: lyRep.summary.newLeads,
       conversion: lyRep.summary.conversionPct == null ? null : lyRep.summary.conversionPct + '%' } : null,
-    steps: rep.steps || {},   // the server's matured step rates (Reached Application on the Conversion card, 07.10)
+    steps: rep.steps || {},   // the server's live step rates (Reached Application on the Conversion card, 07.10)
     // Admissions, 30.09: cold and reject, for statistics and to aim marketing at the cold ones
     overdue: overdueRows ? new Set(overdueRows.map((t) => t.person_id)).size : null,
     dueToday: todayRows ? new Set(todayRows.map((t) => t.person_id)).size : null,
@@ -7582,14 +7582,12 @@ function cRepModel(r, people, cfg, today, month = '') {
     maritime: fig('leads:maritime', `Leads · ${pw} · from a maritime school`, arr.filter((p) => sea.includes(p.education))),
   };
 
-  // 3 CONVERSION, MATURED (the owner, 05.10.2026): admitted / the people who arrived in the period at least N days
-  // before its end. The rule is the server's ONE definition (src/reports.js maturedConversion): this screen only takes
-  // its cutoff, so Home's card, this tab and the export can never disagree on who counts.
+  // 3 CONVERSION, LIVE (the owner's rule 15.12.2026: "real live data"): admitted / everyone who arrived in the period,
+  // as it stands today. The same people as the server's ONE definition (src/reports.js liveConversion), so Home's card,
+  // this tab and the export can never disagree on who counts.
   const S = r.summary || {};
-  const cut = S.conversionCutoff ? Date.parse(S.conversionCutoff) : -Infinity;
-  const ripe = arr.filter((p) => Date.parse(p.created_at) < cut);
   const who = S.conversionWho || 'who arrived';
-  const won = ripe.filter((p) => p.admitted_at);
+  const won = arr.filter((p) => p.admitted_at);
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : null);
   const rate = (name, what, list, keyOf) => [...groups(list, keyOf).entries()].map(([value, ps]) => { const w = ps.filter((p) => p.admitted_at);
     return { value, pct: pct(w.length, ps.length), a: w.length, b: ps.length, ...fig(`${name}:${value}`, `${what} · ${said(value)} · admitted`, w) }; })
@@ -7597,17 +7595,17 @@ function cRepModel(r, people, cfg, today, month = '') {
   const stops = (cfg.stages || []).map((s) => s.id).filter((id) => id !== 'Admitted');
   const conversion = {
     // a small group on one side of the EU switch: the server leaves the rate out and the card shows nothing (MASTER 07.12.2026)
-    pct: S.conversionHidden ? null : pct(won.length, ripe.length), hidden: S.conversionHidden ? S.conversionOf : '', who, days: S.conversionDays,
-    won: fig('conversion:admitted', `Leads · ${pw} · ${who} · admitted`, won), base: fig('conversion:matured', `Leads · ${pw} · ${who}`, ripe),
+    pct: S.conversionHidden ? null : pct(won.length, arr.length), hidden: S.conversionHidden ? S.conversionOf : '', who,
+    won: fig('conversion:admitted', `Leads · ${pw} · ${who} · admitted`, won), base: fig('conversion:arrived', `Leads · ${pw} · ${who}`, arr),
     // Reached Application on the card (B, 07.10.2026): the server's step, its own ids
     reached: r.steps && r.steps.leadToApplication && r.steps.leadToApplication.of > 0 ? { step: r.steps.leadToApplication,
       of: fig('conversion:reached:of', `Leads · ${pw} · ${who}`, r.steps.leadToApplication.ofIds.map((id) => ({ id }))),
       won: fig('conversion:reached', `Leads · ${pw} · ${who} · reached Submitted application`, r.steps.leadToApplication.reachedIds.map((id) => ({ id }))) } : null,
     stoppedAt: stops.map((id) => ({ value: id, ...fig(`conversion:now:${id}`, `Leads · ${pw} · now ${cStage(id)}`, arr.filter((p) => p.status === id && !p.admitted_at)) })).filter((x) => x.n),
-    byProgramme: rate('conversion:programme', `Leads · ${pw} · ${who}`, ripe, (p) => val(p.programme)),
-    byChannel: rate('conversion:channel', `Leads · ${pw} · ${who} · came from`, ripe, (p) => chan(p.source_channel)),
+    byProgramme: rate('conversion:programme', `Leads · ${pw} · ${who}`, arr, (p) => val(p.programme)),
+    byChannel: rate('conversion:channel', `Leads · ${pw} · ${who} · came from`, arr, (p) => chan(p.source_channel)),
     // BENCHMARKS (variant A, the owner 06.10.2026). Each row is a config.benchmarks row WITH its source, set against the
-    // server's matured step rate (src/reports.js maturedSteps): the dot is the server's figure, and the dot and the
+    // server's live step rate (src/reports.js liveSteps): the dot is the server's figure, and the dot and the
     // working open exactly the ids the server counted. A row without a source, or without its step, is never drawn.
     bench: cRepBenchRows(r.steps, cfg.benchmarks).map(({ b, s, few }) => (s.kind === 'inbox'
       // FIRST REPLY (07.10.2026): enquiries in the Inbox, most not people yet, so its figures open the Inbox
@@ -7659,8 +7657,8 @@ function cRepModel(r, people, cfg, today, month = '') {
     grid: stages.map((st) => ({ stage: st, cells: cols.map((c) => { const ps = all.filter((p) => p.status === st && val(p.programme) === c);
       return ps.length ? { col: c, ...fig(`now:${st}:${c}`, `${cStage(st)} · ${c === '(not recorded)' ? 'programme not recorded' : c}`, ps) } : { col: c, n: 0 }; }) })),
   };
-  // 6 THE MONTH CARDS (the owner's pick 7A, 07.12.2026): one month is too short for Conversion (60+ days), so with a month
-  // chosen its card reads Submitted applications, and the Applications card gets its count. Both are the server's
+  // 6 THE MONTH CARDS (the owner's pick 7A, 07.12.2026): with a month
+  // chosen the Conversion card reads Submitted applications, and the Applications card gets its count. Both are the server's
   // (src/reports.js submittedInPeriod), so every figure opens exactly the people it counts. A whole year: nothing changes.
   const U = r.submitted;
   const mon = /^\d{4}-\d{2}$/.test(month || '') && U ? (() => {
@@ -7675,8 +7673,8 @@ function cRepModel(r, people, cfg, today, month = '') {
 }
 
 // REACHED APPLICATION in the Conversion card (the owner picked "B in the card", 07.10.2026), on Home and on Reports word
-// for word (Q35: each tab starts with its Home card): of the same matured people the card's "8 / 33" counts, how many
-// ever reached Application - the server's steps.leadToApplication (src/reports.js maturedSteps). Missing = nothing drawn.
+// for word (Q35: each tab starts with its Home card): of the same people the card's "8 / 33" counts, how many
+// ever reached Application - the server's steps.leadToApplication (src/reports.js liveSteps). Missing = nothing drawn.
 function cReachedWords(step, link) {
   if (!step || !(Number(step.of) > 0)) return '';
   return `<br>${link(step.reached, 'reached')} / ${link(step.of, 'of')} reached Submitted application`;
@@ -7825,7 +7823,7 @@ function cRepBody(id, M) {
   if (id === 'conversion' && M.month) return cRepBlock('By programme', `${pw} · submitted applications`,
     cRepBars(M.month.byProgramme, 'programme', 'submitted ' + M.pw));   // the month's open tab is never blank (7A, 07.12.2026)
   if (id === 'conversion') {
-    // "Reached - Application or beyond" (everyone added, by where they are NOW) is gone: the matured Lead to application
+    // "Reached - Application or beyond" (everyone added, by where they are NOW) is gone: the Lead to application
     // row above is the one figure for it (the owner's rule, "Nothing should be duplicated. Its confusing", 06.10.2026).
     // a small group on one side of the EU switch: no rates at all, so no row reads 0% (MASTER 07.12.2026)
     return `${cRepBench(C.bench)}<div class="c-rgrid">${cRepBlock('Where the rest are now', `people added · ${pw}`, cRepBars(C.stoppedAt, 'stage', 'added ' + M.pw))}
