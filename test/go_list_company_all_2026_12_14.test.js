@@ -25,6 +25,7 @@ function page(refuse = {}) {
   const ctx = { T_ML, calls, asked, tcN: String, esc: String, mlClone: (x) => JSON.parse(JSON.stringify(x)),
     mlApply: (W, act) => ({ ...W, out: [...W.out, act.id] }), tcMlMarkDirty: () => { T_ML.dirty = true; },
     tcMlAsk: (title, line, yes, onYes) => { asked.push(title); onYes(); },
+    tcMlSure: (title, line, yes, onYes) => { asked.push(title); onYes(); }, tcMlPersonOf: () => null,
     post: async (url, body) => { calls.push([url.split('/').pop(), body.id, body.to ?? null]); if (refuse[body.id]) throw new Error(refuse[body.id]); return { ok: true }; },
     tcMlAutosave: async () => {}, tcMlReload: async () => {}, tcMlDraw: () => {} };
   vm.createContext(ctx);
@@ -41,7 +42,7 @@ test('every list owner gets the ticks: the tick, Tick all and the bar depend on 
   assert.ok(APP.includes('<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">'), 'the 20.10 Table with bulk bar, no new look');
   const bar = APP.slice(APP.indexOf('function tcMlBulkBar()'), APP.indexOf('const tcMlWho ='));
   assert.ok(bar.indexOf(">Don't invite<") < bar.indexOf('>Pass on<') && bar.indexOf('>Pass on<') < bar.indexOf('>Waiver<'), 'his order');
-  assert.ok(bar.includes('>Take onto my list<'), 'the shared list bar');
+  assert.ok(bar.includes(`onclick="tcWvBulkRun('take')">Invite<`), 'the shared list bar (Invite since 15.12.2026)');
 });
 
 test('bulk moves only the ticked people, across companies; ticking one list clears the other', async () => {
@@ -123,7 +124,7 @@ test("the server: Don't invite on the shared list hides the person for the press
 
 test('the route: /hide sits on the mylist route with its sign-in and list-owner check', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
-  assert.ok(src.includes("'/api/tc/go/mylist/take', '/api/tc/go/mylist/hide'].includes(p) && req.method === 'POST'"));
+  assert.ok(src.includes("'/api/tc/go/mylist/take', '/api/tc/go/mylist/hide', '/api/tc/go/mylist/undo'].includes(p) && req.method === 'POST'"));
   assert.ok(src.includes("if (p.endsWith('/hide')) return json(res, 200, await tcgopass.hide(db, code, Number(b.id), actor));"));
 });
 

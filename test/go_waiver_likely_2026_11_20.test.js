@@ -61,8 +61,9 @@ test('wired: the page has Waiver, the shared list with Take, Most likely in Pass
   assert.ok(SERVER.includes("if (p.endsWith('/waiver')) return json(res, 200, await tcgopass.waive(db, code, Number(b.id), actor));"));
   assert.ok(SERVER.includes("if (p.endsWith('/take')) return json(res, 200, await tcgopass.take(db, code, Number(b.id), actor));"));
   // patch 207 (his pick 30.11.2026): Waiver opens a question first; the shared list's own entries have Take back
-  assert.ok(APP.includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>') && APP.includes("'Put on the shared list', () => tcWvPut(Number(id))"));   // patch 210: the Are you sure dialog
-  assert.ok(APP.includes('<h2>Shared list · ${tcN(A.length - hiddenN)}${toggle}${L.length > 1 ?') && APP.includes("${x.mine ? 'Take back' : 'Take onto my list'}</button>"));
-  assert.ok(APP.includes("<em class=\"tcpo-likely\">Most likely</em>"));
+  assert.ok(APP.includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>') && APP.includes("'Put on the shared list', () => tcMlBulkRun([Number(id)], 'waiver'))"));   // patch 210: the Are you sure dialog
+  // 15.12.2026 (the owner, "the least steps, least vital info"): Shared, Invite for everyone, the most likely colleague first without a tag
+  assert.ok(APP.includes('<h2>Shared · ${tcN(A.length - hiddenN)}${toggle}${L.length > 1 ?') && APP.includes(`onclick="tcMlBulkRun([\${Number(x.id)}], 'take')">Invite</button>`));
+  assert.ok(APP.includes("const best = (p.likely || []).find((c) => left0.some((o) => o.code === c)) || '';"));
   assert.ok(APP.includes("await post('/api/tc/go/mylist/waiver', { sender: T_ML.code, id });") && APP.includes("await post('/api/tc/go/mylist/take', { sender: T_ML.code, id });"));
 });

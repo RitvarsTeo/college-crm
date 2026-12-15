@@ -33,8 +33,9 @@ const row = (db, ch, sender, name, email, company = 'Doubled Example') => db.pre
 
 test('1. Waiver asks first (the Are you sure dialog since patch 210); the shared list gives the one who put him there a Take back', () => {
   assert.ok(APP.includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>'), 'Waiver opens the question, nothing is sent yet');
-  assert.ok(APP.includes("'Put on the shared list', () => tcWvPut(Number(id))"), 'only Yes puts him there');
-  assert.ok(APP.includes("${x.mine ? 'Take back' : 'Take onto my list'}"));
+  assert.ok(APP.includes("'Put on the shared list', () => tcMlBulkRun([Number(id)], 'waiver'))"), 'only Yes puts him there');
+  // 15.12.2026 (the owner, "the least steps"): one word everywhere; the one who put him there takes him back with Invite too
+  assert.ok(APP.includes(`<button type="button" class="btn sm" onclick="tcMlBulkRun([\${Number(x.id)}], 'take')">Invite</button>`));
 });
 
 test('1. the server: the owner takes his own waiver back and the person is on his list again', async () => {

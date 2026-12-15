@@ -4401,7 +4401,7 @@ const handleRequest = async (req, res) => {
     }
     // PASS ON (patch 152, 16.11.2026; src/tcgopass.js): the owner of the list the person is on (or passed to), or an admin
     // WAIVER (patch 160): /waiver puts a person from the list on the shared list, /take takes one from there onto the list
-    if (['/api/tc/go/mylist/pass', '/api/tc/go/mylist/accept', '/api/tc/go/mylist/waiver', '/api/tc/go/mylist/take', '/api/tc/go/mylist/hide'].includes(p) && req.method === 'POST') {
+    if (['/api/tc/go/mylist/pass', '/api/tc/go/mylist/accept', '/api/tc/go/mylist/waiver', '/api/tc/go/mylist/take', '/api/tc/go/mylist/hide', '/api/tc/go/mylist/undo'].includes(p) && req.method === 'POST') {
       const me = await currentUser(req), admin = Boolean(await adminOf(req));
       const b = await body(req), code = String(b.sender || '');
       if (!tcmylist.mayOpen(me, admin, code)) return json(res, 403, { error: 'This list is not yours.' });
@@ -4411,6 +4411,8 @@ const handleRequest = async (req, res) => {
         if (p.endsWith('/waiver')) return json(res, 200, await tcgopass.waive(db, code, Number(b.id), actor));
         if (p.endsWith('/take')) return json(res, 200, await tcgopass.take(db, code, Number(b.id), actor));
         if (p.endsWith('/hide')) return json(res, 200, await tcgopass.hide(db, code, Number(b.id), actor));
+        // UNDO (the owner, 15.12.2026, "the least steps"): Invite, Don't invite and Waiver act at once and can be taken back
+        if (p.endsWith('/undo')) return json(res, 200, await tcgopass.undo(db, code, Number(b.id), String(b.how || ''), String(b.prev || ''), actor));
         // in the app only, no email (the owner, 16.11.2026: "so appa tikai!")
         return json(res, 200, await tcgopass.passOn(db, code, Number(b.id), String(b.to || ''), actor));
       } catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }

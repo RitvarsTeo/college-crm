@@ -30,16 +30,16 @@ test('3: people passed to you count in Still to decide (and All), so a list neve
 test('4: Pass on - nobody pre-ticked, the button waits for a pick; with nobody left it goes at once', () => {
   const p = fn('tcPoPick');
   assert.ok(!p.includes("' checked'"), 'no colleague ticked');
-  assert.ok(p.includes('<em class="tcpo-likely">Most likely</em>'), 'the Most likely tag stays, as a hint');
-  assert.ok(p.includes(`class="btn sm tcpo-go"\${left.length ? ' disabled' : ''}`));
-  assert.ok(p.includes("onchange=\"const b = this.querySelector('.tcpo-go'); if (b) b.disabled = false\""));
+  // 15.12.2026 (the owner, "least vital info"): the most likely colleague comes first, without a tag; the pick itself goes on
+  assert.ok(p.includes('const left = best ? [left0.find((o) => o.code === best), ...left0.filter((o) => o.code !== best)] : left0;'));
+  assert.ok(p.includes('onchange="tcPoAsk(${Number(p.id)})"'));
   // patch 210 (his pick 24.11.2026 "Are you sure?"): the pick is checked when the question opens; the send comes only from the question
   assert.ok(fn('tcPoAsk').includes('if (!box && document.querySelector('), 'no question without a pick');
   assert.ok(fn('tcPoPass').includes('if (!ask) return;'), 'no send without the question');
 });
 
 test('210: Pass on asks "Are you sure?" in the dialog after the colleague is picked (his pick 24.11.2026)', () => {
-  assert.ok(fn('tcPoPick').includes('onclick="tcPoAsk(${Number(p.id)})">Pass on</button>'));
+  assert.ok(fn('tcPoPick').includes('onchange="tcPoAsk(${Number(p.id)})"'), 'the pick opens the question (while the switch is on)');
   assert.ok(!/onclick="tcPoPass\(\$\{Number\(p\.id\)\}\)">Pass on<\/button>/.test(fn('tcPoPick')), 'the picker never sends by itself');
 });
 

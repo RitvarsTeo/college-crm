@@ -70,7 +70,7 @@ function page(onListAfter = []) {
     base: { groups: [], owners: [], shared: [], passedToYou: [] } };
   const ctx = { calls, tcN: String, esc: String, mlClone: (x) => JSON.parse(JSON.stringify(x)),
     mlApply: (W, act) => ({ ...W, out: [...W.out, act.id] }), tcMlMarkDirty: () => { ctx.T_ML.dirty = true; ctx.saved = (ctx.saved || 0) + 1; },
-    tcMlAsk: (title, line, yes, onYes) => onYes(),
+    tcMlAsk: (title, line, yes, onYes) => onYes(), tcMlSure: (title, line, yes, onYes) => onYes(), tcMlPersonOf: () => null,
     post: async (url, body) => { calls.push([url.split('/').pop(), body.id]); return { ok: true }; },
     tcMlAutosave: async () => {}, tcMlDraw: () => {},
     // the reload brings a fresh list: the accepted people are on it now
@@ -134,8 +134,8 @@ test('3. every waiver can be double-checked: his hidden ones come flagged; Show 
   const sec = APP.slice(APP.indexOf('function tcWvSection() {'), APP.indexOf('// BULK WITH TICKS (Aleksejs 14.12.2026; his picks'));
   assert.ok(sec.includes("L = A.filter((x) => T_ML.showHidden || !x.hidden)"));
   assert.ok(sec.includes('`Show hidden · ${tcN(hiddenN)}`') && sec.includes("'Hide them again'"));
-  assert.ok(sec.includes('<h2>Shared list · ${tcN(A.length - hiddenN)}'), 'the count is the visible ones');
-  assert.ok(sec.includes("' <em class=\"tcwv-hid\">Hidden by you</em>'"));
+  assert.ok(sec.includes('<h2>Shared · ${tcN(A.length - hiddenN)}'), 'the count is the visible ones');
+  assert.ok(sec.includes("' <em class=\"tcwv-hid\">Hidden</em>'"));
 });
 
 test('1. "Except Dmitrijs" (the owner, 14.12.2026): the DS list never gets the last call, in the dry run or the send; the dry run says so', async () => {

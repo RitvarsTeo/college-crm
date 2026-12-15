@@ -144,12 +144,67 @@ export async function hide(db, code, id, actor, at = nowIso()) {
   return { state: 'hidden' };
 }
 
+/**
+ * UNDO (the owner, 15.12.2026: "the least steps"): Invite, Don't invite and Waiver act at once; the line that says so carries Undo.
+ * Only the last step on this person, only by the list that took it, only while nobody acted on him since:
+ *   accept  -> passed to `code` again (pending); the person back on the list he was on (`prev`, someone in his chain)
+ *   take    -> back on the shared list; the person back on the list he was on (`prev`, the one who put him there or in his chain)
+ *   waiver  -> off the shared list; back on `code`'s list, or back in `code`'s Passed to me when he was passed to him
+ *   hide    -> on the shared list again for `code`
+ */
+export async function undo(db, code, id, how, prev, actor, at = nowIso()) {
+  if (!S2().some((s) => s.code === code)) throw new TcInputError('There is no such list.');
+  const r = await rowOf(db, id);
+  const chain = await passesOf(db, id), last = chain[chain.length - 1];
+  const waivers = await db.prepare('SELECT * FROM tc_go_waivers WHERE stage2_id = ? ORDER BY id').all(Number(id)), lastW = waivers[waivers.length - 1];
+  const later = (a, b) => Boolean(a) && String(a) >= String(b || '');   // the same moment counts as later: never undo past a step
+  const known = new Set([...chain.flatMap((p) => [p.from_sender, p.to_sender]), ...waivers.map((w) => w.from_sender)]);
+  const back = String(prev || '');
+  const nothing = () => { throw new TcInputError('This can not be undone any more: a colleague has acted on this person since.'); };
+  if (how === 'hide') {
+    // never deleted (security guard e): the hide row is kept, renamed, so no company key ever matches it
+    await db.prepare('UPDATE tc_go_company_picks SET company_key = ? WHERE sender = ? AND company_key = ?').run(`shown:${Number(id)}:${at}`, code, 'hide:' + Number(id));
+    return { state: 'shown' };
+  }
+  if (how === 'accept') {
+    if (!last || last.state !== 'accepted' || last.to_sender !== code || r.sender !== code || (lastW && later(lastW.at, last.done_at))) nothing();
+    if (!known.has(back) || back === code || !S2().some((s) => s.code === back)) throw new TcInputError('There is no such list.');
+    return db.transaction(async (tx) => {
+      await tx.prepare(`UPDATE tc_go_passes SET state = 'pending', done_at = NULL, done_by = NULL WHERE id = ?`).run(Number(last.id));
+      await moveTo(tx, r, back, at, actor);
+      await history(tx, r, `Grand Opening: ${nameOf(code)} undid accepting ${r.name || 'this person'}`, actor, at);
+      return { state: 'pending', to: code };
+    });
+  }
+  if (how === 'take') {
+    if (!lastW || lastW.state !== 'taken' || lastW.taken_sender !== code || r.sender !== code || (last && later(last.at, lastW.taken_at))) nothing();
+    if (!known.has(back) || !S2().some((s) => s.code === back)) throw new TcInputError('There is no such list.');
+    return db.transaction(async (tx) => {
+      await tx.prepare(`UPDATE tc_go_waivers SET state = 'open', taken_sender = NULL, taken_at = NULL, taken_by = NULL WHERE id = ?`).run(Number(lastW.id));
+      await moveTo(tx, r, back, at, actor);
+      await history(tx, r, `Grand Opening: ${nameOf(code)} put ${r.name || 'this person'} back on the shared list (undo)`, actor, at);
+      return { state: 'open' };
+    });
+  }
+  if (how === 'waiver') {
+    if (!lastW || lastW.state !== 'open' || lastW.from_sender !== code) nothing();
+    const waived = last && last.state === 'waived' && last.to_sender === code ? last : null;
+    return db.transaction(async (tx) => {
+      await tx.prepare(`UPDATE tc_go_waivers SET state = 'undone', taken_at = ?, taken_by = ? WHERE id = ? AND state = 'open'`).run(at, actor, Number(lastW.id));
+      if (waived) await tx.prepare(`UPDATE tc_go_passes SET state = 'pending', done_at = NULL, done_by = NULL WHERE id = ?`).run(Number(waived.id));
+      await history(tx, r, `Grand Opening: ${nameOf(code)} took ${r.name || 'this person'} off the shared list again (undo)`, actor, at);
+      return { state: waived ? 'pending' : 'back' };
+    });
+  }
+  throw new TcInputError('Nothing to undo.');
+}
+
 /** The shared list, newest first: [{ id, label, position, company, email, from, fromName, when }]; and the ids on it. */
 export async function waiverState(db) {
-  const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, s.company, s.email FROM tc_go_waivers w
+  const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, s.company, s.email, s.sender FROM tc_go_waivers w
     JOIN tc_go_stage2 s ON s.id = w.stage2_id WHERE w.state = 'open' AND s.gone = 0 ORDER BY w.id DESC`).all();
   return { list: rows.map((x) => ({ id: Number(x.stage2_id), label: x.name || x.email || '', position: x.position || '', company: x.company || '',
-    email: String(x.email || '').toLowerCase(), from: x.from_sender, fromName: nameOf(x.from_sender), when: when(x.at) })), ids: new Set(rows.map((x) => Number(x.stage2_id))) };
+    email: String(x.email || '').toLowerCase(), from: x.from_sender, fromName: nameOf(x.from_sender), holder: x.sender, when: when(x.at) })), ids: new Set(rows.map((x) => Number(x.stage2_id))) };
 }
 
 /** The owner it was passed to accepts: the person goes onto his list. */
