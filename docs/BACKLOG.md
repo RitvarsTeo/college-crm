@@ -28,7 +28,8 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 |---|---|---|
 | Plan to clear the 13 overdue actions now | Marina | SAID |
 | Define what the Overview page shows; send to Ritvars and Aigars | Marina | WAITING |
-| Fix the conversion-rate calculation so it shows a realistic picture | Ritvars (Intake) | SAID |
+| Fix the conversion-rate calculation so it shows a realistic picture | Ritvars (Intake) | IN BUILD (branch academy/2026-12-15-conversion-live) |
+| HIS RULE 15.12, verbatim: "we need real live data, not 60 days before or after, wtf is that?" Conversion = admitted / everyone who arrived in the period, live as of today. No 60-day cutoff anywhere (Home, Reports, step rates, benchmarks, export, last year). Replaces the 05.10 "matured" rule | Ritvars | IN BUILD |
 | Continue the Meta / WhatsApp App Review; Marina gets the phone and codes from the team when needed | Ritvars | SAID |
 | AI Agent for Intake replies and call analysis (the Agent section below); talk to Abdul about the SIS chatbot | Ritvars | IN BUILD (phase 0+1) |
 | Surveys and interviews about the matriculation process (the Agent phase 0 surveys) | Team | IN BUILD (surveys) |
