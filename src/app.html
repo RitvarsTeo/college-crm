@@ -7265,7 +7265,24 @@ function cReplyBox(p) {
   const why = s.on ? '' : (s.why || C_EDU_OFF);
   return `<div class="c-reply"><div class="c-reply-ft"><span>From</span><b>${esc(s.from || 'edu@novikontas.org')}</b><span class="c-reply-to">To</span><b>${esc(p.email)}</b></div>
     <textarea id="cReplyText" rows="4" maxlength="10000" placeholder="Write a reply..." aria-label="Write a reply"></textarea>
-    <div class="c-reply-acts"><span title="${esc(why)}"><button class="btn sm" id="cReplySend" ${s.on ? '' : 'disabled'} onclick="cSendReply(${esc(JSON.stringify(String(p.id ?? '')))})">Send from edu@</button></span><span id="cReplyErr" class="c-hint">${esc(why)}</span></div></div>`;
+    <div class="c-reply-acts"><span title="${esc(why)}"><button class="btn sm" id="cReplySend" ${s.on ? '' : 'disabled'} onclick="cSendReply(${esc(JSON.stringify(String(p.id ?? '')))})">Send from edu@</button></span>${cDraftBtn(p)}<span id="cReplyErr" class="c-hint">${esc(why)}</span></div></div>`;
+}
+// THE AGENT'S REPLY DRAFT (phase 1, 15.12.2026, src/agent.js): only with both gates on (the Claude API connected AND
+// personal data approved). The draft goes INTO the box above; a person reads, edits and presses Send. It never sends.
+function cDraftBtn(p) {
+  const a = (p && p.agent) || {};
+  if (!a.connected) return '<span class="c-hint c-agent-off">Agent: not connected</span>';
+  if (!a.drafts) return '';
+  return `<button class="btn sm ghost" id="cDraftBtn" onclick="cDraftReply(${esc(JSON.stringify(String(p.id ?? '')))})">Draft a reply</button>`;
+}
+async function cDraftReply(pid) {
+  const t = $('#cReplyText'), b = $('#cDraftBtn'), err = $('#cReplyErr');
+  if (!t || !b) return;
+  if (t.value.trim() && !confirm('Replace what is in the box with a draft?')) return;
+  b.disabled = true; if (err) err.textContent = 'Drafting...';
+  try { const d = await post(`/api/people/${encodeURIComponent(pid)}/draft`, {}); t.value = d.draft || ''; if (err) err.textContent = 'Draft ready: read and edit it before you send.'; t.focus(); }
+  catch (e) { if (err) err.textContent = e.message; }
+  b.disabled = false;
 }
 async function cSendReply(pid) {
   const t = $('#cReplyText'), b = $('#cReplySend'), err = $('#cReplyErr');
@@ -7298,6 +7315,29 @@ function cSurveyReportHtml(s) {
     <div class="kstrip"><div><span>Not proceeding: queued</span><b>${Number(n.queued) || 0}</b></div><div><span>sent</span><b>${Number(n.sent) || 0}</b></div><div><span>answered</span><b>${Number(n.answered) || 0}</b></div></div>
     ${(a.found || []).length ? `<h3>How they found us</h3><ul class="c-survey-list">${a.found.map((f) => `<li>${esc(f.value)}: <b>${Number(f.count) || 0}</b></li>`).join('')}</ul>` : ''}
     <h3>What was slow</h3>${list(s.slow)}<h3>Why they did not proceed</h3>${list(s.reasons)}</section>`;
+}
+// THE AGENT PANEL on Reports (phase 1, 15.12.2026, src/agent.js), admins only (the server answers 403 to anybody else and
+// the panel stays hidden): the newest weekly analysis, plain, and Run now. Not connected = one grey line.
+async function cAgentPanel(run) {
+  const el = $('#cAgentPanel');
+  if (!el) return;
+  let d;
+  try { d = run ? await post('/api/agent/run', {}) : await api('/api/agent'); }
+  catch (e) { if (!run) return; d = await api('/api/agent').catch(() => null); if (!d) return; d.error = e.message; }
+  if (!document.body.contains(el)) return;
+  el.hidden = false;
+  const st = d.state || { connected: true };
+  const head = '<div class="ksh"><h2>Agent</h2><span class="kt2">weekly analysis, anonymised figures only</span></div>';
+  if (st.connected === false) { el.innerHTML = head + '<p class="c-hint c-agent-off">Agent: not connected</p>'; return; }
+  const L = d.latest;
+  const items = (rows, k) => (rows || []).map((x) => `<li>${esc(x[k])} <span class="c-gap-soft">${esc(String(x.number))} · ${esc(x.basedOn)}</span></li>`).join('');
+  const res = L && L.result;
+  const check = res && res.check ? (res.check.ok ? 'Every number checked against the figures sent.' : `Check: ${res.check.threeFixes ? '' : 'not 3 fixes; '}${(res.check.unknownNumbers || []).length} number(s) not found in the figures sent.`) : '';
+  el.innerHTML = head + `<div class="c-row-acts"><button class="btn sm" id="cAgentRun" onclick="this.disabled=true;cAgentPanel(true)">Run now</button></div>
+    ${d.error ? `<p class="c-hint">${esc(d.error)}</p>` : ''}
+    ${!L ? '<p class="c-empty">No run yet.</p>' : `<p class="c-hint">${esc(cStamp(L.ranAt))}${L.ranBy ? ' · ' + esc(L.ranBy) : ' · weekly'} · ${esc(L.model || '')}${L.outputTokens != null ? ` · ${Number(L.inputTokens) || 0} in, ${Number(L.outputTokens) || 0} out tokens` : ''}</p>
+      ${L.error ? `<p class="c-hint">${esc(L.error)}</p>` : ''}
+      ${res ? `<h3>Where people wait longest</h3><ul>${items(res.waitLongest, 'where')}</ul><h3>Where they drop off</h3><ul>${items(res.dropOff, 'where')}</ul><h3>Three proposed fixes</h3><ol>${items(res.fixes, 'fix')}</ol><p class="c-hint">${esc(check)}</p>` : ''}`}`;
 }
 // a person's own survey answers, under the next step
 const C_SURVEY_KIND = { admitted: 'Survey after Admitted', not_proceeding: 'Survey after Not proceeding' };
@@ -7951,7 +7991,8 @@ async function viewReportsC() {
   const M = cRepModel(r, people, CFG, cTodayIso(), P.month || '');
   C_REP_COH = M.coh;
   $('#view').innerHTML = cRepHtml(M, from, to);
-  $('#view').insertAdjacentHTML('beforeend', cWaitReportHtml(r));   // Agent phase 0 (15.12.2026)
+  $('#view').insertAdjacentHTML('beforeend', cWaitReportHtml(r) + '<section class="ksec c-agent-rep" id="cAgentPanel" hidden></section>');   // Agent phases 0 and 1 (15.12.2026)
+  cAgentPanel();
   cWireCharts();
   cWebStats();
   cApplications();

@@ -85,6 +85,7 @@ import * as npReasons from './npreasons.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
+import * as agent from './agent.js';           // Agent phase 1: the weekly analyst and reply drafts, Claude API (15.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -1029,6 +1030,8 @@ async function personRow(id, viewer) {
   // Agent phase 0 (15.12.2026, src/waiting.js): who this person waits on now, from what Intake already holds
   try { p.waiting = await waitingOnFor(db, id); } catch { p.waiting = null; }
   try { p.surveys = await surveys.surveysFor(db, id); } catch { p.surveys = []; }   // their survey invites and answers
+  // the Agent's two gates, from the environment only (no network): the Draft a reply button shows only with both on
+  { const a = agent.agentState(); p.agent = { connected: a.connected, drafts: a.personal }; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -2621,6 +2624,31 @@ const handleRequest = async (req, res) => {
       const r = await eduSend.sendFromEdu(db, id, { text: typeof b.text === 'string' ? b.text : '', by: await actorOf(req, b) });
       if (r.status !== 200) return json(res, r.status, { error: r.error });
       return json(res, 200, { ok: true, reply: r.reply, closedAnswer: r.closedAnswer, person: await personRow(id, await actorOf(req, b)) });
+    }
+    // THE AGENT (phase 1, HIS PICK 15.12.2026, src/agent.js). Fails closed: without ANTHROPIC_API_KEY every route answers 409
+    // "The Agent is not connected" and no client is built; drafts also need AGENT_PERSONAL_DATA=on. The analyst panel and
+    // Run now are for admins; a draft only fills the edu@ reply box, a person sends it.
+    if (req.method === 'GET' && p === '/api/agent') {
+      const me = await currentUser(req);
+      if (!(me ? me.role === 'admin' : isAdmin(await viewerOf(req, url)))) return json(res, 403, { error: 'Admins only.' });
+      return json(res, 200, { state: agent.agentState(), latest: await agent.latestRun(db) });
+    }
+    if (req.method === 'POST' && p === '/api/agent/run') {
+      const b = await body(req);
+      const me = await currentUser(req);
+      const who = await actorOf(req, b);
+      if (!(me ? me.role === 'admin' : isAdmin(who))) return json(res, 403, { error: 'Admins only.' });
+      const r = await agent.runAnalyst(db, { by: who });
+      if (r.error) return json(res, r.status, { error: r.error });
+      return json(res, r.status, { ok: r.status === 200, error: (r.run && r.run.error) || null, latest: await agent.latestRun(db) });
+    }
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/draft$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      await body(req);
+      const r = await agent.draftReply(db, id);
+      if (r.status !== 200) return json(res, r.status, { error: r.error });
+      return json(res, 200, { draft: r.draft });
     }
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/undo-auto$/.test(p)) {
       const b = await body(req);

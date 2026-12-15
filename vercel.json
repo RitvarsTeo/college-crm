@@ -115,6 +115,10 @@
     {
       "path": "/api/cron/egress-report",
       "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/cron/agent-weekly",
+      "schedule": "0 6 * * 1"
     }
   ]
 }

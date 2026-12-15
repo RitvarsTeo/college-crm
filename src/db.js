@@ -1414,6 +1414,22 @@ CREATE TABLE IF NOT EXISTS survey_invites (
   found TEXT                        -- how they found us (a channel name or Other)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS survey_invites_one ON survey_invites (person_id, kind);
+-- THE AGENT'S ANALYST RUNS (Agent phase 1, 15.12.2026; src/agent.js): one row per weekly or Run now run that reached the
+-- Claude API. input_summary is exactly what was sent (anonymised aggregates only); result is the model's JSON with its check.
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,               -- analyst
+  ran_at TEXT NOT NULL,
+  ran_by TEXT,                      -- who pressed Run now; null = the weekly cron
+  model TEXT,
+  input_summary TEXT NOT NULL,      -- JSON: the aggregates sent
+  result TEXT,                      -- JSON: { waitLongest, dropOff, fixes, check }
+  stop_reason TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_runs_kind ON agent_runs (kind, id);
 `;
 
 // A test opens this in memory. The server opens a file, because a prototype that
