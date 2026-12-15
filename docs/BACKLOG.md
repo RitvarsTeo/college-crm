@@ -14,6 +14,15 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 15.12.2026 - Agent: Intake AI, admission median 14 days (concept: College CRM/Agent/AGENT_CONCEPT.md)
+
+| Item | Status |
+|---|---|
+| Goal: admission median 14 days, less manual work at every step | DECIDED |
+| HIS PICK: start with phase 1, the analyst (Claude API, read-only: bottlenecks, weekly fixes as popups) + reply drafts a person sends | DECIDED |
+| HIS PICK: surveys both, after Admitted (3 questions) and after Not proceeding (1 question "why"), sent from edu@ | DECIDED |
+| Phase 2 text answers (AI disclosed, hand-over to a person), phase 3 voice (needs TeleGroup recordings, call notice, privacy policy, DPIA) | SAID |
+
 ## 15.12.2026 - Academy QA: one number per figure, Intake follows SIS, Inbox, words (HIS PICK "Skaitļi un SIS", then A, B, D, C+E in that order)
 
 | Item | Status |
