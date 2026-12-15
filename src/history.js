@@ -5,6 +5,8 @@
 // what, by whom, when. Every write in the prototype goes through logEvent so that
 // 'origin' cannot be forgotten in one place and remembered in twenty others.
 
+import { queueSurvey } from './surveys.js';
+
 export const MANUAL = 'manual';
 export const AUTOMATIC = 'automatic';
 
@@ -45,6 +47,9 @@ export async function logEvent(db, e) {
     e.personId, e.kind, e.channel ?? null, e.direction ?? 'note', e.at,
     e.subject ?? null, e.body ?? null, e.actor ?? null, e.origin,
     e.field ?? null, e.oldValue ?? null, e.newValue ?? null);
+  // SURVEYS (Agent phase 0, 15.12.2026): a move to Admitted or Not proceeding queues that person's survey invite, whoever
+  // or whatever moved them. Queued only; src/surveysend.js sends, and only when switched on. Never fails the log line.
+  if (e.field === 'status' && e.newValue && e.newValue !== e.oldValue) await queueSurvey(db, e.personId, e.newValue, e.at);
 }
 
 // Applies an edit and writes one history entry per field that really changed.

@@ -79,3 +79,106 @@ test('Reports and the person page carry it; the counts are one row (no personal 
   assert.deepEqual(Object.keys(r.waiting).sort(), ['open', 'sis', 'student', 'unknown', 'us']);
   assert.equal(r.waiting.us, 1);
 });
+
+// ------------------------------------------------------------------------------------------ surveys
+import fs from 'node:fs';
+import { logEvent, AUTOMATIC, MANUAL } from '../src/history.js';
+import { queueSurvey, surveysFor, surveyReport, answerSurvey, surveyPage, hashToken, readAnswers, FOUND_CHOICES } from '../src/surveys.js';
+import { sendDueSurveys, surveysSendOn } from '../src/surveysend.js';
+
+const statusMove = (db, id, from, to, at = new Date().toISOString(), origin = MANUAL) => logEvent(db, { personId: id, kind: 'status', direction: 'note',
+  at, origin, actor: 'Someone', subject: `Status: ${from} -> ${to}`, field: 'status', oldValue: from, newValue: to });
+
+test('a move to Admitted or Not proceeding queues one invite by itself; other stages and repeats add nothing', async () => {
+  const db = await openDb(':memory:');
+  await person(db, 'a', 'Admitted'); await person(db, 'b', 'Not proceeding'); await person(db, 'c', 'Contacted');
+  await statusMove(db, 'a', 'Application', 'Admitted', undefined, AUTOMATIC);
+  await statusMove(db, 'a', 'Application', 'Admitted');
+  await statusMove(db, 'b', 'Contacted', 'Not proceeding');
+  await statusMove(db, 'c', 'New', 'Contacted');
+  const rows = await db.prepare('SELECT person_id, kind, token_hash, sent_at FROM survey_invites ORDER BY id').all();
+  assert.deepEqual(rows.map((r) => [r.person_id, r.kind, r.token_hash, r.sent_at]), [['a', 'admitted', null, null], ['b', 'not_proceeding', null, null]],
+    'queued only: no token and no send until sending is switched on');
+  assert.equal(await queueSurvey(db, 'a', 'Admitted'), false, 'one per person and kind');
+  const shown = await surveysFor(db, 'a');
+  assert.equal(shown.length, 1);
+  assert.ok(!('token_hash' in shown[0]) && !JSON.stringify(shown).includes('hash'), 'the person page never carries the hash');
+});
+
+function fakeSender({ on = true } = {}) {
+  const sent = [];
+  return { sent, asked: 0,
+    async state() { this.asked += 1; return { on }; },
+    async token() { return { token: 'fake' }; },
+    async send(m) { sent.push(Buffer.from(m.raw, 'base64url').toString('utf8')); return { ok: true, id: 'g' + sent.length }; } };
+}
+
+test('SENDING IS OFF by default and fails closed: no setting, or edu@ not connected, or no APP_ORIGIN = nothing sent or written', async () => {
+  const db = await openDb(':memory:');
+  await person(db, 'a', 'Admitted');
+  await queueSurvey(db, 'a', 'Admitted');
+  const before = JSON.stringify(await db.prepare('SELECT * FROM survey_invites').all());
+  assert.equal(surveysSendOn({}), false);
+  assert.equal(surveysSendOn({ SURVEYS_SEND: 'yes' }), false, 'only the word on');
+  const s1 = fakeSender();
+  assert.equal((await sendDueSurveys(db, { env: {}, sender: s1 })).off, true);
+  assert.equal(s1.asked, 0, 'off: edu@ is not even asked');
+  const s2 = fakeSender({ on: false });
+  assert.equal((await sendDueSurveys(db, { env: { SURVEYS_SEND: 'on', APP_ORIGIN: 'https://intake.example.test' }, sender: s2 })).off, true);
+  const s3 = fakeSender();
+  assert.equal((await sendDueSurveys(db, { env: { SURVEYS_SEND: 'on' }, sender: s3 })).off, true, 'no APP_ORIGIN, no link');
+  assert.equal(s2.sent.length + s3.sent.length, 0);
+  assert.equal(JSON.stringify(await db.prepare('SELECT * FROM survey_invites').all()), before);
+  // the daily run only calls it behind the switch
+  const cron = fs.readFileSync(new URL('../api/cron/lead-answers.js', import.meta.url), 'utf8');
+  assert.match(cron, /if \(surveysSendOn\(process\.env\)\) \{\s*try \{ result\.surveys = await sendDueSurveys\(db\); \}/);
+});
+
+test('switched on and connected: sent from edu@ with a link; only the SHA-256 of the token is stored; the link answers once', async () => {
+  const db = await openDb(':memory:');
+  await person(db, 'a', 'Admitted'); await person(db, 'b', 'Not proceeding'); await person(db, 'c', 'Contacted');
+  await person(db, 'd', 'Admitted', { email: 'old@example.test' });
+  const now = new Date();
+  await queueSurvey(db, 'a', 'Admitted', now.toISOString());
+  await queueSurvey(db, 'b', 'Not proceeding', now.toISOString());
+  await queueSurvey(db, 'c', 'Admitted', now.toISOString());            // moved back since: never mailed
+  await queueSurvey(db, 'd', 'Admitted', new Date(now.getTime() - 20 * 86400000).toISOString());   // an old move: never mailed
+  const s = fakeSender();
+  const r = await sendDueSurveys(db, { env: { SURVEYS_SEND: 'on', APP_ORIGIN: 'https://intake.example.test' }, sender: s, now });
+  assert.deepEqual([r.sent, r.skipped, r.failed], [2, 1, 0]);
+  const tokens = s.sent.map((raw) => {
+    const body = Buffer.from(raw.split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString('utf8');
+    return /https:\/\/intake\.example\.test\/s\/([A-Za-z0-9_-]{43})/.exec(body)[1];
+  });
+  const rows = await db.prepare('SELECT person_id, kind, token_hash, sent_at, expires_at FROM survey_invites ORDER BY id').all();
+  const stored = JSON.stringify(rows);
+  for (const t of tokens) { assert.ok(!stored.includes(t), 'the token itself is never stored'); assert.ok(stored.includes(hashToken(t))); }
+  assert.equal(Date.parse(rows[0].expires_at) - Date.parse(rows[0].sent_at), 30 * 86400000);
+  const page = await surveyPage(db, tokens[0], { now: now.toISOString() });
+  assert.equal(page.status, 200);
+  assert.match(page.html, /How easy/);
+  const done = await answerSurvey(db, tokens[0], new URLSearchParams({ slow: 'documents', ease: '3', found: 'Website' }), { now: now.toISOString() });
+  assert.equal(done.status, 200);
+  assert.equal((await answerSurvey(db, tokens[0], new URLSearchParams({ ease: '1' }), { now: now.toISOString() })).status, 404, 'one use');
+  await answerSurvey(db, tokens[1], new URLSearchParams({ why: 'Chose a school nearer home' }), { now: now.toISOString() });
+  const rep = await surveyReport(db);
+  assert.deepEqual([rep.admitted.queued, rep.admitted.sent, rep.admitted.answered, rep.admitted.easeAvg], [2, 1, 1, 3]);
+  assert.deepEqual(rep.admitted.found, [{ value: 'Website', count: 1 }]);
+  assert.deepEqual(rep.reasons.map((x) => x.text), ['Chose a school nearer home']);
+  assert.deepEqual(rep.slow.map((x) => x.text), ['documents']);
+  assert.ok(!JSON.stringify(rep).includes('example.test'), 'the Reports block names nobody');
+  const shown = await surveysFor(db, 'a');
+  assert.deepEqual(shown[0].answers, { slow: 'documents', ease: 3, found: 'Website' });
+  const hist = await db.prepare("SELECT subject FROM events WHERE person_id = 'a' AND subject LIKE 'Survey%'").all();
+  assert.deepEqual(hist.map((h) => h.subject), ['Survey sent from edu@']);
+});
+
+test('answers are checked: ease 1-5, how they found us from the channel list, text length', () => {
+  assert.ok(FOUND_CHOICES().includes('Website') && FOUND_CHOICES().includes('Other'));
+  const f = (o) => new URLSearchParams(o);
+  assert.ok(readAnswers('admitted', f({ ease: '0' })).error);
+  assert.ok(readAnswers('admitted', f({ ease: '5', found: 'Somewhere else' })).error);
+  assert.ok(readAnswers('admitted', f({ ease: '5', slow: 'x'.repeat(2001) })).error);
+  assert.ok(readAnswers('not_proceeding', f({ why: '   ' })).error);
+  assert.deepEqual(readAnswers('admitted', f({ ease: '2' })).answers, { slow: '', ease: 2, found: null });
+});

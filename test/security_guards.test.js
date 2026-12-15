@@ -54,8 +54,13 @@ const MUST_ANSWER = { 'GET /api/inbound/mailchimp': 'Mailchimp saves a webhook o
 // Pages outside /api: the app shell and its files, holding no data; every call they make goes through
 // the sign-in door. `/access` is the shared demo copy's password form.
 // `/data-deletion` (27.11.2026, Meta App Review): STATIC text on how to ask for deletion; it reads nothing (src/datadeletion.js).
+// `/s/` (15.12.2026, Agent phase 0 surveys): the survey answer page, the one page outside /api that reads and writes data
+// without a session, so it carries its proof in OPEN_PAGE_PROOF and is pinned by (i) below.
 const OPEN_PAGES = ['/', '/index.html', '/healthz', '/sw.js', '/manifest.webmanifest', '/favicon.ico',
-  '/console', '/console/', '/access', '/assets/', '/data-deletion'];
+  '/console', '/console/', '/access', '/assets/', '/data-deletion', '/s/'];
+const OPEN_PAGE_PROOF = {
+  '/s/': 'the survey token alone: 32 random bytes made when the invite is sent, kept only as SHA-256, one use, 30 days; a wrong, used or expired token gets the same page and writes nothing; the page shows no personal data (src/surveys.js)',
+};
 
 // ONE running copy (sign-in on) for the read-only checks, so this file adds as little load as it can:
 // several suites start servers at once, and a slow start fails somebody else's test.
@@ -614,4 +619,71 @@ test('(h) the forwarded WhatsApp: own secret, token AND address, the gate first;
   assert.equal(whatsappForwardGate(req('203.0.113.9'), url('wa-configured-secret'), env).status, 403);
   const none = whatsappForwardGate(req('193.110.8.106'), url('x'), { VERCEL: '1', PHONE_EVENT_SECRET: 'phone-configured-secret' });
   assert.deepEqual([none.ok, none.status, none.missing], [false, 503, 'WHATSAPP_FORWARD_SECRET']);
+});
+
+// ------------------------------------------------------------------------------------------ (i)
+// THE SURVEY PAGE (15.12.2026, Agent phase 0): open without a session, so its proof is pinned here. A running copy: a wrong,
+// a used and an expired token all get the same page and write nothing; the right one writes once; nothing personal shows.
+test('(i) /s/<token>: the hashed one-use token is the only proof; wrong, used or expired write nothing; no personal data', async (t) => {
+  assert.ok(OPEN_PAGE_PROOF['/s/'] && OPEN_PAGES.includes('/s/'));
+  const { openDb } = await import('../src/db.js');
+  const { hashToken, newToken } = await import('../src/surveys.js');
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'survey-guard-'));
+  const file = path.join(dir, 'crm.db');
+  const db = await openDb(file);
+  await db.prepare("INSERT INTO people (id, name, email, phone, status, created_at) VALUES ('sg1', 'Guard Example Person', 'guard.person@example.test', '+37120000001', 'Admitted', '2026-12-01T10:00:00Z')").run();
+  const good = newToken(), used = newToken(), old = newToken();
+  const future = new Date(Date.now() + 86400000).toISOString(), past = new Date(Date.now() - 1000).toISOString();
+  const ins = db.prepare('INSERT INTO survey_invites (person_id, kind, token_hash, created_at, sent_at, expires_at, answered_at) VALUES (?,?,?,?,?,?,?)');
+  await ins.run('sg1', 'admitted', hashToken(good), past, past, future, null);
+  await ins.run('sg1', 'not_proceeding', hashToken(used), past, past, future, past);
+  await db.prepare("INSERT INTO people (id, name, status, created_at) VALUES ('sg2', 'Second Example', 'Admitted', '2026-12-01T10:00:00Z')").run();
+  await ins.run('sg2', 'admitted', hashToken(old), past, past, past, null);
+  await db.close();
+  const s = await start({ CRM_DB: file, DATASET: '' });
+  t.after(async () => {
+    // on Windows the database file stays locked until the copy has stopped
+    const gone = new Promise((ok) => s.child.once('exit', ok)); s.child.kill(); await gone;
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  });
+  const snap = async () => {
+    const d = await openDb(file);
+    const rows = await d.prepare('SELECT id, answered_at, answers FROM survey_invites ORDER BY id').all();
+    await d.close();
+    return JSON.stringify(rows);
+  };
+  const before = await snap();
+  const form = (body) => fetch(s.base + '/s/' + body.t, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(body.f).toString() });
+  for (const tok of ['x', newToken(), used, old, good.slice(0, -1) + (good.endsWith('A') ? 'B' : 'A')]) {
+    const g = await fetch(s.base + '/s/' + tok);
+    const html = await g.text();
+    assert.equal(g.status, 404, 'GET ' + tok.slice(0, 6));
+    assert.match(html, /expired or was already used/);
+    const pr = await form({ t: tok, f: { ease: '5', why: 'x' } });
+    assert.equal(pr.status, 404);
+    await pr.arrayBuffer();
+  }
+  assert.equal(await snap(), before, 'nothing was written by a wrong, used or expired token');
+  const page = await fetch(s.base + '/s/' + good);
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy') || '', /default-src 'none'/);
+  for (const secret of ['Guard Example', 'guard.person', '+37120000001', 'sg1']) assert.ok(!html.includes(secret), 'no personal data: ' + secret);
+  const hostile = '<script>alert(1)</script>';
+  const bad = await form({ t: good, f: { slow: hostile, ease: '9' } });
+  assert.equal(bad.status, 400);
+  const badHtml = await bad.text();
+  assert.ok(!badHtml.includes(hostile) && badHtml.includes('&lt;script&gt;'), 'what was typed comes back escaped');
+  assert.equal(await snap(), before, 'a refused answer writes nothing');
+  const ok = await form({ t: good, f: { slow: 'the documents step', ease: '4', found: 'Website' } });
+  assert.equal(ok.status, 200);
+  await ok.arrayBuffer();
+  const again = await form({ t: good, f: { slow: 'twice', ease: '1' } });
+  assert.equal(again.status, 404, 'one use');
+  await again.arrayBuffer();
+  const after = JSON.parse(await snap());
+  assert.deepEqual(JSON.parse(after[0].answers), { slow: 'the documents step', ease: 4, found: 'Website' });
+  assert.equal(after.filter((r) => r.answered_at).length, 2, 'only the right token wrote, once');
 });

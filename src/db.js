@@ -1397,6 +1397,23 @@ CREATE TABLE IF NOT EXISTS notify_outbox (
   detail TEXT
 );
 CREATE INDEX IF NOT EXISTS notify_outbox_status ON notify_outbox (status, id);
+-- SURVEYS (Agent phase 0, HIS PICK 15.12.2026 "both"; src/surveys.js): one invite per person and kind, made by itself when the
+-- stage moves to Admitted or Not proceeding, QUEUED until src/surveysend.js sends it (SURVEYS_SEND=on and edu@ connected).
+-- The token is never stored: only its SHA-256, written when the invite is sent. One use, 30 days from sending.
+CREATE TABLE IF NOT EXISTS survey_invites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id TEXT NOT NULL,
+  kind TEXT NOT NULL,               -- admitted (3 questions) | not_proceeding (1 question)
+  token_hash TEXT UNIQUE,           -- SHA-256 hex of the 32-byte token in the email; null until sent
+  created_at TEXT NOT NULL,         -- when the stage moved (queued)
+  sent_at TEXT,
+  expires_at TEXT,                  -- sent_at + 30 days
+  answered_at TEXT,                 -- one use: set once, never again
+  answers TEXT,                     -- JSON: { slow, ease, found } | { why }
+  ease INTEGER,                     -- 1-5, kept beside the JSON so Reports can average it in SQL
+  found TEXT                        -- how they found us (a channel name or Other)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS survey_invites_one ON survey_invites (person_id, kind);
 `;
 
 // A test opens this in memory. The server opens a file, because a prototype that

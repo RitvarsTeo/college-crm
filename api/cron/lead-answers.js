@@ -8,6 +8,7 @@ import { authoriseCron, sendJson } from '../../lib/pbx.js';
 import { cronDb } from '../../src/crondb.js';
 import { retryLeadAnswers } from '../../src/leadanswers.js';
 import { asideAnsweredWithInfo } from '../../src/intake.js';
+import { sendDueSurveys, surveysSendOn } from '../../src/surveysend.js';
 
 export default async function handler(req, res) {
   const method = req.method || 'GET';
@@ -28,6 +29,12 @@ export default async function handler(req, res) {
     // Intake. Rides this existing once-a-day run: one SELECT a day, no new cron, no new scan loop (src/intake.js).
     try { result.answeredAside = (await asideAnsweredWithInfo(db)).setAside; }
     catch { result.answeredAside = 'failed'; }
+    // Agent phase 0 (15.12.2026): the queued survey invites ride this once-a-day run too (no new cron). Off unless
+    // SURVEYS_SEND=on, and then only with edu@ connected for sending (src/surveysend.js); off reads nothing.
+    if (surveysSendOn(process.env)) {
+      try { result.surveys = await sendDueSurveys(db); }
+      catch { result.surveys = 'failed'; }
+    }
     sendJson(res, 200, result);
   } catch {
     sendJson(res, 502, { ok: false, error: 'the retry failed' });

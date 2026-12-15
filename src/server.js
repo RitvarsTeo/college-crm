@@ -84,6 +84,7 @@ import * as mailAuto from './mailauto.js';
 import * as npReasons from './npreasons.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
+import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -1027,6 +1028,7 @@ async function personRow(id, viewer) {
   try { p.eduSend = await eduSend.composeState(db, id); } catch { p.eduSend = { on: false, why: eduSend.OFF }; }
   // Agent phase 0 (15.12.2026, src/waiting.js): who this person waits on now, from what Intake already holds
   try { p.waiting = await waitingOnFor(db, id); } catch { p.waiting = null; }
+  try { p.surveys = await surveys.surveysFor(db, id); } catch { p.surveys = []; }   // their survey invites and answers
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -1992,6 +1994,20 @@ const handleRequest = async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300',
         'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" });
       return res.end(DATA_DELETION_PAGE);
+    }
+
+    // SURVEYS (Agent phase 0, 15.12.2026, src/surveys.js): the public answer page. Its proof is the token alone: 32 random
+    // bytes kept only as SHA-256, one use, 30 days; a wrong, used or expired one gets the same page and writes nothing; the
+    // page shows no personal data (OPEN_PAGES in test/security_guards.test.js).
+    if ((PAGE_READ || req.method === 'POST') && p.startsWith('/s/')) {
+      const token = p.slice(3);
+      const r = req.method === 'POST'
+        ? await surveys.answerSurvey(db, token, new URLSearchParams(await rawText(req, 16 * 1024)))
+        : await surveys.surveyPage(db, token);
+      res.writeHead(r.status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
+        'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" });
+      return res.end(r.html);
     }
 
     if (PAGE_READ && (p === '/' || p === '/index.html')) {
