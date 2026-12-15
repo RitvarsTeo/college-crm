@@ -227,16 +227,48 @@ const CLOSED_OUTCOME = (how) => `Closed by Intake: ${how}`;
 /** Close the open steps of the given labels that were due at or before `answeredAt`. Returns how many closed. */
 export async function closeAnswered(db, personId, { answeredAt, how, labels = [ANSWERED_LABEL], at = nowIso() } = {}) {
   if (!personId || !answeredAt || !labels.length) return 0;
-  const open = await db.prepare(`SELECT id, label, due_at FROM tasks WHERE person_id = ? AND done_at IS NULL
+  const open = await db.prepare(`SELECT id, label, due_at, created_at FROM tasks WHERE person_id = ? AND done_at IS NULL
     AND label IN (${labels.map(() => '?').join(',')}) ORDER BY id`).all(personId, ...labels);
+  // THEY WROTE AGAIN AFTER OUR ANSWER: their newest message, on any channel, decides; their new question stays open
+  if (open.length && Date.parse(await lastTheyWrote(db, personId) || '') > Date.parse(answeredAt)) return 0;
   let n = 0;
   for (const t of open) {
-    if (t.due_at && Date.parse(t.due_at) > Date.parse(answeredAt)) continue;   // they wrote again after our answer
+    // ASKED = the earlier of made and due (15.12.2026, his pick "Fix auto-close"): "Move the date" pushes due_at into the
+    // future, and reading due_at alone as "when they asked" left 10 answered questions open for weeks
+    if (askedAt(t) && Date.parse(askedAt(t)) > Date.parse(answeredAt)) continue;
     await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(answeredAt, CLOSED_OUTCOME(how), t.id);
     await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: BY,
       subject: `Done: ${t.label}`, body: `${how} ${dm(answeredAt)} - set by Intake`,
       field: TASK_CLOSED, oldValue: String(t.id), newValue: 'done' });
     n++;
+  }
+  return n;
+}
+
+/** When the step's question was asked: the earlier of when the step was made and when it was due. */
+export const askedAt = (t) => [t.created_at, t.due_at].filter(Boolean).sort((x, y) => Date.parse(x) - Date.parse(y))[0] || null;
+/** Their newest message to us (their Inbox cards and the lines that joined them; our replies are not theirs), or null. */
+async function lastTheyWrote(db, personId) {
+  const r = await db.prepare(`SELECT MAX(t) AS t FROM (SELECT received_at AS t FROM inbound WHERE person_id = ?
+    UNION ALL SELECT l.received_at AS t FROM inbound_line l JOIN inbound i ON i.id = l.inbound_id WHERE i.person_id = ? AND l.kind <> 'reply'
+    UNION ALL SELECT sent_at AS t FROM mail_sent WHERE person_id = ? AND direction = 'in') x`).get(personId, personId, personId);
+  return r && r.t ? r.t : null;
+}
+
+/** CATCH-UP (15.12.2026, his pick "Fix auto-close"): an open "Answer the question" with a real edu@ reply after it was asked
+ *  is closed as of that reply, one History line by Intake (Undo works), unless they wrote again after the reply. Hand-made
+ *  steps the same, only with a real reply. Cheap: the open steps of one label, one read each. Returns how many closed. */
+export async function catchUpAnswered(db, { at = nowIso() } = {}) {
+  const open = await db.prepare('SELECT id, person_id, due_at, created_at FROM tasks WHERE done_at IS NULL AND label = ? ORDER BY id').all(ANSWERED_LABEL);
+  let n = 0;
+  for (const t of open) {
+    const since = askedAt(t);
+    if (!since) continue;
+    const ids = (await db.prepare('SELECT id FROM inbound WHERE person_id = ?').all(t.person_id)).map((r) => Number(r.id));
+    const reply = await db.prepare(`SELECT MAX(sent_at) AS t FROM mail_sent WHERE COALESCE(direction, 'out') = 'out' AND mailbox IS NULL
+      AND sent_at > ? AND (person_id = ?${ids.length ? ` OR inbound_id IN (${ids.map(() => '?').join(',')})` : ''})`).get(since, t.person_id, ...ids);
+    if (!reply || !reply.t) continue;
+    n += await closeAnswered(db, t.person_id, { answeredAt: reply.t, how: 'We replied by email', at });
   }
   return n;
 }

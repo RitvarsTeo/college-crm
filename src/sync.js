@@ -15,7 +15,7 @@
 
 import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
 import * as staffMail from './staffmail.js';
-import { closeAnswered, closeOnFinish, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
+import { closeAnswered, closeOnFinish, catchUpAnswered, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
 import { processTcMail } from './tcmailauto.js';
 import { onePersonFor, normEmail, normPhone, isOwnAddress } from './identity.js';
@@ -1278,6 +1278,8 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
 
   for (const reference of refs) await placeSisReference(db, reference, { at, mode, stats });
   await sisCatchUp(db, at, stats);
+  // an answered question left open (15.12.2026, his pick "Fix auto-close"): closed once a day, as of our edu@ reply
+  stats.answeredClosed = await catchUpAnswered(db, { at });
   try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS events not queued'); }
 
   // Only a complete run moves the bookmark; an incomplete one asks again next time.
