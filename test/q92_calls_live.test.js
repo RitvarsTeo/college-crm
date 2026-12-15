@@ -115,18 +115,17 @@ test('3: no Not a lead any more: the phone card has the same Set aside as every 
   assert.doesNotMatch(app, /Not Admissions/);
 });
 
-test('3: after Set aside, the next call from that number reaches the Inbox; a Spam mark sets later calls aside; a person never', async () => {
+test('3: after Set aside as Not a prospective student, the next call goes aside as not a student (15.12.2026); a Spam mark sets later calls aside; a person never', async () => {
   const db = await openDb(':memory:');
   await run(db, fakeTeleGroup([call()]), '2026-10-14T09:00:00Z');
   const [card] = await listInbound(db, { state: 'new' });
   assert.equal((await archive(db, card.id, { reason: 'Not a prospective student', by: 'Laura' })).ok, true);
   const r = await run(db, fakeTeleGroup([call({ uniqueid: 'c2', caller_num: '29111222', created_at: '2026-10-14 09:10:00' })]),
     '2026-10-14T09:11:00Z');
-  assert.equal(r.filtered, 0, 'no number is remembered');
-  assert.equal(r.inbox, 1);
+  assert.equal(r.filtered, 1, 'logged as not a student (his answer 15.12.2026)');
+  assert.equal(r.inbox, 0);
   // the mark is explicit, and it does remember
-  const [second] = await listInbound(db, { state: 'new' });
-  assert.deepEqual({ ...second.setAsideBefore, at: null }, { at: null, by: 'Laura', reason: 'Not a prospective student' }, 'it came back with "Set aside before"');
+  const second = await db.prepare("SELECT id FROM inbound WHERE external_id = 'c2'").get();
   assert.equal((await setMark(db, second.id, { mark: 'Spam', by: 'Laura' })).ok, true);
   const s2 = await run(db, fakeTeleGroup([call({ uniqueid: 'c3', created_at: '2026-10-14 09:20:00' })]), '2026-10-14T09:21:00Z');
   assert.equal(s2.filtered, 1);

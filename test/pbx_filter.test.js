@@ -90,14 +90,15 @@ test('phone filter: a number marked Spam, Supplier or vendor, or Internal is fil
   }
 });
 
-test('phone filter: Not a prospective student does not filter the number; the next call is assessed again', async () => {
+test('phone filter: Not a prospective student marks nothing, and since 15.12.2026 the next call goes aside as not a student', async () => {
   const db = await openDb(':memory:');
   await run(db, [call()]);
   const [first] = await listInbound(db, { state: 'new' });
   await archive(db, first.id, { reason: 'Not a prospective student', by: 'Ieva' });
   const r = await run(db, [call({ uniqueid: 'c2', created_at: '2026-10-01 09:20:00' })], new Date('2026-10-01T09:30:00Z'));
-  assert.equal(r.inbox, 1);
-  assert.equal(r.filtered, 0);
+  assert.equal(r.inbox, 0);
+  assert.equal(r.filtered, 1);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM contact_marks').get()).n, 0, 'no mark is set');
 });
 
 test('phone filter: a withheld number still only counts, and a known number still goes on the person', async () => {

@@ -110,7 +110,7 @@ test('2: Spam on an email card marks the ADDRESS: its next message on any channe
   assert.deepEqual(h.map((x) => [x.action, x.reason]), [['set_aside', 'Spam'], ['marked', 'Spam']]);
 });
 
-test('2: Supplier or vendor and Internal mark a NUMBER: later calls are set aside and never pop; Not a prospective student marks nothing', async () => {
+test('2: Supplier or vendor and Internal mark a NUMBER: later calls are set aside and never pop; Not a prospective student marks nothing (still pops); since 15.12.2026 its later calls go aside as not a student', async () => {
   for (const reason of ['Supplier or vendor', 'Internal', NP]) {
     const db = await openDb(':memory:');
     const o = out();
@@ -119,8 +119,8 @@ test('2: Supplier or vendor and Internal mark a NUMBER: later calls are set asid
     await archive(db, card.id, { reason, by: 'Laura' });
     const o2 = out();
     await storeCall(db, call({ uniqueid: 'u2', caller_num: '29111222', created_at: '2026-10-14T09:10:00.000Z' }), 'live', '2026-10-14T09:11:00Z', o2);
-    assert.equal(o2.filtered, reason === NP ? 0 : 1, reason);
-    assert.equal(o2.inbox, reason === NP ? 1 : 0, reason);
+    assert.equal(o2.filtered, 1, reason);   // NP: his answer 15.12.2026, the call is logged as not a student
+    assert.equal(o2.inbox, 0, reason);
     // the pop-up: a ring from that number now
     const now = new Date('2026-10-14T09:20:00Z');
     await db.prepare(`INSERT INTO call_events (call_id, event, at, queue, caller_num, operator, extension, source, received_at)

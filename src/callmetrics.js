@@ -9,7 +9,7 @@
 //                    from OVERDUE_FROM, the day the button went live - nothing before it is counted against anyone
 //   Busiest hour     the hour of the day with most calls (Riga time)
 // Read only; the PBX's own fields; never a caller's number. Working days = Mon-Fri.
-import { answerDeadlines } from './intake.js';
+import { answerDeadlines, isSetAsideAgainWhy } from './intake.js';
 import { markFor, MARKS } from './phonefilter.js';
 
 // a marked number is no student caller, so its calls never count: Internal (staff, a test from our own phones), Spam, and
@@ -39,7 +39,7 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
   const lastCall = rigaDay(last.m), yday = rigaDay(new Date(now.getTime() - 864e5).toISOString()), to = yday > lastCall ? yday : lastCall;
   const fromIso = new Date(Date.parse(to + 'T00:00:00Z') - days * 864e5).toISOString();
   const rows = await db.prepare(`SELECT c.uniqueid, c.caller_num, c.called_at, c.queue, c.picked_up, c.operator_name, c.duration_sec, c.talk_sec,
-      c.called_back_at, c.called_back_by, c.person_id, i.processed_at, pe.name AS person_name,
+      c.called_back_at, c.called_back_by, c.person_id, i.processed_at, i.archive_note AS inbound_note, pe.name AS person_name,
       (SELECT e.extension FROM call_events e WHERE e.call_id = c.uniqueid AND e.event = 'answered') AS answered_ext
     FROM pbx_calls c LEFT JOIN inbound i ON i.id = c.inbound_id LEFT JOIN people pe ON pe.id = c.person_id
     WHERE c.called_at >= ? ORDER BY c.called_at`).all(fromIso);
@@ -53,7 +53,11 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
   }
   // one period on the page (MASTER 07.12.2026, KB 08 P14 rule 3): the cards start on the first real day of calls (callStatsFrom),
   // the same day the who-answered table starts; the setup calls before it never count
-  const calls = rows.filter((r) => !marked.get(r.caller_num) && !(statsFrom && rigaDay(r.called_at) < statsFrom)).map((r) => {
+  // NOT A STUDENT (his answer 15.12.2026): a call from somebody set aside as not a prospective student is logged and counted
+  // apart, never in a student call figure
+  const inPeriod = rows.filter((r) => !marked.get(r.caller_num) && !(statsFrom && rigaDay(r.called_at) < statsFrom));
+  const notStudent = inPeriod.filter((r) => isSetAsideAgainWhy(r.inbound_note)).length;
+  const calls = inPeriod.filter((r) => !isSetAsideAgainWhy(r.inbound_note)).map((r) => {
     const answered = Boolean(Number(r.picked_up));
     const wait = answered && r.duration_sec != null && r.talk_sec != null ? Math.max(0, Number(r.duration_sec) - Number(r.talk_sec)) : null;
     let overdue = null;   // null = not counted (answered, before OVERDUE_FROM, or its working day not over yet)
@@ -95,6 +99,7 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
       // EVERY CALL COUNTS (15.12.2026, his "numbers correct"): the totals hold a weekend call too, as the who-answered
       // table does; the per-day figures and the busiest hour stay over the working days
       calls: calls.length, answered: calls.filter((x) => x.answered).length, missed: calls.filter((x) => !x.answered).length,
+      notStudent,
     },
     series, byHour, calls,
   };

@@ -432,10 +432,12 @@ export async function receive(db, item) {
   // SET ASIDE BEFORE, NOTHING ABOUT STUDYING NOW (his pick 15.12.2026, D): somebody a person set aside as Not a prospective
   // student writes again; with no study signal in the new text it is set aside again, the same reason, by the machine.
   // A study signal (a programme, study intent, education background, a question) brings them to the Inbox as before.
-  // Text channels only; a person in Intake (attachTo) and a hand-accepted mail (noFilter) never meet it. One small read.
-  if (!filterWhy && !read.junk && !item.noFilter && !attachTo && item.channel !== 'phone') {
+  // A CALL (his answer 15.12.2026: "the call should be logged, but its just a stat that it was not a student"): a call carries
+  // no text to read, so it goes aside the same way, is stored and logged, and is left out of every student call figure
+  // (src/callmetrics.js, src/contactstats.js). A person in Intake (attachTo) and a hand-accepted mail (noFilter) never meet it.
+  if (!filterWhy && !read.junk && !item.noFilter && !attachTo) {
     const prior = await setAsideAsNotStudent(db, item);
-    if (prior && !hasStudySignal(read.why)) filterWhy = `${SET_ASIDE_AGAIN_WHY} (${String(prior.processed_at || '').slice(0, 10)})`;
+    if (prior && (item.channel === 'phone' || !hasStudySignal(read.why))) filterWhy = `${SET_ASIDE_AGAIN_WHY} (${String(prior.processed_at || '').slice(0, 10)})`;
   }
   const state = read.junk || filterWhy ? 'filtered' : 'new';
   // `source` records HOW this arrived. It defaults to null rather than to

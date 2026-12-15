@@ -13,6 +13,7 @@ import { markFor } from './phonefilter.js';
 import { NOT_COUNTED } from './callmetrics.js';
 import { shownName } from './phoneext.js';
 import { isOwnAddress } from './identity.js';
+import { isSetAsideAgainWhy } from './intake.js';
 
 const TZ = 'Europe/Riga';
 const rigaDay = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -43,13 +44,15 @@ function inPeriod(day, from, to) { return (!from || day >= from) && (!to || day 
 async function callRows(db, cfg, from, to) {
   const menu = cfg.phoneMenu || {};
   const buttons = (cfg.callButtons || []).map((b) => ({ ...b, queue: (menu[String(b.button)] || {}).queue }));
-  const rows = await db.prepare(`SELECT c.uniqueid, c.called_at, c.queue, c.caller_num, c.picked_up, c.operator_name, c.person_id, pe.name AS person_name
-    FROM pbx_calls c LEFT JOIN people pe ON pe.id = c.person_id ORDER BY c.called_at`).all();
+  const rows = await db.prepare(`SELECT c.uniqueid, c.called_at, c.queue, c.caller_num, c.picked_up, c.operator_name, c.person_id, pe.name AS person_name,
+      i.archive_note AS inbound_note
+    FROM pbx_calls c LEFT JOIN people pe ON pe.id = c.person_id LEFT JOIN inbound i ON i.id = c.inbound_id ORDER BY c.called_at`).all();
   const marked = new Map(), names = new Map();
   const items = [];
   for (const r of rows) {
     const day = rigaDay(r.called_at);
     if (!inPeriod(day, from, to) || (cfg.callStatsFrom && day < cfg.callStatsFrom)) continue;   // real calls start 05.10.2026
+    if (isSetAsideAgainWhy(r.inbound_note)) continue;   // not a student (his answer 15.12.2026): logged, never a student figure
     if (r.caller_num) {
       if (!marked.has(r.caller_num)) { const m = await markFor(db, { phone: r.caller_num }); marked.set(r.caller_num, Boolean(m && NOT_COUNTED.includes(m.mark))); }
       if (marked.get(r.caller_num)) continue;
