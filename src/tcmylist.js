@@ -140,6 +140,7 @@ export async function myList(db, code, editor = '') {
     // no email: Postcard only, with an Add email box on the list (patch 149, 16.11.2026)
     g.people.push({ id: Number(r.id), label: personLabel(r.name, g.name, r.email), position: r.position || '', email: String(r.email || '').toLowerCase(), out: isOut,
       postcard: !String(r.email || '').trim(),
+      noCompany: key === 'n:',   // no Intake company and no company text: the Add company line (his pick 15.12.2026, "B")
       moved: key !== homeOf(r), fresh,
       decision: fresh ? null : g.decision === 'invite' ? (g.way ? (isOut ? 'no' : 'invite') : null) : g.decision === 'no' ? 'no' : null });
   }
@@ -666,6 +667,38 @@ export async function addEmail(db, code, stage2Id, raw, actor, at = nowIso()) {
       await logTcActivity(tx, Number(k.company_id), { kind: 'edit', field: 'contact_email', old: null, new: email, body: 'Email added on the Grand Opening list', actor, at, contactId: Number(k.id) });
     }
     return { ok: true, email };
+  });
+}
+
+/** ADD COMPANY (his pick 15.12.2026, "B"): a person who came in with no company at all (no Intake company, no company text) gets one,
+ *  by the list he is on, the list he is passed to, or anyone while he is on the shared list. A name that is an Intake company makes him
+ *  that company's contact (the way a move does), so he sits under it; any other name is kept as his company text. Who and when: a move
+ *  line (tc_go_moves), and the company's History when it is an Intake company. */
+export async function addCompany(db, code, stage2Id, raw, actor, at = nowIso()) {
+  const name = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (name.length < 2 || name.length > 200) throw new TcInputError('Type the company name.');
+  if (!S2().some((s) => s.code === code)) throw new TcInputError('There is no such list.');
+  const r = (await db.prepare(`SELECT s.id, s.sender, s.ch_contact_id, s.name, s.position, s.company, s.email, MIN(k.company_id) AS company_id
+    FROM tc_go_stage2 s LEFT JOIN tc_company_contacts k ON k.ch_contact_id = s.ch_contact_id AND k.archived_at IS NULL
+    WHERE s.id = ? AND s.gone = 0 GROUP BY s.id, s.sender, s.ch_contact_id, s.name, s.position, s.company, s.email`).all(Number(stage2Id)))[0];
+  if (!r) throw new TcInputError('This person is not on a list.');
+  if (r.company_id || String(r.company || '').trim()) throw new TcInputError('This person already has a company.');
+  const P = await passState(db, code), Wv = await waiverState(db);
+  const mine = r.sender === code && !P.waiting[Number(r.id)] && !Wv.ids.has(Number(r.id));
+  if (!mine && !P.passedToYou.some((x) => x.id === Number(r.id)) && !Wv.ids.has(Number(r.id))) throw new TcInputError('This person is not on this list.');
+  const co = (await cachedAll(db, 'companies', 'SELECT id, name, country, address, city FROM tc_companies WHERE archived_at IS NULL'))
+    .find((c) => nameKey(c.name) && nameKey(c.name) === nameKey(name));
+  return db.transaction(async (tx) => {
+    await tx.prepare('UPDATE tc_go_stage2 SET company = ? WHERE id = ?').run(co ? co.name : name, Number(r.id));
+    if (co) {
+      const email = String(r.email || '').trim().toLowerCase() || null;
+      await tx.prepare('INSERT INTO tc_company_contacts (company_id, name, position, email, ch_contact_id, source, created_at, created_by) VALUES (?,?,?,?,?,?,?,?)')
+        .run(Number(co.id), r.name || null, r.position || null, email, r.ch_contact_id, 'go-mylist-company', at, actor);
+      await logTcActivity(tx, Number(co.id), { kind: 'edit', field: 'contact', old: null, new: r.name || email, body: 'Contact added from My Grand Opening list (company added)', actor, at });
+    }
+    const to = co ? 'id:' + Number(co.id) : 'n:' + (nameKey(name) || name.toLowerCase());
+    await tx.prepare('INSERT INTO tc_go_moves (stage2_id, sender, from_key, to_key, at, by_name) VALUES (?,?,?,?,?,?)').run(Number(r.id), r.sender, 'n:', to, at, actor);
+    return { ok: true, company: co ? co.name : name, intake: Boolean(co) };
   });
 }
 

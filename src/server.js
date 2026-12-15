@@ -4429,6 +4429,15 @@ const handleRequest = async (req, res) => {
       }
       catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }
     }
+    // ADD COMPANY on a list (his pick 15.12.2026, "B"): a person who came in with no company gets one; the owner on their own list
+    // (or the list he is passed to, or the shared list), an admin any
+    if (p === '/api/tc/go/mylist/company' && req.method === 'POST') {
+      const me = await currentUser(req), admin = Boolean(await adminOf(req));
+      const b = await body(req), code = String(b.sender || '');
+      if (!tcmylist.mayOpen(me, admin, code)) return json(res, 403, { error: 'This list is not yours.' });
+      try { return json(res, 200, await tcmylist.addCompany(db, code, Number(b.id), b.company, await actorOf(req, b))); }
+      catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }
+    }
     // THE PEOPLE OFF EVERY LIST (patch 149, 16.11.2026; every figure has legs): each with the reason, for an admin
     if (p === '/api/tc/go/leftoff' && req.method === 'GET') {
       if (!(await adminOf(req))) return json(res, 403, { error: 'An admin opens this.' });

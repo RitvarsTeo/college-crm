@@ -301,7 +301,8 @@ export async function stage2Load(db, rows, actor, { apply = false } = {}) {
   await db.transaction(async (tx) => {
     for (const r of clean) {
       if (old.has(r.id)) {
-        await tx.prepare(`UPDATE tc_go_stage2 SET sender = ?, name = ?, company = ?, position = ?, country = ?, email = ?, gone = 0, loaded_at = ?, loaded_by = ?
+        // a company added on the list (Add company, 15.12.2026) stays when the Client Hub still has none
+        await tx.prepare(`UPDATE tc_go_stage2 SET sender = ?, name = ?, company = COALESCE(NULLIF(?, ''), company), position = ?, country = ?, email = ?, gone = 0, loaded_at = ?, loaded_by = ?
           WHERE ch_contact_id = ?`).run(r.sender, r.name, r.company, r.position, r.country, r.email, at, actor, r.id);
       } else {
         await tx.prepare(`INSERT INTO tc_go_stage2 (ch_contact_id, sender, name, company, position, country, email, gone, loaded_at, loaded_by)

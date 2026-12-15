@@ -28,6 +28,10 @@ async function rowOf(db, id) {
   if (!r) throw new TcInputError('This person is not on a list.');
   return r;
 }
+// a person's company on Passed to me and Shared: the one he came with, else his Intake company (15.12.2026: 83 of the 88 who came in
+// with an empty company field are an Intake company's contacts; only who has neither shows the Add company line)
+const CO_NAME = `COALESCE(NULLIF(TRIM(s.company), ''), (SELECT MIN(c.name) FROM tc_company_contacts k JOIN tc_companies c ON c.id = k.company_id AND c.archived_at IS NULL
+    WHERE k.ch_contact_id = s.ch_contact_id AND k.archived_at IS NULL), '') AS company`;
 const passesOf = (db, id) => db.prepare('SELECT * FROM tc_go_passes WHERE stage2_id = ? ORDER BY id').all(Number(id));
 
 /** The owners this person can still be passed to: never the holder, never anyone in the chain so far. */
@@ -201,7 +205,7 @@ export async function undo(db, code, id, how, prev, actor, at = nowIso()) {
 
 /** The shared list, newest first: [{ id, label, position, company, email, from, fromName, when }]; and the ids on it. */
 export async function waiverState(db) {
-  const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, s.company, s.email, s.sender FROM tc_go_waivers w
+  const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, ${CO_NAME}, s.email, s.sender FROM tc_go_waivers w
     JOIN tc_go_stage2 s ON s.id = w.stage2_id WHERE w.state = 'open' AND s.gone = 0 ORDER BY w.id DESC`).all();
   return { list: rows.map((x) => ({ id: Number(x.stage2_id), label: x.name || x.email || '', position: x.position || '', company: x.company || '',
     email: String(x.email || '').toLowerCase(), from: x.from_sender, fromName: nameOf(x.from_sender), holder: x.sender, when: when(x.at) })), ids: new Set(rows.map((x) => Number(x.stage2_id))) };
@@ -236,7 +240,7 @@ export function lvWhen(d) {
 
 /** For My Grand Opening list: { passedToYou: [...], waiting: { stage2Id: toName }, involved: { stage2Id: [codes] } }. */
 export async function passState(db, code) {
-  const all = await db.prepare(`SELECT p.*, s.name, s.position, s.company, s.email, s.sender FROM tc_go_passes p JOIN tc_go_stage2 s ON s.id = p.stage2_id
+  const all = await db.prepare(`SELECT p.*, s.name, s.position, ${CO_NAME}, s.email, s.sender FROM tc_go_passes p JOIN tc_go_stage2 s ON s.id = p.stage2_id
     WHERE s.gone = 0 ORDER BY p.id`).all();
   const byRow = new Map();
   for (const p of all) { if (!byRow.has(Number(p.stage2_id))) byRow.set(Number(p.stage2_id), []); byRow.get(Number(p.stage2_id)).push(p); }
