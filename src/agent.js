@@ -28,8 +28,11 @@ export const NOT_CONNECTED = 'The Agent is not connected';
 export const NO_PERSONAL = 'Waiting for approval to send personal data';
 export const PERIOD_DAYS = 90;
 export const TARGET_DAYS = 14;
-// a web function stops at 60 s (vercel.json); the call gives up a little before, and the run is kept with its error
-export const TIMEOUT_MS = 55_000;
+// The app function and the weekly cron may run 300 s (vercel.json, the Pro plan's default; its ceiling is 800 s). One call
+// gives up at 270 s, with no automatic retry (a retry after a timeout would run past the function's end), and a failed
+// run is kept with its error.
+export const TIMEOUT_MS = 270_000;
+export const FUNCTION_SECONDS = 300;
 
 /** { connected, personal }: from the environment only, no network. */
 export function agentState(env = process.env) {
@@ -41,7 +44,7 @@ export function agentState(env = process.env) {
 // app starts as fast as before
 const defaultMake = async (apiKey, { timeout = TIMEOUT_MS } = {}) => {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  return new Anthropic({ apiKey, timeout, maxRetries: 1 });
+  return new Anthropic({ apiKey, timeout, maxRetries: 0 });
 };
 
 /** The client (or a promise of it), or null when not connected (then nothing is loaded or constructed). */

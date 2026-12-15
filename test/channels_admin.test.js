@@ -301,14 +301,16 @@ async function seededDb(dir) {
   return file;
 }
 
-function startServer(env = {}) {
+// startMs: how long the server may take to start. A demo build lays the whole demo down before it listens (about
+// 18 s alone on this machine, longer under the full suite's load), so that test passes its own, longer budget.
+function startServer(env = {}, { startMs = 15000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'server.js')],
       { env: { ...process.env, PORT: '0', CRM_INSECURE_COOKIE: '1', CRM_PUBLIC: '',
         DATASET: 'empty', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const done = (fn, arg) => { clearTimeout(timer); fn(arg); };
-    const timer = setTimeout(() => { child.kill(); reject(new Error('never started: ' + out)); }, 15000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error('never started: ' + out)); }, startMs);
     const look = (d) => {
       out += d;
       if (/REFUSING TO START/.test(out)) { child.kill(); return done(reject, new Error(out)); }
@@ -352,11 +354,11 @@ async function signedIn(port, email) {
   return { cookie: `crm_session=${token}` };
 }
 
-async function withServer(extraEnv = {}) {
+async function withServer(extraEnv = {}, opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-admin-'));
   const file = await seededDb(dir);
   return startServer({ CRM_DB: file, CRM_AUTH: '1', CRM_SESSION_SECRET: SECRET,
-    ...FAKE, ...extraEnv }).then((s) => ({ ...s, dir }));
+    ...FAKE, ...extraEnv }, opts).then((s) => ({ ...s, dir }));
 }
 
 // Killing the child is asynchronous, and Windows refuses to delete a directory
@@ -492,11 +494,11 @@ test('a switch survives a restart, because it is stored and not just remembered'
   assert.equal(r.json.mode, 'test', 'the switch was forgotten on restart');
 });
 
-test('a demo build does NOT make channels look connected', async (t) => {
+test('a demo build does NOT make channels look connected', { timeout: 240000 }, async (t) => {
   // The trap this exists for: the demo builder writes through the same intake
   // table a real provider writes to. Counting those rows would show every
   // channel on the testing copy as CONNECTED, to Aigars, on day one.
-  const s = await withServer({ DATASET: 'demo' });
+  const s = await withServer({ DATASET: 'demo' }, { startMs: 180000 });
   t.after(() => cleanup(s));
   const me = await signedIn(s.port, 'admin@novikontas.org');
   await request(s.port, 'POST', '/api/dataset', { headers: { cookie: me.cookie }, body: { kind: 'demo' } });

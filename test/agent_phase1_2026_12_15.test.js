@@ -180,3 +180,28 @@ test('egress: the Claude API is reached from ONE module (src/agent.js), and its 
   const src = fs.readFileSync(path.join(ROOT, 'src', 'agent.js'), 'utf8');
   assert.match(src, /FROM agent_runs\s+WHERE kind = 'analyst' ORDER BY id DESC LIMIT 1/, 'the panel reads one row');
 });
+
+test('time: an effort-high run fits the function (300 s on the Pro plan), and every cron file has exactly one settings key', () => {
+  const v = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const SRC = fs.readFileSync(path.join(ROOT, 'src', 'agent.js'), 'utf8');
+  const { TIMEOUT_MS, FUNCTION_SECONDS } = AGENT_CONSTS(SRC);
+  assert.equal(v.functions['api/index.js'].maxDuration, FUNCTION_SECONDS, 'Run now and the draft run inside the app function');
+  assert.equal(v.functions['api/cron/agent-weekly.js'].maxDuration, FUNCTION_SECONDS, 'the weekly analyst');
+  assert.ok(FUNCTION_SECONDS <= 800, 'the Pro plan ceiling');
+  assert.ok(TIMEOUT_MS <= (FUNCTION_SECONDS - 20) * 1000, 'the call gives up before the function is stopped');
+  assert.match(SRC, /maxRetries: 0/, 'no retry that would run past the end');
+  // brace and star globs only (what vercel.json uses here): each file in api/cron is matched by ONE key, so no
+  // precedence question arises; the other crons keep their 60 s guard
+  const re = (g) => new RegExp('^' + g.replace(/[.]/g, '\\.').replace(/\{([^}]+)\}/g, (_, a) => '(' + a.split(',').join('|') + ')').replace(/\*/g, '[^/]*') + '$');
+  const keys = Object.keys(v.functions);
+  for (const f of fs.readdirSync(path.join(ROOT, 'api', 'cron')).filter((n) => n.endsWith('.js'))) {
+    const hits = keys.filter((k) => re(k).test('api/cron/' + f));
+    assert.equal(hits.length, 1, `${f}: ${hits.join(', ')}`);
+    if (f !== 'agent-weekly.js') assert.equal(v.functions[hits[0]].maxDuration, 60, f);
+  }
+  for (const k of keys) assert.ok(fs.readdirSync(path.join(ROOT, 'api', 'cron')).some((f) => re(k).test('api/cron/' + f)) || k === 'api/index.js', `${k} matches a file`);
+});
+const AGENT_CONSTS = (src) => ({
+  TIMEOUT_MS: Number(src.match(/export const TIMEOUT_MS = ([\d_]+);/)[1].replace(/_/g, '')),
+  FUNCTION_SECONDS: Number(src.match(/export const FUNCTION_SECONDS = (\d+);/)[1]),
+});

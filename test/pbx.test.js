@@ -23,6 +23,8 @@ import {
   authoriseCron, redact, requiredEnv, toSeconds,
   networkReason,
 } from '../lib/pbx.js';
+// the cron functions' settings: every key under api/cron/ (one per file, the Agent's weekly run has its own)
+const CRONFN = (v) => { const ks = Object.keys(v.functions).filter((k) => k.startsWith('api/cron/')); assert.ok(ks.length); for (const k of ks) assert.deepEqual(v.functions[k].includeFiles, v.functions[ks[0]].includeFiles); return v.functions[ks[0]]; };
 import { toRigaStamp, fromRigaStamp, offsetMinutesAt, pollWindow, ZONE } from '../lib/riga.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -413,8 +415,8 @@ test('both poller routes exist and bundle what they need; the schedule waits for
   for (const f of ['pbx-calls.js', 'sis-sync.js', 'gmail-poll.js']) {
     assert.ok(fs.existsSync(path.join(ROOT, 'api', 'cron', f)), f + ' must exist');
   }
-  assert.match(vercel.functions['api/cron/*.js'].includeFiles, /config/);
-  assert.match(vercel.functions['api/cron/*.js'].includeFiles, /lib/);
+  assert.match(CRONFN(vercel).includeFiles, /config/);
+  assert.match(CRONFN(vercel).includeFiles, /lib/);
 });
 
 test('calls are stored in the CRM database, not in a separate REST table', async () => {

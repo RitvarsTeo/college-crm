@@ -70,11 +70,15 @@
   "functions": {
     "api/index.js": {
       "includeFiles": "{src,config}/**",
-      "maxDuration": 60
+      "maxDuration": 300
     },
-    "api/cron/*.js": {
+    "api/cron/{egress-report,gmail-poll,go-reminders,lead-answers,pbx-calls,sheet-pull,sis-sync,tc-mail-catchup}.js": {
       "includeFiles": "{src,config,lib}/**",
       "maxDuration": 60
+    },
+    "api/cron/agent-weekly.js": {
+      "includeFiles": "{src,config,lib}/**",
+      "maxDuration": 300
     }
   },
   "rewrites": [
