@@ -6508,7 +6508,9 @@ async function viewJourneyC() {
   const arrived = rep && rep.summary && typeof rep.summary.newLeads === 'number' ? rep.summary.newLeads : null;
   // play: the band's ONE scene runs on arrival only. A filter click redraws the board, and a
   // band that re-animated on every click would be motion for its own sake.
-  C_JDATA = { people, taskOf, arrived, year, play: true };
+  // Not proceeding from the server's arrivals (15.12.2026): the same people as Home's donut, one source per figure
+  const npIds = rep && rep.summary && rep.summary.arrived && Array.isArray(rep.summary.arrived.closed) ? rep.summary.arrived.closed : null;
+  C_JDATA = { people, taskOf, arrived, npIds, year, play: true };
   C_NPC = null;   // reasons to confirm are read again with the board (07.12.2026)
   C_PDATA = { people, taskOf };   // what the in-place edit saves against (Admissions 05.10)
   cDrawJourney();
@@ -6987,7 +6989,8 @@ function cJourneySummary(everyone, taskOf, stages) {
   // from the WHOLE database, not from `everyone`, which is the open people only
   const all = (C_JDATA && C_JDATA.people) || [];
   const adm = cAdmittedOnce(all).length;   // people, the same list as Home (11.11.2026, pick B)
-  const np = all.filter((p) => p.status === roles.closed).length;
+  // PEOPLE, not records (15.12.2026): two records of one person count once, as Home and Reports count them
+  const np = C_JDATA && C_JDATA.npIds ? C_JDATA.npIds.length : cOnePerPerson(all.filter((p) => p.status === roles.closed)).length;
   // The outcomes are the band's right-hand bookends (02.10.2026): each fact once.
   const band = cJourneyBand(everyone, taskOf, stages, exitMark, {
     adm, np, admLabel: roles.admitted || 'Admitted', npLabel: roles.closed || 'Not proceeding',
@@ -7623,18 +7626,23 @@ function cRepModel(r, people, cfg, today, month = '') {
     target: cfg.targets && Number(cfg.targets.medianDays) > 0 ? Number(cfg.targets.medianDays) : null,
   };
 
-  // 5 WHERE EVERYONE IS NOW (everybody, whatever the period: Home's donut, then stage by programme), in PEOPLE (11.11.2026):
+  // 5 WHERE EVERYONE IS NOW (the period's arrivals, Home's donut, then stage by programme; 15.12.2026), in PEOPLE (11.11.2026):
   // each person once, where they are now, under their earliest record's programme - the server's stage breakdown
-  const all = cOnePerPerson([...people].sort((a, b) => String(a.created_at || '\uffff').localeCompare(String(b.created_at || '\uffff')) || String(a.id).localeCompare(String(b.id))));
-  const open = all.filter((p) => !C_TERMINAL.includes(p.status));
+  // ONE SOURCE (his pick 15.12.2026, "the numbers correct for that year"): the people who ARRIVED in the period, each once,
+  // by where they are now - the Leads above and Home's donut (the server's summary.arrived), never the list's scope
+  const all = arr;
+  // the three headline figures are the server's own lists, the same ids Home's donut counts (one source per figure)
+  const SA = S.arrived && Array.isArray(S.arrived.open) ? S.arrived : null;
+  const ids = (xs) => xs.map((id) => ({ id }));
+  const open = SA ? ids(SA.open) : all.filter((p) => !C_TERMINAL.includes(p.status));
   const stages = (cfg.stages || []).map((s) => s.id);
   const cols = [...progs, ...[...new Set(all.map((p) => val(p.programme)))].filter((v) => !progs.includes(v))]
     .filter((c) => all.some((p) => val(p.programme) === c));
   const now = {
-    everyone: fig('now', 'Everybody', all),
+    everyone: fig('now', 'Everybody', SA ? ids([...SA.open, ...SA.admitted, ...SA.closed]) : all),
     open: fig('now:open', 'Open', open),
-    admitted: { n: all.filter((p) => p.status === 'Admitted').length, go: 'outcome|Admitted' },
-    closed: { n: all.filter((p) => p.status === 'Not proceeding').length, go: 'outcome|Not proceeding' },
+    admitted: { n: SA ? SA.admitted.length : all.filter((p) => p.status === 'Admitted').length, go: 'outcome|Admitted' },
+    closed: { n: SA ? SA.closed.length : all.filter((p) => p.status === 'Not proceeding').length, go: 'outcome|Not proceeding' },
     cols,
     grid: stages.map((st) => ({ stage: st, cells: cols.map((c) => { const ps = all.filter((p) => p.status === st && val(p.programme) === c);
       return ps.length ? { col: c, ...fig(`now:${st}:${c}`, `${cStage(st)} · ${c === '(not recorded)' ? 'programme not recorded' : c}`, ps) } : { col: c, n: 0 }; }) })),

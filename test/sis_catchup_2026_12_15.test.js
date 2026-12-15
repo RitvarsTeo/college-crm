@@ -97,3 +97,10 @@ test('the catch-up never closes a person staff added by hand (his rule 11.12.202
   await run(db, [], '13');
   assert.equal((await me(db)).status, 'New');
 });
+
+test('ONE SOURCE: Reports "Where everyone is now" and the Journey\'s Not proceeding read the server\'s arrivals, as Home', async () => {
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
+  assert.match(html, /everyone: fig\('now', 'Everybody', SA \? ids\(\[\.\.\.SA\.open, \.\.\.SA\.admitted, \.\.\.SA\.closed\]\) : all\)/);
+  assert.match(html, /const np = C_JDATA && C_JDATA\.npIds \? C_JDATA\.npIds\.length/);
+});

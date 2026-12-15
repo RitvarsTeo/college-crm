@@ -136,7 +136,10 @@ test('every figure counts the same people the server report counts, in every pre
       if (mine && mine.from.endsWith('-01')) assert.equal(mine.n, t.newLeads, 'leads in ' + t.month);
     }
     const stage = Object.fromEntries(M.now.grid.map((g) => [g.stage, g.cells.reduce((a, c) => a + c.n, 0)]).filter(([, n]) => n));
-    assert.deepEqual(stage, byValue(r.breakdowns.stage), 'stage by programme adds up to every stage');
+    // ONE SOURCE (15.12.2026): "now" is the period's arrivals by where they are now, Home's donut (summary.arrived)
+    const A = s.arrived;
+    assert.equal(M.now.everyone.n, A.open.length + A.admitted.length + A.closed.length, 'now = the arrivals, as Home');
+    assert.equal(Object.values(stage).reduce((x, y) => x + y, 0), M.now.everyone.n, 'stage by programme adds up to the people now');
     for (const [k, c] of Object.entries(M.coh)) assert.equal(new Set(c.ids).size, c.ids.length, k + ' counts nobody twice');
   }
 });
@@ -199,7 +202,7 @@ test('each tab starts with its Home card: the same label and the same figure', a
   const homeAdmitted = people.filter((p) => p.status === 'Admitted' && p.admitted_at && riga.format(new Date(p.admitted_at)).startsWith(year())).length;
   const want = { admitted: ['Admitted', `data-n="${homeAdmitted}"`], leads: ['Leads', `data-n="${home.newLeads}"`],
     conversion: ['Conversion', `data-v="${home.conversionPct}%"`], median: ['Median time to admission', `data-v="${home.medianDaysToAdmission}"`],
-    now: ['Where everyone is now', `data-n="${(await import('../src/realpeople.js')).countPeople(people)}"`] };   // people, each once (11.11.2026)
+    now: ['Where everyone is now', `data-n="${home.arrived.open.length + home.arrived.admitted.length + home.arrived.closed.length}"`] };   // Home's donut: the year's arrivals (15.12.2026)
   assert.equal(M.pw, year(), 'This year reads as the year, as on Home');
   for (const [id, [label, fig]] of Object.entries(want)) {
     const tab = html.slice(html.indexOf(`<div class="rp-tab" role="tab" id="rep-tab-${id}"`));
