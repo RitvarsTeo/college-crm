@@ -34,6 +34,16 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 | AI Agent for Intake replies and call analysis (the Agent section below); talk to Abdul about the SIS chatbot | Ritvars | IN BUILD (phase 0+1) |
 | Surveys and interviews about the matriculation process (the Agent phase 0 surveys) | Team | IN BUILD (surveys) |
 
+Facts from the meeting notes 15.12 (Claude Doc "Intake review Meeting Notes - Dec 15, 2026"), for the work above:
+- The Overview page = one dashboard that shows intake, CRM and the emails to answer; the tools themselves stay separate.
+- Conversion: the reported 38-40% read too high; it counted only leads 60+ days old. The live rule (HIS RULE 15.12) answers this.
+- TeleGroup keeps call recordings for 3 months. A privacy notice for recording reportedly exists already.
+- AI call analysis: a pilot at the college first (fewer calls), then the cost is weighed for the Training Centre. Approach: run the existing recordings through a tool first, then connect it live.
+- About $800 a month of Claude credit is available, much of it unused.
+- Abdul's agent reads and learns from student communication; it does not write replies yet. The action item is "Talk to Abdul about CRM agent".
+- No FAQ work now: the new website will include an FAQ.
+- Follow-up meeting in one week (Aigars).
+
 ## 15.12.2026 - Agent: Intake AI, admission median 14 days (concept: College CRM/Agent/AGENT_CONCEPT.md)
 
 HIS PICK 15.12, after the data-terms check (College CRM/Agent/DATA_TERMS_CHECK.md): "Yes, allowed". The Agent may send a student's conversation to the Claude API for reply drafts. In the build, this is the setting AGENT_PERSONAL_DATA=on. The weekly analyst still sends only anonymised figures.
