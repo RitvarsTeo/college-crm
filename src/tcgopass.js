@@ -55,7 +55,8 @@ export async function passOn(db, code, id, to, actor, at = nowIso()) {
   const r = await rowOf(db, id);
   const chain = await passesOf(db, id);
   const open = chain.find((p) => p.state === 'pending');
-  if (await openWaiver(db, id)) throw new TcInputError('This person is on the shared list: a colleague takes him from there.');
+  const wv = await openWaiver(db, id);
+  if (wv) return passShared(db, code, r, wv, chain, to, actor, at);
   if (open ? open.to_sender !== code : r.sender !== code) throw new TcInputError('Only the list this person is on, or passed to, can pass him on.');
   if (!open && r.sender === FINAL && chain.some((p) => p.state === 'final')) throw new TcInputError('Nobody else is left: this person stays with Dmitrijs Semjonovs.');
   const left = S2().map((s) => s.code).filter((c) => c !== r.sender && c !== code && !chain.some((p) => p.from_sender === c || p.to_sender === c));
@@ -78,19 +79,39 @@ export async function passOn(db, code, id, to, actor, at = nowIso()) {
   });
 }
 
+// PASS ON FROM THE SHARED LIST (the owner, 15.12.2026: "The waiver list should be seen to them, they can take the people in their
+// lists or pass on to someone"): any list owner passes a person on the shared list to a colleague; he leaves the shared list and is
+// in that colleague's Passed to you, who accepts or passes him on as usual. Never to one who held or was passed him before.
+async function passShared(db, code, r, wv, chain, to, actor, at) {
+  if (!S2().some((s) => s.code === code)) throw new TcInputError('There is no such list.');
+  const target = String(to || '');
+  const seen = new Set([r.sender, wv.from_sender, code, ...chain.flatMap((p) => [p.from_sender, p.to_sender])]);
+  if (!target) throw new TcInputError('Pick who to pass this person to.');
+  if (!S2().some((s) => s.code === target) || seen.has(target)) throw new TcInputError('This person was already with that list owner, or passed to him. Pick another.');
+  return db.transaction(async (tx) => {
+    const done = await tx.prepare(`UPDATE tc_go_waivers SET state = 'passed', taken_sender = ?, taken_at = ?, taken_by = ? WHERE id = ? AND state = 'open'`).run(target, at, actor, Number(wv.id));
+    if (done && done.changes === 0) throw new TcInputError('A colleague has just taken this person.');
+    await tx.prepare(`INSERT INTO tc_go_passes (stage2_id, from_sender, to_sender, state, at, by_name) VALUES (?,?,?,'pending',?,?)`).run(Number(r.id), code, target, at, actor);
+    await history(tx, r, `Grand Opening: ${nameOf(code)} passed ${r.name || r.email || 'this person'} from the shared list to ${nameOf(target)}`, actor, at);
+    return { state: 'pending', to: target };
+  });
+}
+
 // ------------------------------------------------------------------- waiver --
 // WAIVER (patch 160, 20.11.2026, Aleksejs's idea, the owner's pick "Abus", his words: "spiežam waiver un cilvēks parādās kopējā
 // sarakstā un pārējie viņu redz un ja kolēģis atpazīst ..."): the person leaves this list and goes onto one shared list every list
 // owner sees; a colleague who knows him takes him onto his own list. In the app only, no email.
 const openWaiver = (db, id) => db.prepare(`SELECT * FROM tc_go_waivers WHERE stage2_id = ? AND state = 'open' ORDER BY id DESC`).get(Number(id));
 
-/** `code` puts person `id` from his own list on the shared list. */
+/** `code` puts person `id` from his own list on the shared list; or one passed to him and not accepted yet (the owner, 15.12.2026: "when
+ *  someone from pass on action, gets a person in their list, they have to be able to pass them onto waiver"): that pass closes. */
 export async function waive(db, code, id, actor, at = nowIso()) {
   const r = await rowOf(db, id);
-  if (r.sender !== code) throw new TcInputError('Only the list this person is on can put him on the shared list.');
   if (await openWaiver(db, id)) throw new TcInputError('This person is already on the shared list.');
-  if ((await passesOf(db, id)).some((p) => p.state === 'pending')) throw new TcInputError('This person is passed on already.');
+  const open = (await passesOf(db, id)).find((p) => p.state === 'pending');
+  if (open ? open.to_sender !== code : r.sender !== code) throw new TcInputError(open && r.sender === code ? 'This person is passed on already.' : 'Only the list this person is on can put him on the shared list.');
   return db.transaction(async (tx) => {
+    if (open) await tx.prepare(`UPDATE tc_go_passes SET state = 'waived', done_at = ?, done_by = ? WHERE id = ?`).run(at, actor, Number(open.id));
     await tx.prepare(`INSERT INTO tc_go_waivers (stage2_id, from_sender, state, at, by_name) VALUES (?,?,'open',?,?)`).run(Number(r.id), code, at, actor);
     await history(tx, r, `Grand Opening: ${nameOf(code)} put ${r.name || r.email || 'this person'} on the shared list (waiver)`, actor, at);
     return { state: 'open' };

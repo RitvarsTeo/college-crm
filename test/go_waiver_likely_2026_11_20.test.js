@@ -27,7 +27,8 @@ test('waiver: off the list at once, on the shared list for everyone; a colleague
   await assert.rejects(po.waive(db, 'JS', id, 'x', at), /Only the list this person is on/);
   await po.waive(db, 'AB', id, 'Aleksejs Bogdaņecs', at);
   await assert.rejects(po.waive(db, 'AB', id, 'x', at), /already on the shared list/);
-  await assert.rejects(po.passOn(db, 'AB', id, 'JS', 'x', at), /on the shared list/);
+  // since 15.12.2026 a person on the shared list can be passed on (the owner: "take the people in their lists or pass on to someone"), never back to who put him there
+  await assert.rejects(po.passOn(db, 'JS', id, 'AB', 'x', at), /already with that list owner/);
   assert.equal((await ml.myList(db, 'AB')).groups.length, 0, 'gone from his list');
   const JS = await ml.myList(db, 'JS');
   assert.deepEqual(JS.shared.map((x) => [x.label, x.fromName, x.mine]), [['Pieter Voorbeeld', 'Aleksejs Bogdaņecs', false]]);

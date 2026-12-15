@@ -19,14 +19,14 @@ test('one dialog: the title, one line on what Yes does, Yes and Cancel', () => {
 
 test('1. Pass on, after the colleague is picked: the 24.11 line word for word', () => {
   const a = fn('function tcPoAsk(');
-  assert.ok(a.includes("tcMlAsk('Pass on?', `${who} leaves your list and goes to ${toName}, under Passed to you. ${toName} accepts or passes ${who} on.`,"));
+  assert.ok(a.includes("tcMlAsk('Pass on?', `${who} ${from === 'shared' ? 'leaves the shared list and goes' : from === 'in' ? 'goes on' : 'leaves your list and goes'} to ${toName}, under Passed to you. ${toName} accepts or passes ${who} on.`,"), 'from his list the 24.11 words; 15.12 the shared list and Passed to you say where from');
   assert.ok(a.includes('`Pass on to ${toName}`, () => tcPoPass(Number(id))'));
   assert.ok(fn('async function tcPoPass(').includes('if (!ask) return;'), 'nothing is passed without the question');
 });
 
 test('2. Waiver: the 24.11 line word for word', () => {
   assert.ok(APP.includes('onclick="tcWvAsk(${Number(p.id)})">Waiver</button>'));
-  assert.ok(fn('function tcWvAsk(').includes("tcMlAsk('Put on the shared list?', `${who} leaves your list and goes onto the shared list. A colleague who knows ${who} can take them onto their list.`,"));
+  assert.ok(fn('function tcWvAsk(').includes("tcMlAsk('Put on the shared list?', `${who} ${from === 'in' ? 'goes' : 'leaves your list and goes'} onto the shared list. A colleague who knows ${who} can take them onto their list.`,"));
 });
 
 test('3. Scratching a person out asks what happens; bringing them back does not', () => {

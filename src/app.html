@@ -15160,18 +15160,27 @@ function tcMlAskDone(yes) {
   const a = TCML_ASK; TCML_ASK = null; closeModal();
   if (a && yes && a.yes) a.yes(); else if (a && !yes && a.no) a.no();
 }
+// the person a question is about: on the list, passed to you, or on the shared list (the owner, 15.12.2026)
+function tcMlAnyOf(id) {
+  const onList = T_ML.base.groups.some((g) => g.people.some((x) => x.id === Number(id)));
+  if (onList) return { p: tcMlPersonOf(id), from: 'list' };
+  const x = (T_ML.base.passedToYou || []).find((s) => s.id === Number(id));
+  if (x) return { p: x, from: 'in' };
+  const w = (T_ML.base.shared || []).find((s) => s.id === Number(id));
+  return w ? { p: w, from: 'shared' } : { p: null, from: 'list' };
+}
 function tcPoAsk(id) {
   const box = document.querySelector(`input[name="tcpo${Number(id)}"]:checked`);
   if (!box && document.querySelector(`input[name="tcpo${Number(id)}"]`)) return;   // item 4: a colleague first
   const to = box ? box.value : '', owner = (T_ML.base.owners || []).find((o) => o.code === to);
   T_ML.poAsk = { id: Number(id), to, toName: owner ? owner.name : 'Dmitrijs Semjonovs' };
-  const p = tcMlPersonOf(id), who = esc((p && p.label) || 'this person'), toName = esc(T_ML.poAsk.toName);
-  tcMlAsk('Pass on?', `${who} leaves your list and goes to ${toName}, under Passed to you. ${toName} accepts or passes ${who} on.`,
+  const { p, from } = tcMlAnyOf(id), who = esc((p && p.label) || 'this person'), toName = esc(T_ML.poAsk.toName);
+  tcMlAsk('Pass on?', `${who} ${from === 'shared' ? 'leaves the shared list and goes' : from === 'in' ? 'goes on' : 'leaves your list and goes'} to ${toName}, under Passed to you. ${toName} accepts or passes ${who} on.`,
     `Pass on to ${toName}`, () => tcPoPass(Number(id)), () => { T_ML.poAsk = null; });
 }
 function tcWvAsk(id) {
-  const p = tcMlPersonOf(id), who = esc((p && p.label) || 'this person');
-  tcMlAsk('Put on the shared list?', `${who} leaves your list and goes onto the shared list. A colleague who knows ${who} can take them onto their list.`,
+  const { p, from } = tcMlAnyOf(id), who = esc((p && p.label) || 'this person');
+  tcMlAsk('Put on the shared list?', `${who} ${from === 'in' ? 'goes' : 'leaves your list and goes'} onto the shared list. A colleague who knows ${who} can take them onto their list.`,
     'Put on the shared list', () => tcWvPut(Number(id)));
 }
 // scratching a person out asks; bringing them back does not
@@ -15195,7 +15204,7 @@ function tcPoSection() {
   // HIS PLAN 14.12.2026 step 2: Aleksejs decides on the people passed to him in bulk, the same ticks and bar as release 238
   const card = (x) => `<div class="tcpo-c tcpo-tk"><label class="tcrv-tick"><input type="checkbox" aria-label="Tick ${esc(x.label)}"${T_ML.ptick.has(Number(x.id)) ? ' checked' : ''} onchange="tcPoTick([${Number(x.id)}], this.checked)"></label><b>${esc(x.label)}</b><span>${esc([x.position, x.company].filter(Boolean).join(' · '))}</span>
     <div class="tcpo-from">Passed on by ${esc(x.chain.join(', then '))} · ${esc(x.when)}</div>
-    ${T_ML.po === 'in' + x.id ? tcPoPick({ id: x.id, label: x.label, involved: x.involved || [], likely: x.likely || [] }, x.holder) : `<div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcPoAccept(${Number(x.id)})">Accept</button><button type="button" class="btn sm ghost" onclick="T_ML.po='in${Number(x.id)}';tcMlDraw()">Pass on</button></div>`}</div>`;
+    ${T_ML.po === 'in' + x.id ? tcPoPick({ id: x.id, label: x.label, involved: x.involved || [], likely: x.likely || [] }, x.holder) : `<div class="tcpo-btns"><button type="button" class="btn sm" onclick="tcPoAccept(${Number(x.id)})">Accept</button><button type="button" class="btn sm ghost" onclick="T_ML.po='in${Number(x.id)}';tcMlDraw()">Pass on</button><button type="button" class="btn sm ghost" onclick="tcWvAsk(${Number(x.id)})">Waiver</button></div>`}</div>`;
   const all = L.length > 1 ? `<label class="tcwv-tickall"><input type="checkbox"${L.every((x) => T_ML.ptick.has(Number(x.id))) ? ' checked' : ''} onchange="tcPoTick(${esc(JSON.stringify(L.map((x) => Number(x.id))))}, this.checked)"> Tick all</label>` : '';
   return `<section class="tcpo" aria-label="Passed to you"><h2>Passed to you · ${tcN(L.length)}${all}</h2><div class="tcpo-grid">${L.map(card).join('')}</div></section>`;
 }
@@ -15209,7 +15218,7 @@ function tcWvSection() {
   const sorted = [...L.filter((x) => x.likelyYou), ...L.filter((x) => !x.likelyYou)];
   const card = (x) => `<div class="tcpo-c${x.likelyYou ? ' likely' : ''}${x.hidden ? ' hid' : ''}"><label class="tcrv-tick"><input type="checkbox" aria-label="Tick ${esc(x.label)}"${T_ML.wtick.has(Number(x.id)) ? ' checked' : ''} onchange="tcWvTick([${Number(x.id)}], this.checked)"></label><b>${esc(x.label)}${x.likelyYou ? ' <em class="tcpo-likely">You most likely know</em>' : ''}${x.hidden ? ' <em class="tcwv-hid">Hidden by you</em>' : ''}</b><span>${esc([x.position, x.company].filter(Boolean).join(' · '))}</span>
     <div class="tcpo-from">${x.mine ? 'You put on the shared list' : `From ${esc(x.fromName)}'s list`} · ${esc(x.when)}</div>
-    <div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button>${x.mine || x.hidden ? '' : `<button type="button" class="btn sm ghost" onclick="T_ML.tick.clear();T_ML.wtick=new Set([${Number(x.id)}]);tcWvBulkHideAsk()">Don't invite</button>`}</div></div>`;   // patch 207: the one who put him there takes him back
+    ${T_ML.po === 'sh' + x.id ? tcPoPick({ id: x.id, label: x.label, involved: [x.from, ...(x.involved || [])], likely: [] }, x.from) : `<div class="tcpo-btns"><button type="button" class="btn sm${x.mine ? ' ghost' : ''}" onclick="tcWvTake(${Number(x.id)})">${x.mine ? 'Take back' : 'Take onto my list'}</button><button type="button" class="btn sm ghost" onclick="T_ML.po='sh${Number(x.id)}';tcMlDraw()">Pass on</button>${x.mine || x.hidden ? '' : `<button type="button" class="btn sm ghost" onclick="T_ML.tick.clear();T_ML.wtick=new Set([${Number(x.id)}]);tcWvBulkHideAsk()">Don't invite</button>`}</div>`}</div>`;   // patch 207: the one who put him there takes him back
   return `<section class="tcpo tcwv" aria-label="Shared list"><h2>Shared list · ${tcN(A.length - hiddenN)}${toggle}${L.length > 1 ? `<label class="tcwv-tickall"><input type="checkbox"${L.every((x) => T_ML.wtick.has(Number(x.id))) ? ' checked' : ''} onchange="tcWvTick(${esc(JSON.stringify(L.map((x) => Number(x.id))))}, this.checked)"> Tick all</label>` : ''}</h2>${L.length ? `<div class="tcpo-grid">${sorted.map(card).join('')}</div>` : ''}</section>`;
 }
 // BULK WITH TICKS (Aleksejs 14.12.2026; his picks 14.12 "Build it (Recommended)", "make it possible to do bulk actions! with ticks.",
@@ -15275,14 +15284,14 @@ function tcMlCoBulk(what) {
 function tcMlBulkBar() {
   const n = T_ML.tick.size, w = T_ML.wtick.size, c = T_ML.ctick.size, pt = T_ML.ptick.size;
   const said = T_ML.said ? `<span class="tcrv-said" role="status">${esc(T_ML.said)}</span>` : '';
-  if (pt) return `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen"><span><b>${tcN(pt)}</b> chosen</span><button type="button" class="btn tcrv-place" onclick="tcPoBulkAcceptAsk(false)">Accept</button><button type="button" class="btn tcrv-place" onclick="tcPoBulkAcceptAsk(true)">Don't invite</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick(true)">Pass on</button><button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.ptick.clear();tcMlDraw()">Clear</button></div>`;
+  if (pt) return `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen"><span><b>${tcN(pt)}</b> chosen</span><button type="button" class="btn tcrv-place" onclick="tcPoBulkAcceptAsk(false)">Accept</button><button type="button" class="btn tcrv-place" onclick="tcPoBulkAcceptAsk(true)">Don't invite</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick(true)">Pass on</button><button type="button" class="btn tcrv-place" onclick="tcPoBulkWvAsk()">Waiver</button><button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.ptick.clear();tcMlDraw()">Clear</button></div>`;
   if (c) return `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen"><span><b>${tcN(c)}</b> ${c === 1 ? 'company' : 'companies'} chosen</span>${said}<button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('invite')">Digital Invitation</button><button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('no')">No</button><button type="button" class="btn tcrv-place" onclick="tcMlCoBulk('done')">Done</button><button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.ctick.clear();T_ML.said='';tcMlDraw()">Clear</button></div>`;
   if (!n && !w) return T_ML.said ? `<div class="tcrv-bulk tcml-bulk" role="status">${said}<button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.said='';tcMlDraw()">Clear</button></div>` : '';
   const k = n || w, chosen = `<span><b>${tcN(k)}</b> chosen</span>`;
   const clear = `<button type="button" class="btn sm ghost tcml-bclear" onclick="T_ML.tick.clear();T_ML.wtick.clear();tcMlDraw()">Clear</button>`;
   return n
     ? `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">${chosen}<button type="button" class="btn tcrv-place" onclick="tcMlBulkOutAsk()">Don't invite</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick()">Pass on</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkWvAsk()">Waiver</button>${clear}</div>`
-    : `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">${chosen}<button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkHideAsk()">Don't invite</button>${clear}</div>`;
+    : `<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">${chosen}<button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick('shared')">Pass on</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkHideAsk()">Don't invite</button>${clear}</div>`;
 }
 const tcMlWho = (n) => `${tcN(n)} ${n === 1 ? 'person' : 'people'}`;
 function tcMlBulkOutAsk() {
@@ -15297,8 +15306,10 @@ function tcMlBulkOutAsk() {
 }
 function tcMlBulkPassPick(inbound = false) {
   // people passed to you (inbound): the colleague must be new to each of them and to whoever holds them
-  const ppl = inbound ? (T_ML.base.passedToYou || []).filter((x) => T_ML.ptick.has(Number(x.id))) : tcMlIds(T_ML.tick).map(tcMlPersonOf).filter(Boolean);
-  const left = (p) => (inbound ? tcPoLeft({ involved: p.involved || [] }, p.holder) : tcPoLeft(p));
+  // people on the shared list ('shared', the owner 15.12.2026): never back to the one who put them there, nor anyone who had them
+  const ppl = inbound === 'shared' ? (T_ML.base.shared || []).filter((x) => T_ML.wtick.has(Number(x.id)))
+    : inbound ? (T_ML.base.passedToYou || []).filter((x) => T_ML.ptick.has(Number(x.id))) : tcMlIds(T_ML.tick).map(tcMlPersonOf).filter(Boolean);
+  const left = (p) => (inbound === 'shared' ? tcPoLeft({ involved: [p.from, ...(p.involved || [])] }, p.from) : inbound ? tcPoLeft({ involved: p.involved || [] }, p.holder) : tcPoLeft(p));
   const owners = ppl.reduce((acc, p) => acc.filter((o) => left(p).includes(o)), ppl.length ? left(ppl[0]) : []);
   T_ML.passIn = inbound;
   const opts = owners.map((o) => `<label><input type="radio" name="tcpoall" value="${esc(o.code)}"> ${esc(o.name)}</label>`).join('');
@@ -15308,15 +15319,20 @@ function tcMlBulkPassPick(inbound = false) {
 function tcMlBulkPassAsk() {
   const box = document.querySelector('input[name="tcpoall"]:checked');
   if (!box) return;
-  const set = T_ML.passIn ? T_ML.ptick : T_ML.tick;
+  const set = T_ML.passIn === 'shared' ? T_ML.wtick : T_ML.passIn ? T_ML.ptick : T_ML.tick;
   const to = box.value, owner = (T_ML.base.owners || []).find((o) => o.code === to), toName = owner ? owner.name : to, n = set.size;
-  tcMlAsk('Pass on?', `${tcMlWho(n)} ${T_ML.passIn ? 'go on' : 'leave your list and go'} to ${esc(toName)}, under Passed to you. ${esc(toName)} accepts or passes them on.`,
+  tcMlAsk('Pass on?', `${tcMlWho(n)} ${T_ML.passIn === 'shared' ? 'leave the shared list and go' : T_ML.passIn ? 'go on' : 'leave your list and go'} to ${esc(toName)}, under Passed to you. ${esc(toName)} accepts or passes them on.`,
     `Pass on to ${esc(toName)}`, () => tcMlBulkRun(tcMlIds(set), 'pass', to, toName));
 }
 function tcPoBulkAcceptAsk(out) {
   const n = T_ML.ptick.size;
   tcMlAsk(out ? "Don't invite?" : 'Accept?', out ? `${tcMlWho(n)} come onto your list without an invitation. Tap a name later to invite them after all.`
     : `${tcMlWho(n)} come onto your list and follow their company's decision there.`, out ? "Don't invite" : 'Accept', () => tcMlBulkRun(tcMlIds(T_ML.ptick), 'accept', '', '', out));
+}
+function tcPoBulkWvAsk() {
+  const n = T_ML.ptick.size;
+  tcMlAsk('Put on the shared list?', `${tcMlWho(n)} go onto the shared list. A colleague who knows them can take them onto their list.`,
+    'Put on the shared list', () => tcMlBulkRun(tcMlIds(T_ML.ptick), 'waiver'));
 }
 function tcMlBulkWvAsk() {
   const n = T_ML.tick.size;
@@ -15366,7 +15382,9 @@ async function tcMlBulkRun(ids, how, to = '', toName = '', thenOut = false) {
 // patch 207 (his pick 30.11.2026 "Yes, fix all three"): Waiver asks first (tcWvAsk); the shared list keeps a Take back for the one who put him there
 async function tcWvPut(id) {
   if (T_ML.demo) {
-    const p = tcMlDemoTake(id);
+    const inbound = (T_ML.base.passedToYou || []).find((x) => x.id === Number(id));
+    if (inbound) T_ML.base.passedToYou = T_ML.base.passedToYou.filter((x) => x !== inbound);
+    const p = inbound || tcMlDemoTake(id);
     if (p) { T_ML.base.shared.unshift({ id: p.id, label: p.label, position: p.position, company: p.company, email: p.email, from: 'demo', fromName: 'Demo Director', when: tcMlTime(new Date().toISOString()), mine: true, likelyYou: false }); T_ML.demoNote = `${p.label} is on the shared list.`; }
     T_ML.po = null; T_ML.wv = null; tcMlDraw(); return;
   }
@@ -15397,8 +15415,10 @@ async function tcPoPass(id) {
   const to = ask.to;
   if (T_ML.demo) {
     const inbound = (T_ML.base.passedToYou || []).find((x) => x.id === Number(id));
-    const p = inbound || tcMlDemoTake(id);
+    const onShared = (T_ML.base.shared || []).find((x) => x.id === Number(id));
+    const p = inbound || onShared || tcMlDemoTake(id);
     if (inbound) T_ML.base.passedToYou = T_ML.base.passedToYou.filter((x) => x !== inbound);
+    if (onShared) T_ML.base.shared = T_ML.base.shared.filter((x) => x !== onShared);
     if (p) T_ML.demoNote = `${p.label} is passed on to ${ask.toName}.`;
     T_ML.po = null; T_ML.poAsk = null; tcMlDraw(); return;
   }
