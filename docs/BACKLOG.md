@@ -21,7 +21,10 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 | Goal: admission median 14 days, less manual work at every step | DECIDED |
 | HIS PICK: start with phase 1, the analyst (Claude API, read-only: bottlenecks, weekly fixes as popups) + reply drafts a person sends | DECIDED |
 | HIS PICK: surveys both, after Admitted (3 questions) and after Not proceeding (1 question "why"), sent from edu@ | DECIDED |
-| Phase 2 text answers (AI disclosed, hand-over to a person), phase 3 voice (needs TeleGroup recordings, call notice, privacy policy, DPIA) | SAID |
+| HIS RULE: all phases 0-3 in order, each done properly; none dropped or parked | DECIDED |
+| Phase 0 measure (waiting on whom + surveys), phase 1 analyst + drafts | DECIDED, NEXT |
+| Phase 2 text answers (AI disclosed, hand-over to a person) | DECIDED, after phase 1 |
+| Phase 3 voice + video (needs TeleGroup recordings, call notice, privacy policy, DPIA) | DECIDED, after phase 2 |
 
 ## 15.12.2026 - Academy QA: one number per figure, Intake follows SIS, Inbox, words (HIS PICK "Skaitļi un SIS", then A, B, D, C+E in that order)
 
