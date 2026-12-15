@@ -14,6 +14,18 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 15.12.2026 - Academy QA: one number per figure, Intake follows SIS, Inbox, words (HIS PICK "Skaitļi un SIS", then A, B, D, C+E in that order)
+
+| Item | Status |
+|---|---|
+| SIS catch-up: an Admitted person's first contact moves back to the admission date; withdrawn sweep; "Are you sure?" when a move contradicts SIS (ca3979e, 7cbb0a7; hand-entered people never touched) | LIVE |
+| Calls: totals and answered % count every call, weekends included (ca3979e) | LIVE |
+| A: Reports "Where everyone is now" and the Journey's Not proceeding read the same arrivals as Home (fff6e9b) | BUILT |
+| B: an archived SIS record links only on a sure match, the same email and phone pointing to one person (799e47e) | BUILT |
+| D: answered call or call back = Answered, never Late; someone set aside as Not a prospective student comes back only with a study signal (text channels); a chat reaction is not an enquiry; a set-aside address counts as marked; aic.lv, vugd.gov.lv, payment reminder, CV with no study signal set aside (956a9a5) | BUILT |
+| C+E: one name per channel (Email once); "No reason given"; EU switch hidden while no nationality is known; TikTok waits on Tetiana; Messenger and Instagram read "Live · testing" until App Review is approved (b3a45fd) | BUILT |
+| D: a call from someone set aside before: same rule as text? | SAID |
+
 ## 08.12.2026 - Admissions feedback: leads made from edu@ replies, and "Sent to agent"
 
 - `DECIDED` HIS PICK 08.12.2026 "Yes, picture first": a "Sent to agent" next step (Admissions
