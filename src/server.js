@@ -83,6 +83,7 @@ import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
 import * as npReasons from './npreasons.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
+import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -1024,6 +1025,8 @@ async function personRow(id, viewer) {
   p.conversation = await conversationFor(db, id);   // the Email conversation box (the owner's pick B, 20.11.2026)
   // the reply box under it (HIS PICK 07.12.2026, option A): on only when edu@ is connected with gmail.send; no network
   try { p.eduSend = await eduSend.composeState(db, id); } catch { p.eduSend = { on: false, why: eduSend.OFF }; }
+  // Agent phase 0 (15.12.2026, src/waiting.js): who this person waits on now, from what Intake already holds
+  try { p.waiting = await waitingOnFor(db, id); } catch { p.waiting = null; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent

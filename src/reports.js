@@ -15,6 +15,7 @@ import { localDate, localDateTime, localMidnight, dayStartOf, dayAfterStartOf, t
 import { yearsOf, yearRanges, rangesSql } from './yearscope.js';
 import { handTyped } from './sisdates.js';
 import { euWant, euMap, euOfRows, euIdsSql, euKey } from './eu.js';
+import { waitingCounts } from './waiting.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -404,6 +405,8 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
       stage: breakdownOf(mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, status FROM ${PP(p)} people`).all()), 'status'),
     },
     lostReasons: lost,
+    // Agent phase 0 (15.12.2026): who every open person waits on now (src/waiting.js), one aggregate row
+    waiting: await waitingCounts(db, { peopleSql: PP(p) }),
 
     // Said out loud rather than shown as an empty column. A KPI meeting must know
     // which numbers the CRM can stand behind and which it cannot yet.

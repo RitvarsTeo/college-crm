@@ -7275,6 +7275,19 @@ async function cSendReply(pid) {
   try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value }); await viewPersonC(pid); }
   catch (e) { b.disabled = false; if (err) err.textContent = e.message; }
 }
+// AGENT PHASE 0 (15.12.2026, src/waiting.js): who an open person waits on now, one plain line. The final look comes later.
+const C_WAIT_LABEL = { us: 'Waiting on us', student: 'Waiting on the student', sis: 'Waiting on the SIS' };
+function cWaitLine(p) {
+  const w = p && p.waiting && p.waiting.waitingOn;
+  return w && C_WAIT_LABEL[w] ? `<p class="c-hint c-wait">${esc(C_WAIT_LABEL[w])}</p>` : '';
+}
+// the counts on Reports, one plain block under the chapters
+function cWaitReportHtml(r) {
+  const w = r && r.waiting;
+  if (!w) return '';
+  return `<section class="ksec c-agent-rep"><div class="ksh"><h2>Waiting on whom, now</h2><span class="kt2">open people</span></div>
+    <div class="kstrip"><div><span>On us</span><b>${Number(w.us) || 0}</b></div><div><span>On the student</span><b>${Number(w.student) || 0}</b></div><div><span>On the SIS</span><b>${Number(w.sis) || 0}</b></div><div><span>Not known</span><b>${Number(w.unknown) || 0}</b></div></div></section>`;
+}
 async function viewPersonC(id) {
   if (!C_PERSON || C_PERSON.id !== id) C_PERSON_EDIT = false;
   const p = await api('/api/people/' + id);
@@ -7316,7 +7329,7 @@ async function viewPersonC(id) {
     <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1><p>${esc(cStage(p.status))} · ${esc(p.programme || 'programme not said')}${p.study_form ? ' · ' + esc(p.study_form) : ''} · ${contact || '<span class="c-gap">no email or phone recorded</span>'}</p></div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
     <div class="c-pgrid">
       <div class="c-pmain">
-        ${cLifeLine(p)}${next}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
+        ${cLifeLine(p)}${next}${cWaitLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${tl.map((x) => (x.m ? cMailBubble(x.m, p) : ev(x.e))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}${cReplyBox(p)}</div>
@@ -7913,6 +7926,7 @@ async function viewReportsC() {
   const M = cRepModel(r, people, CFG, cTodayIso(), P.month || '');
   C_REP_COH = M.coh;
   $('#view').innerHTML = cRepHtml(M, from, to);
+  $('#view').insertAdjacentHTML('beforeend', cWaitReportHtml(r));   // Agent phase 0 (15.12.2026)
   cWireCharts();
   cWebStats();
   cApplications();
