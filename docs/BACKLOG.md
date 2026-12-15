@@ -24,6 +24,8 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 
 ## 15.12.2026 - Agent: Intake AI, admission median 14 days (concept: College CRM/Agent/AGENT_CONCEPT.md)
 
+HIS PICK 15.12, after the data-terms check (College CRM/Agent/DATA_TERMS_CHECK.md): "Yes, allowed". The Agent may send a student's conversation to the Claude API for reply drafts. In the build, this is the setting AGENT_PERSONAL_DATA=on. The weekly analyst still sends only anonymised figures.
+
 | Item | Status |
 |---|---|
 | Goal: admission median 14 days, less manual work at every step | DECIDED |
