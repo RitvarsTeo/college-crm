@@ -56,7 +56,7 @@ import { signInFirst, withReturnScript } from './signinfirst.js';
 import { bootstrapIfAuthOn } from './bootstrap.js';
 import * as channeladmin from './channeladmin.js';
 import { todayStart, tomorrowStart, localDate, localMidnight } from './bizday.js';
-import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards } from './sync.js';
+import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards, sisContradiction } from './sync.js';
 import { foldContractStage, foldSisOnlyApplication } from './stagefold.js';
 import { redateSisAdmissions } from './sisdates.js';
 import { programmeNamesRepair } from './programmes.js';
@@ -2479,7 +2479,9 @@ const handleRequest = async (req, res) => {
       const id = p.split('/')[3];
       const before = await db.prepare('SELECT status FROM people WHERE id = ?').get(id);
       if (!before) return json(res, 404, { error: 'not found' });
-      return json(res, 200, await moveCheck(db, CONFIG, id, before.status, url.searchParams.get('to') || '', nowIso()));
+      const to = url.searchParams.get('to') || '';
+      // ARE YOU SURE (his rule 15.12.2026): what the SIS has, when this move goes against it (src/sync.js sisContradiction)
+      return json(res, 200, { ...(await moveCheck(db, CONFIG, id, before.status, to, nowIso())), sis: await sisContradiction(db, id, to) });
     }
 
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/status$/.test(p)) {

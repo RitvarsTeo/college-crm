@@ -22,10 +22,10 @@ test('the five figures: ring before pick-up (median), % answered, answered per w
   await add(db, 'a2', '2026-11-10T08:30:00Z', 1, 70, 30);    // rang 40 s
   await add(db, 'm1', '2026-11-10T09:00:00Z', 0, 25, 0);
   await add(db, 'a3', '2026-11-11T08:10:00Z', 1, 90, 60);    // rang 30 s
-  await add(db, 'w1', '2026-11-08T08:10:00Z', 1, 50, 40);    // Sunday: out of the working-day figures
+  await add(db, 'w1', '2026-11-08T08:10:00Z', 1, 50, 40);    // Sunday: in the totals (15.12.2026), out of the per-day figures
   const M = await cm.callMetrics(db, { now: new Date('2026-11-12T12:00:00Z') });
   assert.equal(M.figures.waitSec, 30, 'median of 20, 40, 30');
-  assert.equal(M.figures.calls, 4); assert.equal(M.figures.answered, 3); assert.equal(M.figures.answeredPct, 75);
+  assert.equal(M.figures.calls, 5, 'the Sunday call counts in the totals, as in the who-answered table'); assert.equal(M.figures.answered, 4); assert.equal(M.figures.answeredPct, 80);
   assert.equal(M.figures.answeredPerDay, 1, '3 answered over 3 working days: Monday 09.11 had none and still counts');
   assert.equal(M.figures.busiestHour, 10, '10:00 Riga has 3 calls');
   assert.deepEqual(M.series.map((s) => s.day), ['2026-11-09', '2026-11-10', '2026-11-11'], 'from the first call, working days only');

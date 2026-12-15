@@ -87,13 +87,15 @@ export async function callMetrics(db, { now = new Date(), days = 84, menu = [], 
     from: first, to, lastCall, overdueFrom: OVERDUE_FROM,
     figures: {
       waitSec: median(answered.map((x) => x.waitSec)),
-      answeredPct: work.length ? Math.round((100 * answered.length) / work.length) : null,
+      answeredPct: calls.length ? Math.round((100 * calls.filter((x) => x.answered).length) / calls.length) : null,
       // over the working days up to the newest call: days past it are days with no call reaching Intake, not days of zero
       answeredPerDay: (() => { const n = series.filter((x) => x.day <= lastCall).length; return n ? Math.round((10 * answered.length) / n) / 10 : null; })(),
       overduePerDay: odDays.length ? Math.round((10 * odDays.reduce((n, s) => n + s.overdue, 0)) / odDays.length) / 10 : null,
       busiestHour: busiest ? Number(busiest[0]) : null, busiestCalls: busiest ? busiest[1] : 0,
-      calls: work.length, answered: answered.length, missed: work.length - answered.length,
+      // EVERY CALL COUNTS (15.12.2026, his "numbers correct"): the totals hold a weekend call too, as the who-answered
+      // table does; the per-day figures and the busiest hour stay over the working days
+      calls: calls.length, answered: calls.filter((x) => x.answered).length, missed: calls.filter((x) => !x.answered).length,
     },
-    series, byHour, calls: work,
+    series, byHour, calls,
   };
 }

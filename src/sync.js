@@ -721,6 +721,8 @@ async function createFromSis(db, reference, rows, at, mode, stats) {
   }
   for (const r of rows) stats.facts += await recordSisLifecycle(db, id, r, { now: new Date(at) });
   stats.created++;
+  // a person the SIS makes whose every application is already withdrawn is Not proceeding at once (15.12.2026)
+  if (await sisWithdrawn(db, id, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;
   if (await planFormCheck(db, id, at)) stats.formCheck = (stats.formCheck || 0) + 1;
   return id;
 }
@@ -1181,6 +1183,56 @@ export async function receiveSisApplication(db, raw, { now = new Date(), env = p
   return { ok: true, outcome, mode };
 }
 
+// NUMBERS CORRECT FOR THAT YEAR (his answer 15.12.2026): every run, two catch-ups that need no new SIS row.
+//   - ARRIVAL NEVER AFTER ADMISSION: a person admitted before their Intake record was made (an older student loaded
+//     later) arrived by their admission, so created_at moves back to admitted_at, with a History line. A lead then counts
+//     in the year they really came, on every screen.
+//   - WITHDRAWN: a linked person still at an open stage whose every SIS application is withdrawn closes as above.
+// ARE YOU SURE (his rule 15.12.2026: "when something contradicts intake vs sis, you ask are you sure and explain that sis
+// has ..."): a hand move to `to` that goes against what the SIS says returns the SIS's words, else null. The person may
+// still go ahead (his "you can always manually adjust in Intake"). Against the SIS = the SIS says matriculated and `to` is
+// not Admitted; an application still running and `to` is before it or a closing; every application withdrawn and `to` open.
+// An OLD matriculation (IEVA WINS, his pick 10.12.2026: a former student coming back) is no contradiction.
+export async function sisContradiction(db, personId, to, at = new Date().toISOString()) {
+  const rows = await db.prepare('SELECT * FROM sis_applicants WHERE person_id = ? AND application_id IS NOT NULL').all(personId);
+  const apps = rows.filter((r) => r.application_id && !oldMatriculation(r, at));
+  if (!apps.length || !to) return null;
+  const order = STAGE_ORDER();
+  const roles = CONFIG.stageRoles || {};
+  const closed = roles.closed || 'Not proceeding', admitted = roles.admitted || 'Admitted';
+  const says = apps.map((r) => sisSentence(r).replace(/^SIS: /, '')).join('; ');
+  let wants = null;
+  if (apps.some((r) => r.status === 'matriculated')) wants = admitted;
+  else if (apps.some((r) => SIS_RANK.includes(r.status))) wants = SIS_STAGE.submitted;
+  else if (apps.every((r) => r.status === 'withdrawn')) wants = closed;
+  if (!wants || wants === to) return null;
+  const against = wants === admitted ? to !== admitted
+    : wants === closed ? to !== closed && to !== admitted
+      : to === closed || (order.indexOf(to) >= 0 && order.indexOf(to) < order.indexOf(wants));
+  return against ? { says, sisStage: wants } : null;
+}
+
+export async function sisCatchUp(db, at, stats = {}) {
+  // only people still at Admitted: a former student who came back at an open stage is a new lead of the year they wrote
+  const early = await db.prepare(`SELECT id, created_at, admitted_at FROM people WHERE status = ?
+    AND admitted_at IS NOT NULL AND created_at IS NOT NULL AND admitted_at < created_at`).all((CONFIG.stageRoles || {}).admitted || 'Admitted');
+  for (const p of early) {
+    await db.prepare('UPDATE people SET created_at = ? WHERE id = ?').run(p.admitted_at, p.id);
+    await logEvent(db, { personId: p.id, kind: 'edit', direction: 'note', at, origin: AUTOMATIC, actor: 'SIS',
+      subject: `First contact: ${localDate(p.created_at)} -> ${localDate(p.admitted_at)}`,
+      body: 'admitted before the record was made, so they arrived by their admission date',
+      field: 'created_at', oldValue: p.created_at, newValue: p.admitted_at });
+  }
+  if (early.length) stats.arrival = early.length;
+  const closed = CONFIG.terminalStages || ['Admitted', 'Not proceeding'];
+  const open = await db.prepare(`SELECT DISTINCT s.person_id FROM sis_applicants s JOIN people p ON p.id = s.person_id
+    WHERE s.status = 'withdrawn' AND p.status NOT IN (${closed.map(() => '?').join(',')})`).all(...closed);
+  for (const { person_id: pid } of open) {
+    const rows = await db.prepare('SELECT * FROM sis_applicants WHERE person_id = ?').all(pid);
+    if (await sisWithdrawn(db, pid, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;
+  }
+}
+
 export async function syncSis(db, { now = new Date(), env = process.env, fetchImpl = fetch } = {}) {
   const at = now.toISOString();
   const mode = await channelMode(db, 'sis', env);
@@ -1209,6 +1261,7 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
   const refs = new Set([...touched, ...open.map((o) => o.reference)]);
 
   for (const reference of refs) await placeSisReference(db, reference, { at, mode, stats });
+  await sisCatchUp(db, at, stats);
   try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS events not queued'); }
 
   // Only a complete run moves the bookmark; an incomplete one asks again next time.

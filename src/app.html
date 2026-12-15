@@ -6461,7 +6461,7 @@ async function cSavePerson(id) {
     }
     const st = v('#pe-status');
     // Q15: asked BEFORE anything is saved, so a back move that is put back saves nothing at all
-    const ask = st && st !== p.status && st !== cClosedStage() ? await cAskMoveNote(id, p.status, st) : { note: '' };
+    const ask = st && st !== p.status ? await cAskMoveNote(id, p.status, st) : { note: '' };
     if (!ask) return;
     // Q86: a next step for somebody who had none - Follow up on its date, or Cold (which closes them, so the stage waits)
     const pick = !t ? cNextPickRead('pe') : { kind: '' };
@@ -9130,8 +9130,12 @@ const cGoSis = (personId, done) => post(`/api/people/${personId}/with-sis`, done
 // Sent to agent: the same, and the person is marked sent to an agent (the agent's name if typed), POST /api/people/<id>/to-agent
 const cGoAgent = (personId, done) => post(`/api/people/${personId}/to-agent`, done || {});
 // Cold, from any of the four places: the person is closed as Not proceeding, tagged cold; what was planned is closed
-const cGoCold = (personId, reason, note) => post(`/api/people/${personId}/status`,
-  { status: (CFG.stageRoles || {}).closed || 'Not proceeding', closedTag: 'cold', ...(reason ? { reason } : {}), ...(note ? { note } : {}) });
+// (asked first when the SIS says otherwise, his rule 15.12.2026; Cancel closes nothing)
+const cGoCold = async (personId, reason, note) => {
+  const closed = (CFG.stageRoles || {}).closed || 'Not proceeding';
+  if (!(await cSisOk(personId, closed))) return null;
+  return post(`/api/people/${personId}/status`, { status: closed, closedTag: 'cold', ...(reason ? { reason } : {}), ...(note ? { note } : {}) });
+};
 function daysForAction(label) {
   for (const g of (CFG.nextActions || [])) for (const i of g.items) if (i.label === label) return i.days;
   return 2;
@@ -9638,12 +9642,41 @@ const cMoveBody = (to, ask) => ({ status: to, ...(ask && ask.note ? { note: ask.
 // Resolves to { note } to save with ('' = skipped or already covered), or null when a back move was cancelled.
 async function cAskMoveNote(id, from, to) {
   const dir = cMoveDir(from, to);
-  if (dir !== 'back' && dir !== 'forward') return { note: '' };
+  if (dir === 'none') return { note: '' };
   let chk = null;
   try { chk = await api(`/api/people/${encodeURIComponent(id)}/move-check?to=${encodeURIComponent(to)}`); } catch {}
+  // ARE YOU SURE (his rule 15.12.2026): a move against the SIS is asked first; Cancel saves nothing
+  if (chk && chk.sis && !(await cSisDialog(chk.sis, to))) return null;
+  if (dir !== 'back' && dir !== 'forward') return { note: '' };
   if (chk && chk.covered) return { note: '' };
   const note = await cMoveDialog(dir, to);
   return note === null ? null : { note };
+}
+
+// ARE YOU SURE (his rule 15.12.2026: "when something contradicts intake vs sis, you ask are you sure and explain that sis
+// has ..."; "you can always manually adjust in Intake"): the same small dialog, saying what the SIS has. Resolves true = go on.
+async function cSisOk(id, to) {
+  let chk = null;
+  try { chk = await api(`/api/people/${encodeURIComponent(id)}/move-check?to=${encodeURIComponent(to)}`); } catch {}
+  return !(chk && chk.sis) || cSisDialog(chk.sis, to);
+}
+function cSisDialog(sis, to) {
+  return new Promise((resolve) => {
+    const root = $('#modal');
+    root.innerHTML = `<div class="modal"><div class="box" role="dialog" aria-modal="true" aria-label="Are you sure?">
+      <h3 style="margin:0">Are you sure?</h3>
+      <p class="c-sisays">The SIS has: <b>${esc(sis.says)}</b>.<br>In the SIS this person is at <b>${esc(cStage(sis.sisStage))}</b>.</p>
+      <div class="c-mvacts"><button class="btn" data-ok="1">Yes, move to ${esc(cStage(to))}</button><button class="btn ghost" data-x="1">Cancel</button></div></div></div>`;
+    const box = root.querySelector('.modal');
+    let done = false;
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } };
+    const finish = (v) => { if (done) return; done = true; document.removeEventListener('keydown', key, true); root.innerHTML = ''; resolve(v); };
+    document.addEventListener('keydown', key, true);
+    box.addEventListener('click', (e) => { if (e.target === box) finish(false); });
+    root.querySelector('[data-x]').addEventListener('click', () => finish(false));
+    root.querySelector('[data-ok]').addEventListener('click', () => finish(true));
+    root.querySelector('[data-x]').focus();
+  });
 }
 
 // B: the small dialog, built like modal() so it looks like the Not proceeding one.
@@ -9676,7 +9709,7 @@ function cMoveDialog(dir, to) {
 }
 
 async function changeStatus(id, status) {
-  if (status === 'Not proceeding') return openCloseReason(id);
+  if (status === 'Not proceeding') return (await cSisOk(id, status)) ? openCloseReason(id) : viewPerson(id);
   const ask = await cAskMoveNote(id, C_STAGE_OF.get(id), status);
   if (!ask) return viewPerson(id);
   await post(`/api/people/${id}/status`, cMoveBody(status, ask));
