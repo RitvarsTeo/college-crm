@@ -1225,8 +1225,10 @@ export async function sisCatchUp(db, at, stats = {}) {
   }
   if (early.length) stats.arrival = early.length;
   const closed = CONFIG.terminalStages || ['Admitted', 'Not proceeding'];
+  // HAND-ENTERED = HUMAN APPROVED (his rule 11.12.2026): the catch-up never closes a person staff added by hand
   const open = await db.prepare(`SELECT DISTINCT s.person_id FROM sis_applicants s JOIN people p ON p.id = s.person_id
-    WHERE s.status = 'withdrawn' AND p.status NOT IN (${closed.map(() => '?').join(',')})`).all(...closed);
+    WHERE s.status = 'withdrawn' AND p.status NOT IN (${closed.map(() => '?').join(',')})
+    AND NOT EXISTS (SELECT 1 FROM events e WHERE e.person_id = p.id AND e.kind = 'create' AND e.origin = ?)`).all(...closed, MANUAL);
   for (const { person_id: pid } of open) {
     const rows = await db.prepare('SELECT * FROM sis_applicants WHERE person_id = ?').all(pid);
     if (await sisWithdrawn(db, pid, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;

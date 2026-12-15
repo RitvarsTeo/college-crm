@@ -87,3 +87,13 @@ test('ARE YOU SURE: an old matriculation (a former student coming back, IEVA WIN
   const p = await me(db);
   assert.equal(await sisContradiction(db, p.id, 'Follow-up', '2026-12-15T09:00:00.000Z'), null);
 });
+
+test('the catch-up never closes a person staff added by hand (his rule 11.12.2026)', async () => {
+  const db = await openDb(':memory:');
+  await run(db, [app()], '12');
+  const p = await me(db);
+  await db.prepare("UPDATE people SET status = 'New', closed_reason = NULL WHERE id = ?").run(p.id);
+  await db.prepare("UPDATE events SET origin = 'manual', actor = 'Admissions' WHERE person_id = ? AND kind = 'create'").run(p.id);
+  await run(db, [], '13');
+  assert.equal((await me(db)).status, 'New');
+});
