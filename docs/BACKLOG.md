@@ -37,6 +37,10 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 
 HIS PICK 15.12, after the data-terms check (College CRM/Agent/DATA_TERMS_CHECK.md): "Yes, allowed". The Agent may send a student's conversation to the Claude API for reply drafts. In the build, this is the setting AGENT_PERSONAL_DATA=on. The weekly analyst still sends only anonymised figures.
 
+| What | Status |
+|---|---|
+| The student privacy notice names Anthropic as a processor (Claude API), with data transfer to the US under the EU Standard Contractual Clauses and 30-day retention | SAID |
+
 | Item | Status |
 |---|---|
 | Goal: admission median 14 days, less manual work at every step | DECIDED |
