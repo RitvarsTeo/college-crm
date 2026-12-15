@@ -59,6 +59,9 @@ HIS PICK 15.12, after the data-terms check (College CRM/Agent/DATA_TERMS_CHECK.m
 | HIS PICK: surveys both, after Admitted (3 questions) and after Not proceeding (1 question "why"), sent from edu@ | DECIDED |
 | HIS RULE: all phases 0-3 in order, each done properly; none dropped or parked | DECIDED |
 | Phase 0 measure (waiting on whom + surveys), phase 1 analyst + drafts | DECIDED, NEXT |
+| Phase 0: waiting on whom (us / student / SIS) on the person page and as counts on Reports (src/waiting.js, 8822810) | BUILT |
+| Phase 0: surveys after Admitted (3 questions) and Not proceeding (1), queued by the stage change, page /s/<token> (hashed one-use token, 30 days), answers on the person and Reports; sending off until SURVEYS_SEND=on + edu@ connected + APP_ORIGIN (3e00516) | BUILT |
+| Phase 1: weekly analyst (anonymised aggregates, 3 fixes each with its number, runs kept) + reply drafts into the edu@ box; off until ANTHROPIC_API_KEY, drafts also need AGENT_PERSONAL_DATA=on (src/agent.js, fb2f0c5) | BUILT |
 | Phase 2 text answers (AI disclosed, hand-over to a person) | DECIDED, after phase 1 |
 | Phase 3 voice + video (needs TeleGroup recordings, call notice, privacy policy, DPIA) | DECIDED, after phase 2 |
 
