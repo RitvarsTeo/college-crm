@@ -134,7 +134,7 @@ test('2: Mark from the set-aside folder, then Remove mark: set, effect, undone, 
   const db = await openDb(':memory:');
   const a = await receive(db, { channel: 'website', externalId: 'f1', email: 'shop@supplier.lv', phone: '+371 2000 0001', body: 'catalogue', source: 'provider' });
   await archive(db, a.id, { reason: NP, by: 'Ieva' });
-  const waiting = await receive(db, { channel: 'gmail', externalId: 'f2', email: 'shop@supplier.lv', body: 'still here', source: 'provider' });
+  const waiting = await receive(db, { channel: 'gmail', externalId: 'f2', email: 'shop@supplier.lv', body: 'still here: I want to study navigation', source: 'provider' });   // a study signal (15.12.2026: else it stays aside)
   assert.equal((await listInbound(db, { state: 'new' })).length, 1);
   assert.match((await setMark(db, a.id, { mark: 'Other', by: 'Ieva' })).error, /a mark is one of/);
   assert.match((await setMark(db, a.id, { mark: 'Spam' })).error, /who/);
@@ -149,7 +149,7 @@ test('2: Mark from the set-aside folder, then Remove mark: set, effect, undone, 
   const u = await removeMark(db, a.id, { by: 'Laura' });
   assert.deepEqual([u.ok, u.removed], [true, 'Supplier or vendor']);
   assert.equal((await removeMark(db, a.id, { by: 'Laura' })).already, true, 'a second click is harmless');
-  assert.equal((await receive(db, { channel: 'gmail', externalId: 'f4', email: 'shop@supplier.lv', body: 'hello again', source: 'provider' })).filtered, false, 'reaches the Inbox again');
+  assert.equal((await receive(db, { channel: 'gmail', externalId: 'f4', email: 'shop@supplier.lv', body: 'hello again, I want to study navigation', source: 'provider' })).filtered, false, 'reaches the Inbox again');
   const h = (await inboundHistory(db, a.id)).map((x) => [x.action, x.actor, x.reason]);
   assert.deepEqual(h, [['set_aside', 'Ieva', NP], ['marked', 'Ieva', 'Supplier or vendor'], ['unmarked', 'Laura', 'Supplier or vendor']]);
   const keys = (await db.prepare('SELECT contact_key, mark, set_by FROM contact_marks ORDER BY contact_key').all()).map((x) => [x.contact_key, x.mark, x.set_by]);
@@ -201,7 +201,7 @@ test('3: set aside, then in touch again on another channel: back in the Inbox wi
   const db = await openDb(':memory:');
   const a = await receive(db, { channel: 'gmail', externalId: 'c1', email: 'kid@school.lv', body: 'prank', source: 'provider' });
   await archive(db, a.id, { reason: NP, by: 'Ieva', at: '2026-10-13T10:00:00.000Z' });
-  const b = await receive(db, { channel: 'website', externalId: 'c2', email: 'KID@school.lv', name: 'Kid', body: 'prank again', source: 'provider' });
+  const b = await receive(db, { channel: 'website', externalId: 'c2', email: 'KID@school.lv', name: 'Kid', body: 'prank again: I want to study navigation', source: 'provider' });   // a study signal brings them back (15.12.2026)
   const [card] = await listInbound(db, { state: 'new' });
   assert.equal(card.id, b.id, 'like anyone new');
   assert.deepEqual({ ...card.setAsideBefore }, { at: '2026-10-13T10:00:00.000Z', by: 'Ieva', reason: NP });
@@ -211,6 +211,18 @@ test('3: set aside, then in touch again on another channel: back in the Inbox wi
   const m = await setMark(db, b.id, { mark: 'Spam', by: 'Laura' });
   assert.deepEqual(m.setAside, [b.id], 'the card that came back is set aside with the mark');
   assert.equal((await receive(db, { channel: 'gmail', externalId: 'c3', email: 'kid@school.lv', body: 'third', source: 'provider' })).filtered, true);
+  assert.equal((await listInbound(db, { state: 'new' })).length, 0);
+});
+
+test('3: set aside as Not a prospective student, then a message with nothing about studying: it stays aside (his pick 15.12.2026)', async () => {
+  const db = await openDb(':memory:');
+  const a = await receive(db, { channel: 'gmail', externalId: 's1', email: 'kid@school.lv', body: 'prank', source: 'provider' });
+  await archive(db, a.id, { reason: NP, by: 'Ieva', at: '2026-10-13T10:00:00.000Z' });
+  const b = await receive(db, { channel: 'website', externalId: 's2', email: 'kid@school.lv', name: 'Kid', body: 'prank again', source: 'provider' });
+  assert.equal(b.filtered, true);
+  const row = await db.prepare('SELECT archive_reason, archive_note, processed_by FROM inbound WHERE id = ?').get(b.id);
+  assert.deepEqual([row.archive_reason, row.processed_by], [NP, 'machine']);
+  assert.match(row.archive_note, /^Set aside before as not a prospective student, nothing about studying now \(2026-10-13\)$/);
   assert.equal((await listInbound(db, { state: 'new' })).length, 0);
 });
 

@@ -261,6 +261,29 @@ async function ownReplyJoins(db, item, at) {
   return { joined: true, ownReply: true, id: Number(home.id), seq, firstReply: first };
 }
 
+// ---- the Inbox's own rules of 15.12.2026 (his pick, letter D) ----
+export const CHAT_CHANNELS = ['messenger', 'instagram', 'whatsapp', 'facebook', 'tiktok'];
+export const REACTION_WHY = 'A reaction, not an enquiry';
+/** True when the text holds no letter and no digit in any script: a heart, a like, emoji only, or nothing. */
+export const isReactionOnly = (text) => !/[\p{L}\p{N}]/u.test(String(text || ''));
+export const SET_ASIDE_AGAIN_WHY = 'Set aside before as not a prospective student, nothing about studying now';
+export const isSetAsideAgainWhy = (why) => String(why || '').startsWith(SET_ASIDE_AGAIN_WHY);
+/** The study reading found a programme, study intent, education background or a question (patch 221's strong signals). */
+export const hasStudySignal = (why) => /^found /.test(String(why || '')) && /programme |study intent|education background| question/.test(String(why));
+/** The newest card of this sender a PERSON set aside as Not a prospective student (archived, never the machine), else null. */
+async function setAsideAsNotStudent(db, item) {
+  const keys = contactKeys({ phone: item.phone, email: item.email });
+  if (!keys.length) return null;
+  const email = item.email ? String(item.email).trim().toLowerCase() : null;
+  const tail = item.phone ? String(item.phone).replace(/\D/g, '').slice(-8) : '';
+  const ors = [...(email ? ['LOWER(TRIM(contact_email)) = ?'] : []), ...(tail.length === 8 ? ["contact_phone LIKE ?"] : [])];
+  if (!ors.length) return null;
+  const args = [...(email ? [email] : []), ...(tail.length === 8 ? [`%${[...tail].join('%')}%`] : [])];
+  const rows = await db.prepare(`SELECT id, contact_phone, contact_email, processed_at FROM inbound WHERE state = 'archived'
+    AND archive_reason = ? AND COALESCE(processed_by, '') <> 'machine' AND (${ors.join(' OR ')}) ORDER BY processed_at DESC`).all(HIDDEN_COPY_REASON, ...args);
+  return rows.find((r) => contactKeys({ phone: r.contact_phone, email: r.contact_email }).some((k) => keys.includes(k))) || null;
+}
+
 export async function receive(db, item) {
   const at = item.receivedAt || nowIso();
 
@@ -398,7 +421,21 @@ export async function receive(db, item) {
       || otherDivisionWhy(item.toOnly) || agencyWhy(item.email) || massMailWhy({ headers: item.listHeaders, text: item.body })
       // patch 221 (his pick 04.12.2026 "Fix it now"): an outside person whose mail shows study signals is never set aside by
       // the study reading alone; it goes to the Inbox. Agencies, mass mail, marks and the filters above keep their say.
-      || studyWhyFor(item.email, item.body);
+      || studyWhyFor(item.email, item.body)
+      // a CV or job application with no study signal (his pick 15.12.2026, D; config emailFilter.jobApplication)
+      || jobApplicationWhy(item.email, item.body);
+  }
+  // A REACTION IS NOT AN ENQUIRY (his pick 15.12.2026, D): a message on a chat channel with no letter or digit in it (a
+  // heart, a thumbs-up, an emoji only) is set aside by the machine; Bring back works. Email and calls never meet it.
+  if (!filterWhy && !read.junk && !item.noFilter && CHAT_CHANNELS.includes(item.channel) && String(item.body || '').trim()
+    && isReactionOnly(item.body) && !item.email && !item.phone && !(item.answers && Object.keys(item.answers).length)) filterWhy = REACTION_WHY;
+  // SET ASIDE BEFORE, NOTHING ABOUT STUDYING NOW (his pick 15.12.2026, D): somebody a person set aside as Not a prospective
+  // student writes again; with no study signal in the new text it is set aside again, the same reason, by the machine.
+  // A study signal (a programme, study intent, education background, a question) brings them to the Inbox as before.
+  // Text channels only; a person in Intake (attachTo) and a hand-accepted mail (noFilter) never meet it. One small read.
+  if (!filterWhy && !read.junk && !item.noFilter && !attachTo && item.channel !== 'phone') {
+    const prior = await setAsideAsNotStudent(db, item);
+    if (prior && !hasStudySignal(read.why)) filterWhy = `${SET_ASIDE_AGAIN_WHY} (${String(prior.processed_at || '').slice(0, 10)})`;
   }
   const state = read.junk || filterWhy ? 'filtered' : 'new';
   // `source` records HOW this arrived. It defaults to null rather than to
@@ -447,7 +484,8 @@ export async function receive(db, item) {
     // A hidden copy (08.12.2026) is set aside as what it is, Not a prospective student; Bring back works as for any filter.
     await db.prepare(`UPDATE inbound SET archive_reason = ?,
       archive_note = ?, processed_by = 'machine', processed_at = ? WHERE id = ?`)
-      .run(isHiddenCopyWhy(filterWhy) || isOtherDivisionWhy(filterWhy) ? HIDDEN_COPY_REASON : 'Filtered automatically', filterWhy, at, id);
+      .run(isHiddenCopyWhy(filterWhy) || isOtherDivisionWhy(filterWhy) || isSetAsideAgainWhy(filterWhy) || filterWhy === REACTION_WHY || filterWhy === JOB_APPLICATION_WHY
+        ? HIDDEN_COPY_REASON : 'Filtered automatically', filterWhy, at, id);
   }
 
   const stamp = db.prepare(`INSERT INTO field_values
@@ -568,6 +606,13 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
     // ANSWERED IN GMAIL (20.11.2026, the whole email conversation): an email card whose conversation edu@ has replied in
     // says "Answered by <who> · <when>", is never late, and leaves the waiting count; Make a lead / Set aside stay to do
     r.answered = isEmailChannel(r.channel) && r.state === 'new' && r.first_reply_at ? { at: r.first_reply_at, by: await answeredBy(db, r.id) } : null;
+    // ANSWERED ON THE PHONE (his pick 15.12.2026, D: "Late" only when nobody answered): a call somebody picked up, or a call
+    // back, is an answer, read like an email answered in Gmail - never late, not waiting; Make a lead / Set aside stay
+    if (!r.answered && r.channel === 'phone' && r.state === 'new' && r.calls) {
+      const a = r.calls.find((c) => c.answered), b = r.calls.find((c) => c.calledBackAt);
+      if (a) r.answered = { at: a.at, by: a.operator || a.answeredOn || 'phone' };
+      else if (b) r.answered = { at: b.calledBackAt, by: b.calledBackBy || 'phone' };
+    }
     r.aged = r.state === 'new' && !r.answered && due.lateAt <= now;                    // late: red (Q50)
     r.answerNow = r.state === 'new' && !r.answered && !r.aged && due.answerBy <= now;  // answer now: amber
     Object.assign(r, senderKind(r, known));
@@ -1788,6 +1833,12 @@ export function studySignalsFromOutside(email, body, cfg = CFG.emailFilter, { hi
   if ([...own, ...NOT_A_PERSON_DOMAINS].some((d) => domain === d || domain.endsWith('.' + d))) return false;
   if (emailFilterWhy(address, cfg)) return false;   // an automatic sender (no-reply, mailer-daemon...) is no person
   return true;
+}
+export const JOB_APPLICATION_WHY = 'A job application (CV), nothing about studying';
+export function jobApplicationWhy(email, body, cfg = CFG.emailFilter) {
+  const rx = cfg && cfg.jobApplication ? new RegExp(cfg.jobApplication, 'iu') : null;
+  if (!rx || !rx.test(emailNewText(String(body || '')))) return null;
+  return studySignalsFromOutside(email, body, cfg) ? null : JOB_APPLICATION_WHY;
 }
 /** The study reading's verdict, except that a plain "Not about studying" never sets aside an outside person whose own text
  *  shows study signals (patch 221). Its other verdicts (a company or supplier email...) stand as before. */

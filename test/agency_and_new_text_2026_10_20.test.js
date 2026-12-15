@@ -55,7 +55,7 @@ const byExt = async (db) => Object.fromEntries((await db.prepare(`SELECT id, ext
   FROM inbound WHERE channel = 'gmail' ORDER BY id`).all()).map((r) => [r.external_id, r]));
 
 test('(1) the agency list: the domain and its subdomains, nothing that only looks like it', () => {
-  assert.deepEqual(CONFIG.emailFilter.agencyDomains, ['pmlp.gov.lv']);
+  assert.deepEqual(CONFIG.emailFilter.agencyDomains, ['pmlp.gov.lv', 'aic.lv', 'vugd.gov.lv'], 'aic.lv and vugd.gov.lv added 15.12.2026 (his pick D)');
   assert.equal(agencyWhy('pasts@pmlp.gov.lv'), 'Agency / authority (pmlp.gov.lv)');
   assert.equal(agencyWhy('Inese.Veseta@PMLP.gov.lv'), 'Agency / authority (pmlp.gov.lv)', 'an officer\'s own address too');
   assert.equal(agencyWhy('x@riga.pmlp.gov.lv'), 'Agency / authority (pmlp.gov.lv)');

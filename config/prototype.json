@@ -1033,12 +1033,16 @@
     "_ownAddresses": "19.10.2026 (an Inbox card was our own reply from edu@, and Make a lead made a person of edu@): internalDomains plus ownAddresses plus gmail.mailbox are OUR OWN addresses (src/identity.js isOwnAddress). An email from one of them never opens an Inbox card: a reply in a conversation already in Intake joins it and counts as its first reply, anything else is set aside as Our own email, the Admissions label included. Make a lead never puts one on a person, and no duplicate check or known-person match is made on one. Add an address here when we send from one outside these domains.",
     "textPatterns": [
       { "match": "messaged you .{0,120}while you were away", "why": "a Google Chat notification" },
-      { "match": "has new responses", "why": "a Google Forms response notification" }
+      { "match": "has new responses", "why": "a Google Forms response notification" },
+      { "match": "kav[eē]t\\S* maks[aā]jum|maks[aā]jum[au] atg[aā]din[aā]jum|payment reminder|overdue (invoice|payment)", "why": "a payment reminder" }
     ],
+    "jobApplication": "\\bCV\\b|curriculum vitae|\\bresume\\b|job application|application for (the )?(position|job)|darba (pieteikum|viet)|vakanc|резюме|вакансi?",
+    "_jobApplication": "15.12.2026, his pick D (non-students go aside by extending the rules): a CV or job application to edu@ is set aside as Not a prospective student, ONLY when the sender's own text shows no study signal (patch 221), so a student sending a CV with an application stays. Asked inside the edu@ email rule.",
+    "_15_12_agencies": "15.12.2026, his pick D: aic.lv (Academic Information Centre, diploma recognition) and vugd.gov.lv (State Fire and Rescue Service) added to agencyDomains; a payment reminder added to textPatterns.",
     "_textPatterns": "Read over the sender name and the start of the message, case-insensitive. Admissions can add a line: match is a regular expression, why is the reason shown in the Filtered view.",
     "newsletter": "unsubscribe|atrakst[iī]t(ies|os|ieties)|izrakst[iī]t(ies|os|ieties)|atteikties no (jaunum|e-?pasta|vēstk)|view (this email )?in (your )?browser",
     "_newsletter": "Q74 rule 3, 07.10.2026 (Ritvars yes, against Aigars 07.10 'email kkadu automatizaciju'): a newsletter carries an unsubscribe link, usually at the END, so the whole message is read. Set aside with the reason, kept, can be brought back. The sender address is NOT widened on a guess: info@ / support@ / team@ can be a real school or partner.",
-    "agencyDomains": ["pmlp.gov.lv"],
+    "agencyDomains": ["pmlp.gov.lv", "aic.lv", "vugd.gov.lv"],
     "agencyWhy": "Agency / authority",
     "_agencyDomains": "20.10.2026, the owner's yes after Ieva's PMLP cards: email from one of these domains (or a subdomain) is a state agency or authority's process mail (PMLP: invitations and residence permits), not a lead, and is set aside as Agency / authority, kept, can be brought back. Part of the edu@ email rule: the Admissions label and somebody already in Intake still win. Add a domain here, never a person's address.",
     "massMail": {

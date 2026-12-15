@@ -38,7 +38,18 @@ export async function rememberedAs(db, num, reasons) {
 // until somebody changes it (contact_marks). A marked number or address never pops up and never reaches the Inbox.
 // The memory above is reused, not replaced: a number set aside with one of those reasons BEFORE the change still counts
 // as marked (Bring back still undoes that one), until somebody removes the mark.
-export const MARKS = (CFG.intake && CFG.intake.marks) || ['Supplier or vendor', 'Internal', 'Spam'];
+export async function rememberedEmailAs(db, email, reasons) {
+  if (!email || !reasons.length) return null;
+  const row = await db.prepare(`SELECT id, archive_reason, processed_at, processed_by FROM inbound
+    WHERE LOWER(TRIM(contact_email)) = ? AND state = 'archived' AND archive_reason IN (${reasons.map(() => '?').join(',')})
+    ORDER BY processed_at DESC, id DESC LIMIT 1`).get(email, ...reasons);
+  if (!row) return null;
+  const undone = await db.prepare(`SELECT 1 AS x FROM inbound_history h JOIN inbound j ON j.id = h.inbound_id
+    WHERE h.action = 'brought_back' AND h.at > ? AND LOWER(TRIM(j.contact_email)) = ?`).get(row.processed_at || '', email);
+  return undone ? null : row;
+}
+
+export const MARKS =(CFG.intake && CFG.intake.marks) || ['Supplier or vendor', 'Internal', 'Spam'];
 const LEGACY = (CFG.phoneFilter && CFG.phoneFilter.filterArchivedAs) || [];
 
 export const emailKey = (e) => {
@@ -59,6 +70,12 @@ export async function markFor(db, { phone, email } = {}) {
     }
     if (key.startsWith('phone:')) {
       const old = await rememberedAs(db, phone, LEGACY);
+      if (old) return { key, mark: old.archive_reason, by: old.processed_by || null, at: old.processed_at || null, legacy: true };
+    }
+    // the same for an address (his pick 15.12.2026, D): an email a person set aside as Spam, Supplier or vendor or Internal
+    // counts as marked, as a number does, until a Bring back of that address
+    if (key.startsWith('email:')) {
+      const old = await rememberedEmailAs(db, key.slice('email:'.length), LEGACY);
       if (old) return { key, mark: old.archive_reason, by: old.processed_by || null, at: old.processed_at || null, legacy: true };
     }
   }
