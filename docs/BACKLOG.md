@@ -30,6 +30,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 | Define what the Overview page shows; send to Ritvars and Aigars | Marina | WAITING |
 | Fix the conversion-rate calculation so it shows a realistic picture | Ritvars (Intake) | IN BUILD (branch academy/2026-12-15-conversion-live) |
 | HIS RULE 15.12, verbatim: "we need real live data, not 60 days before or after, wtf is that?" Conversion = admitted / everyone who arrived in the period, live as of today. No 60-day cutoff anywhere (Home, Reports, step rates, benchmarks, export, last year). Replaces the 05.10 "matured" rule | Ritvars | IN BUILD |
+| Later: make the channels_admin test "a demo build does NOT make channels look connected" (it starts a server) stable under full-suite load; it failed once in a full run 15.12 and passes alone (39/39) | Intake | SAID |
 | HIS PICK 15.12 "Live conversion" for one month on Reports: the month's Conversion card is live conversion (admitted / arrived that month). Replaces the 07.12 pick 7A ("Submitted applications"). The month's Applications card keeps its count | Ritvars | BUILT |
 | Continue the Meta / WhatsApp App Review; Marina gets the phone and codes from the team when needed | Ritvars | SAID |
 | AI Agent for Intake replies and call analysis (the Agent section below); talk to Abdul about the SIS chatbot | Ritvars | IN BUILD (phase 0+1) |
