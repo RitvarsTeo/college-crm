@@ -7657,17 +7657,15 @@ function cRepModel(r, people, cfg, today, month = '') {
     grid: stages.map((st) => ({ stage: st, cells: cols.map((c) => { const ps = all.filter((p) => p.status === st && val(p.programme) === c);
       return ps.length ? { col: c, ...fig(`now:${st}:${c}`, `${cStage(st)} · ${c === '(not recorded)' ? 'programme not recorded' : c}`, ps) } : { col: c, n: 0 }; }) })),
   };
-  // 6 THE MONTH CARDS (the owner's pick 7A, 07.12.2026): with a month
-  // chosen the Conversion card reads Submitted applications, and the Applications card gets its count. Both are the server's
-  // (src/reports.js submittedInPeriod), so every figure opens exactly the people it counts. A whole year: nothing changes.
+  // 6 THE MONTH CARDS (07.12.2026): with a month chosen the Applications card gets its count, the server's
+  // (src/reports.js submittedInPeriod), so it opens exactly the people it counts. A whole year: nothing changes.
+  // The Conversion card is live conversion for the month too, like every other period (his pick 15.12.2026,
+  // "Live conversion", which replaced the 07.12 pick 7A "Submitted applications").
   const U = r.submitted;
   const mon = /^\d{4}-\d{2}$/.test(month || '') && U ? (() => {
     const word = C_MONTHS_LONG[Number(month.slice(5)) - 1];
-    const ps = U.people || [];
     const ap = fig('applications:submitted', `Applications · ${pw} · submitted`, (U.appPeople || []).map((id) => ({ id })));
-    return { word, people: fig('submitted', `Submitted applications · ${pw}`, ps),
-      byProgramme: rows('submitted:programme', `Submitted applications · ${pw}`, ps, (p) => val(p.programme), progs),
-      apps: { ...ap, n: Number(U.applications) || 0 }, appPeople: ap };
+    return { word, apps: { ...ap, n: Number(U.applications) || 0 }, appPeople: ap };
   })() : null;
   return { pw, grain: T.grain, coh, admitted, leads, conversion, median, now, month: mon };
 }
@@ -7795,8 +7793,7 @@ function cRepEcho(id, M) {
   if (id === 'admitted') return { label: 'Admitted', fig: cRepGo(A.all), small: `${esc(M.pw)} · admission date${A.undated.n ? ` · +${cRepGo(A.undated)} undated` : ''}`,
     more: A.target ? cTargetBars(A.target, A.all.n, A.target.off ? A.target.off.n : 0, (cls, x, v) => cRepGo(cls === 'all' ? A.all : A.target.off, v)) : '' };
   if (id === 'leads') return { label: 'Leads', fig: cRepGo(L.all), small: `${esc(M.pw)} · people added` };
-  const Mo = M.month;   // one month chosen (7A, 07.12.2026)
-  if (id === 'conversion' && Mo) return { label: 'Submitted applications', fig: cRepGo(Mo.people), small: `in ${esc(Mo.word)}` };
+  const Mo = M.month;   // one month chosen (07.12.2026): the Applications card; Conversion stays live (15.12.2026)
   if (id === 'applications' && Mo) return { label: 'Applications', fig: cRepGo(Mo.apps),
     small: `in ${esc(Mo.word)}${Mo.appPeople.n !== Mo.apps.n ? ` · ${cRepGo(Mo.appPeople)} ${Mo.appPeople.n === 1 ? 'person' : 'people'}` : ''}` };
   if (id === 'conversion') return { label: 'Conversion', fig: C.pct == null ? '-' : cRepGo(C.won, C.pct + '%'),
@@ -7820,8 +7817,6 @@ function cRepBody(id, M) {
     ${cRepBlock('Study form', `${pw} · people added`, cRepBars(L.byStudyForm, 'studyForm', 'added ' + M.pw))}
     ${cRepBlock('Education', `${pw} · ${cRepGo(L.eduRecorded)} recorded`, cRepBars(L.byEducation, 'education', 'added ' + M.pw), `<span class="rp-chip">maritime school ${cRepGo(L.maritime)}</span>`)}
     ${cRepBlock('Nationality', `${pw} · ${cRepGo(L.natRecorded)} recorded`, cRepBars(L.byNationality, 'nationality', 'added ' + M.pw))}</div>`;
-  if (id === 'conversion' && M.month) return cRepBlock('By programme', `${pw} · submitted applications`,
-    cRepBars(M.month.byProgramme, 'programme', 'submitted ' + M.pw));   // the month's open tab is never blank (7A, 07.12.2026)
   if (id === 'conversion') {
     // "Reached - Application or beyond" (everyone added, by where they are NOW) is gone: the Lead to application
     // row above is the one figure for it (the owner's rule, "Nothing should be duplicated. Its confusing", 06.10.2026).

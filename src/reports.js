@@ -192,8 +192,8 @@ export async function firstReply(db, p, { now = new Date() } = {}) {
 }
 
 // ---------------------------------------------------------- submitted in the period --
-// MONTH CARDS (the owner's pick 7A, 07.12.2026): with one month chosen on Reports, Conversion reads
-// "Submitted applications" and the Applications card gets its count. SUBMITTED = the SIS's own submittedAt on an
+// MONTH CARDS (07.12.2026): with one month chosen on Reports the Applications card gets its count (Conversion stays
+// live conversion, his pick 15.12.2026). SUBMITTED = the SIS's own submittedAt on an
 // application, the one dated step the SIS sends (src/lifecycle.js). A person the SIS does not date (moved to Submitted
 // application by hand) counts by the day they were moved there (a status event to Application). A record staff typed
 // into the SIS in one go (src/sisdates.js handTyped) is an existing student, never a submission; a reference a person set

@@ -1,7 +1,6 @@
-// THE MONTH CARDS (the owner's pick 7A, 07.12.2026). Reports with ONE month chosen drew two empty cards: Conversion needs
-// 60+ days, and Applications had no figure. Option A: with a month chosen, Conversion reads "Submitted applications" (the
-// people whose application was submitted in the month, "in November"), the Applications card shows its count, and each
-// figure opens its people. With the whole year chosen nothing changes.
+// THE MONTH CARDS (07.12.2026). With ONE month chosen the Applications card shows its count (applications submitted in
+// the month) and opens its people. The Conversion card is live conversion for the month, like every period: his pick
+// 15.12.2026 "Live conversion" replaced the 07.12 pick 7A ("Submitted applications"). With the whole year nothing changes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,23 +95,20 @@ async function page(month, period, ch = null) {
 const tab = (html, id) => { const i = html.indexOf(`id="rep-tab-${id}"`); return html.slice(i, html.indexOf('</div>', i)); };
 const cohOf = (ctx, html) => { const k = (html.match(/data-coh="(q\d+)"/) || [])[1]; return k ? [...ctx.X.coh()[k].ids].sort() : null; };
 
-test('a month chosen: Submitted applications 2 "in November", Applications 3, each opens its people', async () => {
+test('a month chosen: Conversion stays live conversion (his pick 15.12), Applications 3, it opens its people', async () => {
   const { M, ctx, html } = await page('2026-11', { from: '2026-11-01', to: '2026-11-30' }, 'conversion');
   const conv = tab(html, 'conversion');
-  assert.match(conv, /<span>Submitted applications<\/span><b><a class="rp-go"[^>]*data-n="2"[^>]*>2<\/a><\/b><small>in November<\/small>/);
-  assert.doesNotMatch(conv, /Conversion|%/);
-  assert.deepEqual(cohOf(ctx, conv), ['p1', 'p2'], 'the figure opens exactly its people');
+  assert.match(conv, /<span>Conversion<\/span>/, 'the month shows Conversion, like every period');
+  assert.doesNotMatch(conv, /Submitted applications/, 'the 7A swap is gone');
+  assert.equal(M.month.people, undefined, 'no submitted-people figure on the Conversion card any more');
   const apps = tab(html, 'applications');
   assert.match(apps, /<span>Applications<\/span><b><a class="rp-go"[^>]*data-n="3"[^>]*>3<\/a><\/b><small>in November · <a[^>]*data-n="1"[^>]*>1<\/a> person<\/small>/);
   assert.doesNotMatch(apps, /rp-nofig/, 'never a blank card');
   assert.deepEqual(cohOf(ctx, apps), ['p1']);
-  // the open tab is not blank: the submitted people by programme, each bar opening its people
+  // the open Conversion tab is the normal one: where the rest are now, by programme, by channel
   const body = ctx.X.cRepBody('conversion', M);
-  assert.match(body, /By programme/);
-  const bars = [...body.matchAll(/<div class="kbar"[^>]*data-n="(\d+)" data-coh="(q\d+)"[^>]*><span class="kbl">([^<]+)</g)]
-    .map((m) => [m[3], Number(m[1]), [...ctx.X.coh()[m[2]].ids]]).filter((x) => x[1]);
-  assert.deepEqual(bars.sort(), [['ENG', 1, ['p2']], ['NAV', 1, ['p1']]]);
-  assert.doesNotMatch(html, /—/, 'no em dash');
+  assert.doesNotMatch(body, /submitted applications/);
+  assert.doesNotMatch(html, /\u2014/, 'no em dash');
 });
 
 test('the whole year: nothing changes (Conversion and the plain Applications card)', async () => {
