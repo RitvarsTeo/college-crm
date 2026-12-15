@@ -12,7 +12,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Anthropic from '@anthropic-ai/sdk';
 import { report } from './reports.js';
 import { localDate } from './bizday.js';
 import { messagesFor, conversationFor } from './intake.js';
@@ -38,9 +37,14 @@ export function agentState(env = process.env) {
   return { connected, personal: connected && String(env[GATE_ENV] || '').trim().toLowerCase() === 'on' };
 }
 
-const defaultMake = (apiKey, { timeout = TIMEOUT_MS } = {}) => new Anthropic({ apiKey, timeout, maxRetries: 1 });
+// the SDK is loaded only when a client is really built (with a key): a copy without the Agent never loads it, and the
+// app starts as fast as before
+const defaultMake = async (apiKey, { timeout = TIMEOUT_MS } = {}) => {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  return new Anthropic({ apiKey, timeout, maxRetries: 1 });
+};
 
-/** The client, or null when not connected (then nothing is constructed). */
+/** The client (or a promise of it), or null when not connected (then nothing is loaded or constructed). */
 export function clientFor(env = process.env, makeClient = defaultMake, opts = {}) {
   if (!agentState(env).connected) return null;
   return makeClient(String(env[KEY_ENV]).trim(), opts);
@@ -170,7 +174,7 @@ export async function runAnalyst(db, { env = process.env, client = null, makeCli
   if (!agentState(env).connected) return { status: 409, error: NOT_CONNECTED };
   const input = await analystInput(db, { now });
   if (looksPersonal(input)) return { status: 500, error: 'The figures held something personal; nothing was sent.' };
-  const c = client || clientFor(env, makeClient, { timeout });
+  const c = client || await clientFor(env, makeClient, { timeout });
   const run = { ranAt: now.toISOString(), ranBy: by, model: MODEL, input };
   let resp;
   try {
@@ -245,7 +249,7 @@ export async function draftReply(db, personId, { env = process.env, client = nul
   const convo = await conversationOf(db, p.id);
   if (!convo.some((x) => x.from === 'Them')) return { status: 400, error: 'There is nothing from them to answer yet.' };
   const facts = { name: p.name, programmeAskedAbout: p.programme || null, stage: p.status, programmes: CFG.programmes || [] };
-  const c = client || clientFor(env, makeClient, { timeout });
+  const c = client || await clientFor(env, makeClient, { timeout });
   let resp;
   try {
     resp = await c.beta.messages.create({
