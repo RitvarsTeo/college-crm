@@ -14,6 +14,14 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 15.12.2026 - Overview page for the head of CRD (HIS ASK)
+
+| What | Status |
+|---|---|
+| HIS ASK 15.12: one Overview page for Marina (head of CRD), so she sees everything she needs in one place instead of going through several tabs | SAID |
+| Who sees it: Marina, Aigars, Ritvars, Maris Cirulis, Aleksejs Bogdanecs. Nobody else | SAID |
+| What is on it: Marina names the essentials herself, through Ritvars. Nothing is built before her list | WAITING (her list) |
+
 ## 15.12.2026 - Agent: Intake AI, admission median 14 days (concept: College CRM/Agent/AGENT_CONCEPT.md)
 
 | Item | Status |
