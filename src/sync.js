@@ -730,6 +730,14 @@ async function createFromSis(db, reference, rows, at, mode, stats) {
 // One SIS person: link them to the person they already are, create them when they are
 // application-first, or raise them in New Leads for a human. The daily pull calls this for every
 // reference it touched or still has open.
+// The same email AND the same phone point to one person, and only to them: the id, else null.
+async function sureMatch(db, r) {
+  if (!r || !r.email || !r.phone) return null;
+  const byEmail = await onePersonFor(db, { email: r.email });
+  const byPhone = await onePersonFor(db, { phone: r.phone });
+  return byEmail && byPhone && byEmail.id === byPhone.id ? byEmail.id : null;
+}
+
 export async function placeSisReference(db, reference, { at, mode, stats }) {
   const rows = await db.prepare('SELECT * FROM sis_applicants WHERE reference = ? ORDER BY changed_at DESC')
     .all(reference);
@@ -741,7 +749,13 @@ export async function placeSisReference(db, reference, { at, mode, stats }) {
     // a person confirmed the Inbox item: that decision is the link
     const item = await db.prepare('SELECT state, person_id FROM inbound WHERE id = ?').get(inboundId);
     if (item && item.state === 'qualified' && item.person_id) personId = item.person_id;
-    if (item && item.state !== 'new' && !personId) return;   // archived: a human said no
+    // archived: a human said no to a NEW person. A SURE match (15.12.2026, MASTER's B: the same email AND the same phone,
+    // one person) is still them, so it links; anything less stays as the human left it
+    if (item && item.state !== 'new' && !personId) {
+      const sure = await sureMatch(db, rows[0]);
+      if (!sure) return;
+      personId = sure;
+    }
   }
   const latest = rows[0];
   if (!personId) personId = await onePerson(db, { email: latest.email, phone: latest.phone });

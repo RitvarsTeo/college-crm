@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { syncSis, sisCatchUp } from '../src/sync.js';
+import { receive } from '../src/intake.js';
 
 const ENV = { SIS_API_TOKEN: 'test-sis-token-not-real-0000', CHANNEL_MODE_SIS: 'test' };
 const app = (over = {}) => ({
@@ -103,4 +104,23 @@ test('ONE SOURCE: Reports "Where everyone is now" and the Journey\'s Not proceed
   const html = fs.readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
   assert.match(html, /everyone: fig\('now', 'Everybody', SA \? ids\(\[\.\.\.SA\.open, \.\.\.SA\.admitted, \.\.\.SA\.closed\]\) : all\)/);
   assert.match(html, /const np = C_JDATA && C_JDATA\.npIds \? C_JDATA\.npIds\.length/);
+});
+
+test('B: an archived SIS Inbox item links when the same email AND phone point to one person; less stays as left', async () => {
+  const db = await openDb(':memory:');
+  // the SIS record waits in the Inbox (someone with the same phone waits there), then a human archives it
+  await receive(db, { channel: 'phone', externalId: 'x1', receivedAt: '2026-12-01T08:00:00Z', name: 'Zvans', phone: '+371 29990088', source: 'simulated' });
+  await run(db, [app({ status: 'submitted' })], '12');
+  assert.equal(await me(db), undefined, 'nobody created while a human decides');
+  await db.prepare("UPDATE inbound SET state = 'archived' WHERE channel = 'sis'").run();
+  await run(db, [], '13');
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM sis_applicants WHERE person_id IS NOT NULL').get()).n), 0, 'no match: left as the human left it');
+  // a person with only the email: not sure, nothing links
+  await db.prepare(`INSERT INTO people (id, name, email, status, created_at) VALUES ('p-e', 'Ilze Paraugs', 'ilze.example@example.com', 'Follow-up', '2026-11-01T08:00:00Z')`).run();
+  await run(db, [], '14');
+  assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM sis_applicants WHERE person_id IS NOT NULL').get()).n), 0, 'email only: not sure');
+  // the same person also has the phone: sure, it links
+  await db.prepare("UPDATE people SET phone = '+371 29990088' WHERE id = 'p-e'").run();
+  await run(db, [], '15');
+  assert.equal((await db.prepare("SELECT person_id FROM sis_applicants LIMIT 1").get()).person_id, 'p-e');
 });
