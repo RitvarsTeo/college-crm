@@ -18,6 +18,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 
 | What | Status |
 |---|---|
+| HIS ASK 16.12 "Update video demo, ja vajag": both Grand Opening clips re-made on the demo list with the 01.12 pipeline (ringed, numbered stills, numbered captions, 1440x860, H.264): 1 Invite a company (24 s, Don't invite + Digital Invitation + printed + Done), 2 Waiver and the shared list (46 s, Waiver and Undo, Passed to me, Shared = Take onto my list or Waiver, Friday 18.12 10:00, the final pass). Files: `For review/2026-12-16 GO demo clips v4/`. Clip title "Grand Opening list: Waiver and the shared list"; the demo page names Waiver, not Pass on | BUILT; the clips replace the live ones when an admin uploads them (Help center, For admins, Tutorial clips) |
 | HIS PICK 16.12: Shared list = Take onto my list + Waiver; no more Pass on | DECIDED, BUILT (branch go/2026-12-16-shared-list-waiver) |
 | Pass on is offered nowhere on My list (own people, Passed to me, Shared, the bulk bars); people already passed stay under Passed to me with Invite, Don't invite and Waiver | BUILT |
 | Waiver on a Shared card: the person stays on the shared list for colleagues and leaves this director's view, with Undo (the existing waiver route, kept as the per-director hide mark) | BUILT |

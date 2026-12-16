@@ -19,6 +19,8 @@ const VTT = 'WEBVTT\n\n00:00:00.000 --> 00:00:04.400\nHome: the year in four fig
 test('the three clips, each in its own half; an address names exactly one clip, in its own half', () => {
   assert.deepEqual(Object.keys(CLIPS), ['admissions', 'training-centre', 'go-list', 'go-pass-on']);   // go-pass-on: his words 01.12.2026, the second Grand Opening clip
   assert.equal(clipPath('go-pass-on'), '/api/tc/video/go-pass-on.mp4');
+  // his pick 16.12.2026: no more Pass on; the second Grand Opening clip is Waiver and the shared list
+  assert.equal(CLIPS['go-pass-on'].title, 'Grand Opening list: Waiver and the shared list');
   assert.equal(clipOfPath('/api/video/go-pass-on.mp4'), null, 'a Training Centre clip, never under the Academy address');
   assert.equal(clipPath('admissions'), '/api/video/admissions.mp4');
   assert.equal(clipPath('go-list', 'vtt'), '/api/tc/video/go-list.vtt');
@@ -76,4 +78,11 @@ test('no clip file is in the repository; the Help center plays them, an admin up
   assert.match(APP, /<video controls muted playsinline/, 'silent');
   assert.match(APP, /else if \(place === 'video'\) await viewTcVideo\(arg\);/, '#/tc/video/go-list, the link a reminder carries');
   assert.match(APP, /<a href="#\/clips">Tutorial clips<\/a>/);
+});
+
+// his pick 16.12.2026 ("no more Pass on"): the Grand Opening demo page names Waiver, never Pass on
+test('the Grand Opening demo page: Waiver and the shared list, no Pass on (16.12.2026)', () => {
+  const page = fs.readFileSync(new URL('../src/go-demo/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /Pass on/i);
+  assert.match(page, /Waiver puts the person on the shared list/);
 });
