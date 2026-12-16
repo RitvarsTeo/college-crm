@@ -80,4 +80,10 @@ test('the hint is fresh at once after a pass on, a person gone or an email added
   await db.prepare("UPDATE tc_go_stage2 SET gone = 1 WHERE ch_contact_id = 'EG3'").run();
   await ml.myList(db, 'JS');
   assert.equal(n.stage2, 4, 'a person gone: read fresh');
+  // ALWAYS FRESH (16.12.2026): an edit of the same length (the old stamp summed lengths and missed it) is fresh at once
+  await db.prepare("UPDATE tc_go_stage2 SET email = 'new.addresz@example-port.test' WHERE ch_contact_id = 'EG2'").run();
+  await ml.myList(db, 'JS');
+  assert.equal(n.stage2, 5, 'an email changed by one letter: read fresh');
+  await ml.myList(db, 'JS');
+  assert.equal(n.stage2, 5, 'nothing changed: reused');
 });

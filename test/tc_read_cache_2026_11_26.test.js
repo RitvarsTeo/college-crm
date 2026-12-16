@@ -1,5 +1,5 @@
 // WHOLE-TABLE READS, REUSED (patch 188, 26.11.2026): the company list, websites and course rows are read once and reused while a
-// small check row is unchanged; any write changes it. Invented names.
+// fingerprint of its own rows is unchanged (16.12.2026: provably the same, no 60 s window); any change shows at once. Invented names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
@@ -24,6 +24,11 @@ test('reused while nothing changed; fresh after a write; callers get their own c
   assert.deepEqual((await cachedAll(db, 'companies', SQL)).map((r) => r.name), ['Example B'], 'archived: gone at once');
   await db.prepare(`UPDATE tc_companies SET name = 'Example B2', updated_at = '2026-11-04T00:00:00Z' WHERE id = 2`).run();
   assert.equal((await cachedAll(db, 'companies', SQL))[0].name, 'Example B2', 'a rename: fresh at once');
-  assert.equal(reads, 4);
+  // ALWAYS FRESH (16.12.2026): an edit that moves no time and no count (the old check missed it for up to 60 s) is fresh at once
+  await db.prepare(`UPDATE tc_companies SET name = 'Example B3' WHERE id = 2`).run();
+  assert.equal((await cachedAll(db, 'companies', SQL))[0].name, 'Example B3', 'a same-length rename, no time moved: fresh at once');
+  assert.equal(reads, 5);
+  await cachedAll(db, 'companies', SQL);
+  assert.equal(reads, 5, 'nothing changed: reused, with no time limit');
   await assert.rejects(cachedAll(db, 'nope', SQL), /unknown cache kind/);
 });

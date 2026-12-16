@@ -19,7 +19,7 @@ import { seedFile } from './egress_seed.js';
 
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const SMALL = 'a small table that grows with staff or settings, not with contacts (tens to hundreds of rows)';
-const CACHED = 'tcreadcache stamp: counts and latest times in subqueries, one short row';
+const CACHED = 'tcreadcache fingerprint (16.12.2026): an md5 over the rows of a read that is itself named here, one short row back';
 const INTERNAL = 'not a read of rows: a counter repair (setval) or the snapshot/restore tool';
 const ADMIN = 'an admin action run by hand, not on a page load';
 const GO = 'the Grand Opening lists (fixed size, ~2,300 guests) on admin and owner screens';
@@ -93,8 +93,7 @@ const WHOLE = {
   'src/tcautoinvite.js|tc_go_stage2|ch_contact_id': [1, 'the calendar auto-invite (by hand): who is on a Grand Opening list already, so nobody is put on twice'],
   'src/tccal.js|tc_calendar_deliveries|source_key': [1, 'the calendar import (scripts/import_calendars.mjs, by hand): which sheet rows are in already; ~210 rows'],
   'src/tccal.js|tc_go_stage2|ch_contact_id': [1, 'the calendar import (by hand): who is on a Grand Opening list already, so nobody is put on twice'],
-  'src/tcreadcache.js|tc_companies,tc_companies,tc_companies,tc_companies|(SELECT COUNT()': [1, CACHED],
-  'src/tcreadcache.js|tc_company_courses,tc_company_courses,tc_company_courses|(SELECT COUNT()': [1, CACHED],
+  'src/tcreadcache.js||COUNT() AS n, md5(COALESCE(string_agg(),': [1, CACHED],
   'src/tcrsvp.js|intake_read.landing_counts|*': [1, GO],
   'src/tcrsvp.js|intake_read.rsvp_answers|contact_id, person_name, company, answer': [1, GO],
   'src/tcrsvp.js|tc_review_contacts|ch_contact_id, ch_company': [1, GO],
