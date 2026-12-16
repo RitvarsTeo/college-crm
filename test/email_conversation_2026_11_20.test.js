@@ -177,7 +177,8 @@ test('ONE PLACE (patch 157, his words "just one place where everything is"): ema
   assert.deepEqual(list, ['r0', 'w2', 'm1', 'm2', 'c1', 'n1'], 'oldest on top, emails among the calls and notes, nothing twice');
   assert.match(APP, /const C_ONE_NEWEST_FIRST = false;/);
   assert.match(APP, /const tl = cOnePlace\(p\);/);
-  assert.match(APP, /\$\{tl\.map\(\(x\) => \(x\.m \? cMailBubble\(x\.m, p\) : ev\(x\.e\)\)\)\.join\(''\)/);
+  // HISTORY A (his pick 16.12.2026): each entry, email or event, in one compact row
+  assert.match(APP, /\$\{tl\.map\(\(x, i\) => cHistRow\(x, x\.m \? cMailBubble\(x\.m, p\) : ev\(x\.e\), /);
   assert.doesNotMatch(APP, /cConversation\(p\)/, 'no separate box any more');
 });
 
