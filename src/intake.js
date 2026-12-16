@@ -568,7 +568,9 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
   const rows = await db.prepare(`SELECT i.*, pe.name AS person_name FROM inbound i
     LEFT JOIN people pe ON pe.id = i.person_id
     ${where} ORDER BY i.received_at DESC`).all(...wanted, ...rxArgs);
-  const known = await currentStudentIndex(db);
+  // 15.12.2026 (egress): every admitted person's and SIS applicant's email and phone (~68 KB) is read only when a row here can use
+  // it; a set-aside or filtered row never does (senderKind), and an empty Inbox has no rows at all
+  const known = rows.some((r) => r.state !== 'filtered' && r.state !== 'archived') ? await currentStudentIndex(db) : undefined;
   // Q77: a waiting message from somebody already in Intake JOINS them. Every email and phone the
   // person has counts, so a caller whose email was added when they became a lead is found again the
   // day they write. Only one strong match counts; two is a question for a person.
