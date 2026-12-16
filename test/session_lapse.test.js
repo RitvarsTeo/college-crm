@@ -214,7 +214,7 @@ test('every request to Intake\'s own /api/ goes through the one 401 handler', ()
   // the only raw ones left are open before sign-in; the reviewer link's 401 (a wrong or switched-off link, 27.11.2026)
   // must not read as "you were signed out", so it stays out of the one handler too
   assert.deepEqual(raw.sort(), ['/api/auth/logout', '/api/auth/me', '/api/auth/review-link']);
-  assert.match(APP, /async function apiFetch\(path, opts\) \{\n  const r = await fetch\(path, cSafeHeaders\(opts\)\);\n  if \(r\.status === 401 && AUTH\.on\) \{/);   // 20.10: a Latvian name never stops a request
+  assert.match(APP, /async function apiFetch\(path, opts\) \{\n(?:  if \(opts && opts\.method && opts\.method !== 'GET'\) C_SHARED\.clear\(\);\n)?  const r = await fetch\(path, cSafeHeaders\(opts\)\);\n  if \(r\.status === 401 && AUTH\.on\) \{/);   // 20.10: a Latvian name never stops a request
   assert.match(APP, /const r = await apiFetch\(path, o\);/, 'api() and post() use it');
   assert.match(APP, /apiFetch\('\/api\/calls\/events' \+ q/, 'the call poller uses it');
   assert.match(APP, /apiFetch\('\/api\/push\/key'/);

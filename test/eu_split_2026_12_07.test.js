@@ -206,7 +206,7 @@ test('the card: "EU · from the phone code +371", the other sources in plain wor
 });
 
 test('Home, the Journey, Reports and the download all ask on the chosen side', () => {
-  assert.match(fnBody('async function cHomeData() {'), /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\)\),\n\s+cPeopleRows\(cEuQs\(\)\),\n\s+api\(cEu\('\/api\/summary'\)\)/);
+  assert.match(fnBody('async function cHomeData() {'), /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\)(?:, \{ share: \d+ \})?\),\n\s+cPeopleRows\(cEuQs\(\)\),\n\s+api\(cEu\('\/api\/summary'\)\)/);
   assert.match(fnBody('async function viewJourneyC() {'), /cPeopleRows\(cEuQs\(\)\), api\(cEu\('\/api\/tasks\?scope=open'\)\)/);
   assert.match(fnBody('async function viewJourneyC() {'), /api\(cEu\('\/api\/journey\/exits'\)\)/);
   assert.match(fnBody('async function viewJourneyPool() {'), /cPeopleRows\(cEuQs\(\)\), api\(cEu\('\/api\/tasks\?scope=open'\)\)/);
