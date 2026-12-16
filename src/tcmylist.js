@@ -95,7 +95,7 @@ const domainOf = (e) => { const d = String(e || '').toLowerCase().split('@')[1] 
 /** Who most likely knows a person: the list owner with the most people at the same company (2 points each) or the same email
  *  domain (1 point each). Returns (person, notCode) => owner codes, most likely first (empty when nothing points anywhere). */
 async function likelyOwners(db) {
-  // kept up to 60 s while its stamp row stands (src/tcreadcache.js stage2, 15.12.2026 egress): ~126 KB on every list load and Save
+  // reused only while its rows are provably the same (src/tcreadcache.js, 16.12.2026; egress 15.12): ~126 KB on every list load and Save
   const rows = await cachedAll(db, 'stage2', 'SELECT sender, company, email FROM tc_go_stage2 WHERE gone = 0');
   const byCo = new Map(), byDom = new Map();
   const bump = (m, k, s) => { if (!k) return; if (!m.has(k)) m.set(k, new Map()); m.get(k).set(s, (m.get(k).get(s) || 0) + 1); };
