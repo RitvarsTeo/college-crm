@@ -3045,6 +3045,14 @@ const handleRequest = async (req, res) => {
     // owner's word "sūti", each director at most once.
     // THE LAST ROUND LETTER (his pick 16.12.2026): the same route with letter "round" (GET ?letter=round, POST {"letter": "round"});
     // the recipients are read from the lists at the time of the call. Without a letter it is the 14.12 last call, as before.
+    // THE FRIDAY AUTO-WAIVER, DRY RUN (his pick 16.12.2026; src/tcmylist.js autoWaiver, run by the go-reminders cron). Admins only, GET only:
+    // how many contacts per director would go to Waiver at Fri 18.12 10:00, and what stays. Reads only, writes nothing.
+    if (p === '/api/admin/tc/go/auto-waiver') {
+      const admin = await adminOf(req);
+      if (!admin) return refuseNotAdmin(res);
+      if (req.method !== 'GET') return json(res, 405, { error: 'Read only: GET.' });
+      return json(res, 200, await tcmylist.autoWaiverDryRun(db));
+    }
     if (p === '/api/admin/tc/go/last-call' && (req.method === 'GET' || req.method === 'POST')) {
       const admin = await adminOf(req);
       if (!admin) return refuseNotAdmin(res);

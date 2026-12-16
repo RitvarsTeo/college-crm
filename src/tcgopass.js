@@ -214,7 +214,7 @@ export async function waiverState(db) {
   const rows = await db.prepare(`SELECT w.stage2_id, w.from_sender, w.at, s.name, s.position, ${CO_NAME}, s.email, s.sender FROM tc_go_waivers w
     JOIN tc_go_stage2 s ON s.id = w.stage2_id WHERE w.state = 'open' AND s.gone = 0 ORDER BY w.id DESC`).all();
   return { list: rows.map((x) => ({ id: Number(x.stage2_id), label: x.name || x.email || '', position: x.position || '', company: x.company || '',
-    email: String(x.email || '').toLowerCase(), from: x.from_sender, fromName: nameOf(x.from_sender), holder: x.sender, when: when(x.at) })), ids: new Set(rows.map((x) => Number(x.stage2_id))) };
+    email: String(x.email || '').toLowerCase(), from: x.from_sender, fromName: nameOf(x.from_sender), holder: x.sender, at: x.at, when: when(x.at) })), ids: new Set(rows.map((x) => Number(x.stage2_id))) };
 }
 
 /** The owner it was passed to accepts: the person goes onto his list. */
@@ -298,19 +298,26 @@ export function lastCallMail(s, o) {
 // THE LAST ROUND LETTER (his pick 16.12.2026, "uztaisi, lai būtu šādi"): every director goes through his list once more, Invite or
 // Waiver, no more Pass on. His text word for word; the open counts are never in it, only the link to his own list. The same
 // machinery as the last call: a dry run until the explicit send, each director at most once, under its own reminder kind.
+// The greeting is in the Latvian vocative (his pick 16.12.2026, "Labdien, Aleksej!"); a first name not in the map stays as it is.
+const VOCATIVE = { 'Mārcis': 'Mārci', 'Dmitrijs': 'Dmitrij', 'Māris': 'Māri', 'Aleksejs': 'Aleksej', 'Jānis': 'Jāni' };
+export const vocative = (name) => { const f = String(name || '').trim().split(/\s+/)[0]; return Object.hasOwn(VOCATIVE, f) ? VOCATIVE[f] : f; };
 export function lastRoundMail(s) {
-  const first = String(s.name || s.code || '').trim().split(/\s+/)[0];
-  return { to: s.email, subject: 'Grand Opening: pēdējais saraksta apgājiens',
-    text: `Labdien, ${first}!\n\n`
+  const greeting = `Labdien, ${vocative(s.name || s.code)}!`;
+  return { to: s.email, subject: 'Grand Opening: pēdējais saraksta apgājiens', greeting,
+    text: `${greeting}\n\n`
       + `Lūdzu, vēlreiz izejiet savu Grand Opening sarakstu Intake: https://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}.\n\n`
       + 'Katram kontaktam ir divas iespējas: Invite, ja pazīstat, vai Waiver, ja neatpazīstat. Citiem vairs neko nenododam.\n\n'
+      // the Friday auto-waiver (his pick 16.12.2026; src/tcmylist.js autoWaiver)
+      + 'Ja līdz piektdienai, 18.12. plkst. 10:00 kontakts nav izlemts, tas automātiski nonāk Waiver.\n\n'
       + 'Pēc tam Aleksejs pēdējo reizi iziet visu sarakstu, un ielūgumi aiziet.\n\n'
-      + 'Paldies!\n' };
+      + `Paldies!\n\n${AUTO}\n` };
 }
 /** The letters the last-call route knows: `final` (14.12.2026) and `round` (16.12.2026). */
 export const LETTERS = {
-  final: { kind: 'last_call_final', title: 'Last call', mail: (s, o) => lastCallMail(s, o) },
-  round: { kind: 'last_round_2026_12_16', title: 'Last round', mail: (s) => lastRoundMail(s) },
+  final: { kind: 'last_call_final', title: 'Last call', mail: (s, o) => lastCallMail(s, o), except: LAST_CALL_EXCEPT },
+  // his picks 16.12.2026: Aleksejs Bogdaņecs does the final pass, so no letter to him; Dmitrijs gets this one (the 14.12 exception is
+  // for the last call only)
+  round: { kind: 'last_round_2026_12_16', title: 'Last round', mail: (s) => lastRoundMail(s), except: { AB: 'he does the final pass' } },
 };
 export const letterOf = (name) => {
   const k = String(name || 'final'), l = Object.hasOwn(LETTERS, k) ? LETTERS[k] : null;
@@ -326,7 +333,7 @@ export async function lastCall(db, open, send = null, now = new Date(), letter =
   const done = new Set((await db.prepare('SELECT sender FROM tc_go_reminders WHERE kind = ?').all(L.kind)).map((r) => r.sender));
   const mails = [], notSent = [];
   for (const s of S2()) {
-    if (LAST_CALL_EXCEPT[s.code]) { notSent.push({ code: s.code, name: (s.name || s.code).split(' ')[0], why: LAST_CALL_EXCEPT[s.code] }); continue; }
+    if (Object.hasOwn(L.except, s.code)) { notSent.push({ code: s.code, name: (s.name || s.code).split(' ')[0], why: L.except[s.code] }); continue; }
     const o = await open(s.code);
     if (!o.companies && !o.passed) continue;
     mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...L.mail(s, o) });
@@ -346,7 +353,7 @@ export async function lastCall(db, open, send = null, now = new Date(), letter =
 /** The dry run as a page (GET /api/admin/tc/go/last-call?view=html[&letter=round]): each director's email word for word. `h` escapes HTML. */
 export function lastCallPage(r, h) {
   const t = h(r.title || 'Last call');
-  const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him</p><p class="k">Subject: ${h(m.subject)}</p><pre>${h(m.text)}</pre></section>`;
+  const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him</p><p class="k">Subject: ${h(m.subject)}</p>${m.greeting ? `<p class="k">Greeting: ${h(m.greeting)}</p>` : ''}<pre>${h(m.text)}</pre></section>`;
   return `<!doctype html><meta charset="utf-8"><title>${t}, dry run</title><style>body{font:15px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#0b1f33}h1{font-size:22px}section{border:1px solid #c2d3de;border-radius:10px;padding:12px 16px;margin:12px 0}h2{font-size:17px;margin:0 0 4px}.k{color:#4a5b6c;margin:2px 0}pre{white-space:pre-wrap;font:inherit;background:#f4f7fa;border-radius:8px;padding:10px 12px}</style><h1>${t}, dry run: ${r.mails.length} directors · nothing is sent</h1>${r.mails.map(card).join('') || '<p>Every list is done. No email is needed.</p>'}${(r.notSent || []).length ? `<p class="k">Not sent: ${r.notSent.map((x) => `${h(x.name)} (${h(x.why)})`).join(', ')}</p>` : ''}`;
 }
 

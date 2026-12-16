@@ -17,7 +17,7 @@ import { cachedAll } from './tcreadcache.js';
 import { TC, TcInputError, nameKey, logTcActivity } from './tc.js';
 import * as cards from './tccards.js';
 import { splitNew } from './tcgosplit.js';
-import { passState, waiverState } from './tcgopass.js';
+import { passState, waiverState, waive, hide } from './tcgopass.js';
 
 /** Someone else saved the list after this page loaded it. */
 export class MlConflict extends Error { constructor(msg, by, at) { super(msg); this.by = by; this.at = at; } }
@@ -814,4 +814,83 @@ export async function openCounts(db, code) {
   const L = await myList(db, code);
   // a company another director said No to is not open here (his rule 07.12.2026, "Tur kur ir nē, tur ir nē!")
   return { companies: L.groups.filter((g) => !(g.noBy.length && !g.decision) && g.people.some((p) => !p.decision)).length, passed: (L.passedToYou || []).length };
+}
+
+// THE FRIDAY AUTO-WAIVER (his pick 16.12.2026, the last round letter: "Ja līdz piektdienai, 18.12. plkst. 10:00 kontakts nav izlemts,
+// tas automātiski nonāk Waiver."). At that moment every contact still undecided on a director's My Grand Opening list goes to Waiver
+// through the same steps the Waiver button takes (tcgopass.waive), so Aleksejs Bogdaņecs sees them on the shared list for the final pass:
+//   - own list: a person whose company has no decision on this list (Invite or No) and who is not scratched out;
+//   - Passed to me: every person passed to this director and not answered;
+//   - Shared: a person on the shared list since before the deadline that this director has not taken or set aside gets his per-director
+//     Waiver mark (the hide row); never for Aleksejs Bogdaņecs, whose shared list is the final pass.
+// Left as they are: every decided person (Invite, No), a scratched-out person, and every company with a "no" from any director (the
+// black list): never put on the shared list.
+// Run by the go-reminders cron (no new cron): before the deadline it reads nothing; after it, one marker row per director
+// (tc_go_reminders kind AUTO_WAIVER_KIND) makes every later run a single small read. Idempotent: what was moved is no longer undecided.
+export const AUTO_WAIVER_AT = new Date('2026-12-18T10:00:00+02:00');
+export const AUTO_WAIVER_KIND = 'auto_waiver_2026_12_18';
+export const AUTO_WAIVER_ACTOR = 'Intake (automatic Waiver, 18.12 10:00)';
+const FINAL_PASS = 'AB';
+
+/** What the auto-waiver moves, read only: per director { code, name, own: [ids], passed: [ids], shared: [ids] } and what it leaves. */
+export async function autoWaiverPlan(db) {
+  const noKeys = new Set((await db.prepare("SELECT DISTINCT company_key FROM tc_go_company_picks WHERE decision = 'no'").all()).map((r) => String(r.company_key)));
+  const directors = [], kept = { blackList: 0, scratched: 0 };
+  for (const s of S2()) {
+    const L = await myList(db, s.code);
+    const own = [], passed = [], shared = [];
+    for (const g of L.groups) {
+      const open = g.people.filter((p) => !p.decision);
+      if (!open.length) continue;
+      if ((g.noBy.length && !g.decision) || noKeys.has(g.key)) { kept.blackList += open.length; continue; }
+      for (const p of open) { if (p.out) kept.scratched += 1; else own.push(p.id); }
+    }
+    if (L.passedToYou.length) {
+      const ids = L.passedToYou.map((x) => Number(x.id));
+      const homes = await db.prepare(`SELECT s.id, s.company, MIN(k.company_id) AS company_id FROM tc_go_stage2 s LEFT JOIN tc_company_contacts k ON k.ch_contact_id = s.ch_contact_id
+        AND k.archived_at IS NULL WHERE s.id IN (${ids.map(() => '?').join(',')}) GROUP BY s.id, s.company`).all(...ids);
+      const black = new Set(homes.filter((r) => noKeys.has(homeOf(r))).map((r) => Number(r.id)));
+      for (const id of ids) { if (black.has(id)) kept.blackList += 1; else passed.push(id); }
+    }
+    if (s.code !== FINAL_PASS) for (const x of L.shared) if (!x.hidden && !x.mine && String(x.at || '') < AUTO_WAIVER_AT.toISOString()) shared.push(x.id);
+    directors.push({ code: s.code, name: s.name || s.code, own, passed, shared });
+  }
+  return { at: AUTO_WAIVER_AT.toISOString(), directors, kept };
+}
+/** The counts only (the admin dry run): nothing is written. */
+export async function autoWaiverDryRun(db, now = new Date()) {
+  const plan = await autoWaiverPlan(db);
+  const done = (await db.prepare('SELECT sender FROM tc_go_reminders WHERE kind = ?').all(AUTO_WAIVER_KIND)).map((r) => r.sender);
+  const directors = plan.directors.map((d) => ({ code: d.code, name: d.name, own: d.own.length, passed: d.passed.length, shared: d.shared.length,
+    total: d.own.length + d.passed.length + d.shared.length, ranAlready: done.includes(d.code) }));
+  return { dryRun: true, at: plan.at, due: now >= AUTO_WAIVER_AT, directors, total: directors.reduce((n, d) => n + d.total, 0), kept: plan.kept };
+}
+/** The cron step. Before the deadline: nothing, no query. After: each director once (a marker row), every move through waive()/hide().
+ *  `budgetMs`: a run stops early and the next run goes on (each step is safe to repeat). */
+export async function autoWaiver(db, now = new Date(), budgetMs = 45000) {
+  if (now < AUTO_WAIVER_AT) return { ran: false, why: 'before the deadline' };
+  const done = new Set((await db.prepare('SELECT sender FROM tc_go_reminders WHERE kind = ?').all(AUTO_WAIVER_KIND)).map((r) => r.sender));
+  if (S2().every((s) => done.has(s.code))) return { ran: false, why: 'done already' };
+  const t0 = Date.now(), at = now.toISOString(), out = [];
+  const plan = await autoWaiverPlan(db);
+  for (const d of plan.directors) {
+    if (done.has(d.code)) continue;
+    const n = { code: d.code, own: 0, passed: 0, shared: 0, skipped: 0 };
+    let stopped = false;
+    for (const [part, ids] of [['own', d.own], ['passed', d.passed], ['shared', d.shared]]) {
+      for (const id of ids) {
+        if (Date.now() - t0 > budgetMs) { stopped = true; break; }
+        try { await (part === 'shared' ? hide : waive)(db, d.code, id, AUTO_WAIVER_ACTOR, at); n[part] += 1; }
+        catch (e) { if (e instanceof TcInputError) n.skipped += 1; else throw e; }
+      }
+      if (stopped) break;
+    }
+    console.log(`[go-auto-waiver] ${d.code}: own ${n.own}, passed ${n.passed}, shared ${n.shared}, skipped ${n.skipped}${stopped ? ', stopped (time), the next run goes on' : ''}`);
+    out.push(n);
+    if (stopped) return { ran: true, partial: true, out };
+    try { await db.prepare('INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed, result) VALUES (?,?,?,?,?,?)')
+      .run(d.code, AUTO_WAIVER_KIND, at, n.own, n.passed, `done: own ${n.own}, passed ${n.passed}, shared ${n.shared}, skipped ${n.skipped}`); }
+    catch (e) { /* another run marked it first */ }
+  }
+  return { ran: true, partial: false, out };
 }

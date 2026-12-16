@@ -106,24 +106,28 @@ test('the last round dry run: recipients from the data, his text word for word, 
   const before = await counts(db);
   const r = await pass.lastCall(db, open(db), null, new Date(), 'round');
   assert.equal(r.dryRun, true);
-  assert.deepEqual(r.mails.map((m) => m.code), ['MC', 'AB'], 'still to decide or passed to him; a done list (Marcis) and JS (passed him on) get nothing');
-  assert.deepEqual(plain(r.notSent.map((x) => x.code)), ['DS'], 'the 14.12 exception stands');
-  const ab = r.mails.find((m) => m.code === 'AB');
-  assert.equal(ab.subject, 'Grand Opening: pēdējais saraksta apgājiens');
-  assert.equal(ab.text, 'Labdien, Aleksejs!\n\n'
-    + 'Lūdzu, vēlreiz izejiet savu Grand Opening sarakstu Intake: https://intake.novikontas.org/#/tc/mylist/AB.\n\n'
+  assert.deepEqual(r.mails.map((m) => m.code), ['DS', 'MC'], 'still to decide or passed to him; a done list (Marcis) and JS (passed him on) get nothing');
+  assert.deepEqual(plain(r.notSent.map((x) => x.code)), ['AB'], 'his pick 16.12: Aleksejs Bogdaņecs does the final pass; Dmitrijs gets this letter');
+  const ds = r.mails.find((m) => m.code === 'DS');
+  assert.equal(ds.subject, 'Grand Opening: pēdējais saraksta apgājiens');
+  assert.equal(ds.greeting, 'Labdien, Dmitrij!');
+  assert.equal(ds.text, 'Labdien, Dmitrij!\n\n'
+    + 'Lūdzu, vēlreiz izejiet savu Grand Opening sarakstu Intake: https://intake.novikontas.org/#/tc/mylist/DS.\n\n'
     + 'Katram kontaktam ir divas iespējas: Invite, ja pazīstat, vai Waiver, ja neatpazīstat. Citiem vairs neko nenododam.\n\n'
+    + 'Ja līdz piektdienai, 18.12. plkst. 10:00 kontakts nav izlemts, tas automātiski nonāk Waiver.\n\n'
     + 'Pēc tam Aleksejs pēdējo reizi iziet visu sarakstu, un ielūgumi aiziet.\n\n'
-    + 'Paldies!\n');
+    + 'Paldies!\n\nŠī ir automātiska Intake ziņa.\n');
+  assert.equal(r.mails.find((m) => m.code === 'MC').greeting, 'Labdien, Māri!');
   for (const m of r.mails) assert.doesNotMatch(m.text, /\d+ (uzņēm|cilvēk)/, 'no open count in the letter');
   assert.deepEqual(await counts(db), before, 'the dry run writes nothing');
   const page = pass.lastCallPage(r, (x) => String(x).replace(/</g, '&lt;'));
   assert.ok(page.includes('<title>Last round, dry run</title>') && page.includes('Last round, dry run: 2 directors · nothing is sent'));
+  assert.ok(page.includes('Greeting: Labdien, Dmitrij!') && page.includes('Greeting: Labdien, Māri!'), 'the dry run shows every greeting');
 });
 
 test('the last round send, only with a sender: each director once, its own kind; the 14.12 last call does not count for it', async () => {
   const db = await lists();
-  await db.prepare("INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES ('AB','last_call_final','2026-12-14T10:00:00Z',2,0)").run();
+  await db.prepare("INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES ('MC','last_call_final','2026-12-14T10:00:00Z',2,0)").run();
   const sent = [];
   const fake = async (m) => { sent.push(m.subject); return { ok: true }; };
   assert.equal((await pass.lastCall(db, open(db), fake, new Date(), 'round')).sent, 2);
