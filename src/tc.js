@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localDate } from './bizday.js';
 import { accountIndex, matchAccount, picChoices, picLabels, isMine, meKeys, foldName } from './tcpic.js';
+import { rowsStampAll, sameDb } from './tcreadcache.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const TC = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'tc.json'), 'utf8'));
@@ -73,54 +74,47 @@ const nowIso = () => new Date().toISOString();
 /** Every live company as the screens count it (exported for src/tchome.js). */
 export const companyFacts = (db) => companyRows(db);
 // ONE COMPANY READ, REUSED (the owner's pick "TC pages lighter", 29.10.2026): every TC page read every company, course and
-// task again, about 0.9 MB a page from the database, and Neon's free monthly transfer ran out. The rows are kept for up to
-// 60 s and reused while a small check says nothing they are built from has changed: counts and latest times, and for the
-// open tasks (whose date, label and owner change without a timestamp) a sum of their dates and label lengths. Each caller
-// gets its own copies.
-const ROWS_TTL_MS = 60000;
-let ROWS_CACHE = null;   // { db, stamp, at, rows }
-async function rowsStamp(db) {
-  const day = (col) => `CAST(REPLACE(${col}, '-', '') AS BIGINT)`;
-  return JSON.stringify(await db.prepare(`SELECT
-    (SELECT COUNT(*) FROM tc_companies) AS c1, (SELECT MAX(COALESCE(updated_at, created_at)) FROM tc_companies) AS c2,
-    (SELECT MAX(archived_at) FROM tc_companies) AS c3, (SELECT MAX(last_contact_at) FROM tc_companies) AS c4,
-    (SELECT COUNT(*) FROM tc_company_courses) AS k1, (SELECT SUM(attendees) FROM tc_company_courses) AS k2,
-    (SELECT MAX(recorded_at) FROM tc_company_courses) AS k3,
-    (SELECT COUNT(*) FROM tc_tasks) AS t1, (SELECT MAX(done_at) FROM tc_tasks) AS t2,
-    (SELECT COUNT(*) FROM tc_tasks WHERE done_at IS NULL) AS t3,
-    (SELECT SUM(${day('due_at')} + LENGTH(label) + LENGTH(COALESCE(owner, ''))) FROM tc_tasks WHERE done_at IS NULL) AS t4,
-    (SELECT COUNT(*) FROM tc_company_areas) AS a1, (SELECT SUM(company_id * LENGTH(area)) FROM tc_company_areas) AS a2,
-    (SELECT COUNT(*) FROM tc_family_members WHERE ended_at IS NULL) AS f1, (SELECT MAX(COALESCE(ended_at, added_at)) FROM tc_family_members) AS f2,
-    (SELECT COUNT(*) FROM crm_users) AS u1, (SELECT MAX(id) FROM crm_users) AS u2`).get());
-}
+// task again, about 0.9 MB a page from the database. ALWAYS FRESH (16.12.2026, his pick, the same check as src/tcreadcache.js):
+// the rows are reused only while they are PROVABLY the same as a fresh read. The check is an md5 over every row each of the
+// reads below returns, worked out in the database in one round trip (one short row back); any change by anybody reads fresh
+// at once, and there is no time window. Each caller gets its own copies.
+// info_to_send is only ever shown as "something to send": the database says yes or no, not the whole text
+// hidden_at: flagged, hidden until approved (src/tcadd.js)
+const COMPANY_SQL = `SELECT id, name, name_key, country, city, pic_name, pic_email,
+    CASE WHEN TRIM(COALESCE(info_to_send, '')) <> '' THEN 1 ELSE 0 END AS info_flag, last_contact_at, created_at
+    FROM tc_companies WHERE archived_at IS NULL AND hidden_at IS NULL`;
+const AREA_SQL = `SELECT a.company_id, a.area FROM tc_company_areas a
+    JOIN tc_companies c ON c.id = a.company_id WHERE c.archived_at IS NULL`;
+const COURSE_SQL = `SELECT k.company_id, k.year, k.attendees, k.course_codes FROM tc_company_courses k
+    JOIN tc_companies c ON c.id = k.company_id WHERE c.archived_at IS NULL`;
+const TASK_SQL = `SELECT t.id, t.company_id, t.due_at, t.label, t.owner FROM tc_tasks t
+    JOIN tc_companies c ON c.id = t.company_id WHERE t.done_at IS NULL AND c.archived_at IS NULL`;
+const USER_SQL = 'SELECT id, email FROM crm_users';
+const FAMILY_SQL = `SELECT m.family_id, m.company_id, p.name AS parent FROM tc_family_members m JOIN tc_families f ON f.id = m.family_id
+    JOIN tc_companies p ON p.id = f.parent_id WHERE m.ended_at IS NULL AND f.ended_at IS NULL`;
+const ROWS_SQLS = [COMPANY_SQL, AREA_SQL, COURSE_SQL, TASK_SQL, USER_SQL, FAMILY_SQL];
+let ROWS_CACHE = null;   // { db, stamp, rows }
 async function companyRows(db) {
-  const stamp = await rowsStamp(db);
+  const stamp = await rowsStampAll(db, ROWS_SQLS);
   const C = ROWS_CACHE;
-  if (!(C && C.db === db && C.stamp === stamp && Date.now() - C.at < ROWS_TTL_MS)) {
-    ROWS_CACHE = { db, stamp, at: Date.now(), rows: await readCompanyRows(db) };
+  if (!(C && C.db === sameDb(db) && C.stamp === stamp)) {
+    ROWS_CACHE = { db: sameDb(db), stamp, rows: await readCompanyRows(db) };
   }
   return ROWS_CACHE.rows.map((r) => ({ ...r, areas: [...r.areas], years: { ...r.years }, next: r.next ? { ...r.next } : null }));
 }
 async function readCompanyRows(db) {
-  // info_to_send is only ever shown as "something to send": the database says yes or no, not the whole text
-  const companies = await db.prepare(`SELECT id, name, name_key, country, city, pic_name, pic_email,
-    CASE WHEN TRIM(COALESCE(info_to_send, '')) <> '' THEN 1 ELSE 0 END AS info_flag, last_contact_at, created_at
-    FROM tc_companies WHERE archived_at IS NULL AND hidden_at IS NULL`).all();   // hidden_at: flagged, hidden until approved (src/tcadd.js)
-  const areaRows = await db.prepare(`SELECT a.company_id, a.area FROM tc_company_areas a
-    JOIN tc_companies c ON c.id = a.company_id WHERE c.archived_at IS NULL`).all();
-  const courseRows = await db.prepare(`SELECT k.company_id, k.year, k.attendees, k.course_codes FROM tc_company_courses k
-    JOIN tc_companies c ON c.id = k.company_id WHERE c.archived_at IS NULL`).all();
-  const taskRows = await db.prepare(`SELECT t.id, t.company_id, t.due_at, t.label, t.owner FROM tc_tasks t
-    JOIN tc_companies c ON c.id = t.company_id WHERE t.done_at IS NULL AND c.archived_at IS NULL ORDER BY t.due_at`).all();
+  const companies = await db.prepare(COMPANY_SQL).all();
+  const areaRows = await db.prepare(AREA_SQL).all();
+  const courseRows = await db.prepare(COURSE_SQL).all();
+  const taskRows = await db.prepare(TASK_SQL + ' ORDER BY t.due_at').all();
   const areas = new Map(); for (const r of areaRows) { if (!areas.has(r.company_id)) areas.set(r.company_id, []); areas.get(r.company_id).push(r.area); }
   const courses = new Map(); for (const r of courseRows) { if (!courses.has(r.company_id)) courses.set(r.company_id, []); courses.get(r.company_id).push(r); }
   const tasks = new Map(); for (const r of taskRows) if (!tasks.has(r.company_id)) tasks.set(r.company_id, r);
   // the person in charge's account (src/tcpic.js): a linked company filters and counts by the account, not the spelling
-  const users = new Map((await db.prepare('SELECT id, email FROM crm_users').all()).map((u) => [String(u.email).toLowerCase(), String(u.id)]));
+  const users = new Map((await db.prepare(USER_SQL).all()).map((u) => [String(u.email).toLowerCase(), String(u.id)]));
   // its family (src/tcfam.js, 28.10.2026): the parent's name and how many companies are in it
   const fam = new Map(), famSize = new Map();
-  const famRows = await db.prepare(`SELECT m.family_id, m.company_id, p.name AS parent FROM tc_family_members m JOIN tc_families f ON f.id = m.family_id
-    JOIN tc_companies p ON p.id = f.parent_id WHERE m.ended_at IS NULL AND f.ended_at IS NULL`).all();
+  const famRows = await db.prepare(FAMILY_SQL).all();
   for (const r of famRows) famSize.set(Number(r.family_id), (famSize.get(Number(r.family_id)) || 0) + 1);
   for (const r of famRows) fam.set(Number(r.company_id), { name: r.parent, n: famSize.get(Number(r.family_id)) });
   return companies.map((c) => {

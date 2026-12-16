@@ -34,6 +34,20 @@ export async function rowsStamp(db, sql, params = []) {
   return st.n + ':' + st.h;
 }
 
+/** One fingerprint over several reads (no params), in ONE round trip: each read's rowsStamp, joined. */
+export async function rowsStampAll(db, sqls) {
+  if (db.kind === 'pg') {
+    const cols = sqls.map((sql, i) => `(SELECT CAST(COUNT(*) AS text) || ':' || md5(COALESCE(string_agg(h, ',' ORDER BY h), ''))
+      FROM (SELECT md5(CAST(q AS text)) AS h FROM (${sql}) q) z) AS s${i}`);
+    const st = await db.prepare(`SELECT ${cols.join(', ')}`).get();
+    return sqls.map((_, i) => st['s' + i]).join('|');
+  }
+  const out = [];
+  for (const sql of sqls) out.push(await rowsStamp(db, sql));
+  return out.join('|');
+}
+export { sameDb };
+
 /** db.prepare(sql).all(...params), reused only while the rows it returns are provably unchanged (rowsStamp). */
 export async function cachedAll(db, kind, sql, ...params) {
   if (!KINDS.has(kind)) throw new Error('unknown cache kind ' + kind);

@@ -94,6 +94,8 @@ const WHOLE = {
   'src/tccal.js|tc_calendar_deliveries|source_key': [1, 'the calendar import (scripts/import_calendars.mjs, by hand): which sheet rows are in already; ~210 rows'],
   'src/tccal.js|tc_go_stage2|ch_contact_id': [1, 'the calendar import (by hand): who is on a Grand Opening list already, so nobody is put on twice'],
   'src/tcreadcache.js||COUNT() AS n, md5(COALESCE(string_agg(),': [1, CACHED],
+  // the same fingerprint over the six reads behind TC Home and the Clients list (src/tc.js companyRows, 16.12.2026), one short row
+  "src/tcreadcache.js||CAST(COUNT() AS text) || ':' || md5(COAL": [1, CACHED],
   'src/tcrsvp.js|intake_read.landing_counts|*': [1, GO],
   'src/tcrsvp.js|intake_read.rsvp_answers|contact_id, person_name, company, answer': [1, GO],
   'src/tcrsvp.js|tc_review_contacts|ch_contact_id, ch_company': [1, GO],
@@ -173,7 +175,7 @@ const ROUTES = {
   '/api/summary': { budget: 4_000, flat: true, why: 'Home figures' },
   '/api/today': { budget: 4_000, flat: true, why: 'Today' },
   '/api/report': { budget: 8_000, flat: true, why: 'Reports' },
-  '/api/tc/companies': { budget: 580_000, flat: false, why: 'KNOWN: Clients reads every company when its 60 s cache (tcreadcache) is cold, ~440 KB today. To fix' },
+  '/api/tc/companies': { budget: 580_000, flat: false, why: 'KNOWN: Clients reads every company when a company row changed (md5 check, no time window), ~440 KB today. To fix' },
   '/api/tc/inbox': { budget: 900_000, flat: true, why: 'TC Inbox: newest 1500 mails without bodies (patch 205/213), bounded' },
   '/api/tc/inbox/count': { budget: 2_000, flat: true, why: 'the TC menu number (patch 205)' },
   '/api/tc/overview': { budget: 4_000, flat: true, why: 'TC overview' },
