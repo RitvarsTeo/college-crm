@@ -45,6 +45,7 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 | Later: make the channels_admin test "a demo build does NOT make channels look connected" (it starts a server) stable under full-suite load; it failed once in a full run 15.12 and passes alone (39/39) | Intake | SAID |
 | HIS PICK 15.12 surveys "Yes, once edu@ ready": SURVEYS_SEND goes on as soon as edu@ is connected with gmail.send (planned after 06:00 16.12); set in Vercel at that step, nothing to build | Intake | SAID |
 | HIS PICK 15.12 "Live conversion" for one month on Reports: the month's Conversion card is live conversion (admitted / arrived that month). Replaces the 07.12 pick 7A ("Submitted applications"). The month's Applications card keeps its count | Ritvars | BUILT |
+| HIS PICK 16.12 TC Home + Clients list "always fresh" (replaces "Leave it"): the company rows (src/tc.js companyRows) are reused only while an md5 over every row they are built from is unchanged, the same exact check as tc:go; no time window | Intake | BUILT |
 | Continue the Meta / WhatsApp App Review; Marina gets the phone and codes from the team when needed | Ritvars | SAID |
 | AI Agent for Intake replies and call analysis (the Agent section below); talk to Abdul about the SIS chatbot | Ritvars | IN BUILD (phase 0+1) |
 | Surveys and interviews about the matriculation process (the Agent phase 0 surveys) | Team | IN BUILD (surveys) |
