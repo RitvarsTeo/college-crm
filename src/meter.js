@@ -45,17 +45,19 @@ export function meterRows(rows) {
   const store = ctx.getStore();
   const source = (store && store.source) || STATE.source;
   const n = wireBytes(rows);
-  if (store) store.bytes += n;   // this request's own count (patch 215: the byte budget test reads it)
+  if (store) { store.bytes += n; store.calls += 1; }   // this request's own count (patch 215: the byte budget test reads it)
   const t = TALLY.get(source) || { bytes: 0, calls: 0 };
   t.bytes += n; t.calls += 1;
   TALLY.set(source, t);
 }
 
 /** Runs fn with every query it makes counted under `source`. */
-export const withSource = (source, fn) => ctx.run({ source: String(source || 'other').slice(0, 40), bytes: 0 }, fn);
+export const withSource = (source, fn) => ctx.run({ source: String(source || 'other').slice(0, 40), bytes: 0, calls: 0 }, fn);
 
 /** What the current request has read so far, estimated (0 outside a request). */
 export const requestBytes = () => (ctx.getStore() ? ctx.getStore().bytes : 0);
+/** How many reads the current request has made so far (0 outside a request); the byte budget test echoes it too. */
+export const requestCalls = () => (ctx.getStore() ? ctx.getStore().calls : 0);
 
 /** The source of an API path: the route group, so the report can name what reads most. */
 export function sourceOf(p) {

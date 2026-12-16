@@ -106,7 +106,7 @@ import { whatsappForwardGate, receiveTcWhatsApp, tcInbox, tcInboxDone, tcInboxWa
 import * as tcpeople from './tcpeople.js';
 import * as tcpic from './tcpic.js';
 import * as tchome from './tchome.js';
-import { meterFlush, withSource, sourceOf, requestBytes } from './meter.js';
+import { meterFlush, withSource, sourceOf, requestBytes, requestCalls } from './meter.js';
 
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -1184,7 +1184,7 @@ export const handle = async (req, res) => {
   await meterFlush(db);
   let at = '/'; try { at = new URL(req.url, 'http://localhost').pathname; } catch { at = '/'; }
   return withSource(sourceOf(at), () => {
-    if (METER_ECHO) { const w = res.writeHead.bind(res); res.writeHead = (s, ...r) => { res.setHeader('x-db-bytes', String(Math.round(requestBytes()))); return w(s, ...r); }; }
+    if (METER_ECHO) { const w = res.writeHead.bind(res); res.writeHead = (s, ...r) => { res.setHeader('x-db-bytes', String(Math.round(requestBytes()))); res.setHeader('x-db-calls', String(requestCalls())); return w(s, ...r); }; }
     return handleRequest(req, res);
   });
 };
