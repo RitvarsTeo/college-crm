@@ -203,7 +203,14 @@ export async function applyRows(db, tabs, { now = new Date(), cfg = {}, edu } = 
       if (seen.has(tab + key)) continue;                     // the same person twice in one tab: the first row
       seen.add(tab + key);
       stats.rows++;
-      const before = await db.prepare('SELECT * FROM sheet_rows WHERE tab = ? AND row_key = ?').get(tab, key);
+      const { tab: _t, line: _l, ...said } = x;               // the row's place is not what it says
+      const applied = JSON.stringify(said);
+      // 15.12.2026 (egress): the row as read last time (~430 bytes of JSON) comes back only when it differs from this pull's; the same
+      // row (nearly every row, every hour) answers "same" and the text is this pull's own
+      const before = await db.prepare(`SELECT tab, row_key, person_id, created_person, first_day, task_id, seen_at,
+        CASE WHEN applied = ? THEN 1 ELSE 0 END AS same_applied, CASE WHEN applied = ? THEN NULL ELSE applied END AS applied
+        FROM sheet_rows WHERE tab = ? AND row_key = ?`).get(applied, applied, tab, key);
+      if (before) { if (Number(before.same_applied)) before.applied = applied; delete before.same_applied; }
       let pid = before && before.person_id && (await db.prepare('SELECT id FROM people WHERE id = ?').get(before.person_id)) ? before.person_id : null;
       let made = before ? Number(before.created_person) : 0;
       let taskId = before ? before.task_id : null;
@@ -214,8 +221,6 @@ export async function applyRows(db, tabs, { now = new Date(), cfg = {}, edu } = 
         if (m) { pid = m.id; made = (await sheetMade(db, pid)) ? 1 : 0; stats.linked++; }
         else { const c = await createPerson(db, x, at, cfg); pid = c.id; taskId = c.taskId; made = 1; stats.created++; }
       }
-      const { tab: _t, line: _l, ...said } = x;               // the row's place is not what it says
-      const applied = JSON.stringify(said);
       if (before && before.applied === applied && before.person_id === pid) { stats.unchanged++; }
       else if (!(made && !before)) taskId = await applyToPerson(db, pid, x, before, at, stats, cfg);
       const lastDay = before ? (JSON.parse(before.applied || '{}').nextDay ?? null) : null;
