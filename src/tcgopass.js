@@ -317,7 +317,9 @@ export const LETTERS = {
   final: { kind: 'last_call_final', title: 'Last call', mail: (s, o) => lastCallMail(s, o), except: LAST_CALL_EXCEPT },
   // his picks 16.12.2026: Aleksejs Bogdaņecs does the final pass, so no letter to him; Dmitrijs gets this one (the 14.12 exception is
   // for the last call only)
-  round: { kind: 'last_round_2026_12_16', title: 'Last round', mail: (s) => lastRoundMail(s), except: { AB: 'he does the final pass' } },
+  // WHO GETS IT (his word 16.12.2026, "Give Dmitrijs last call also", as a rule): every director whose contacts the Friday auto-waiver
+  // would move (its dry run total > 0), read through tcmylist.autoWaiverOpen, the same function as the auto-waiver itself
+  round: { kind: 'last_round_2026_12_16', title: 'Last round', mail: (s) => lastRoundMail(s), except: { AB: 'he does the final pass' }, due: (o) => Number(o.waiver) > 0 },
 };
 export const letterOf = (name) => {
   const k = String(name || 'final'), l = Object.hasOwn(LETTERS, k) ? LETTERS[k] : null;
@@ -335,8 +337,8 @@ export async function lastCall(db, open, send = null, now = new Date(), letter =
   for (const s of S2()) {
     if (Object.hasOwn(L.except, s.code)) { notSent.push({ code: s.code, name: (s.name || s.code).split(' ')[0], why: L.except[s.code] }); continue; }
     const o = await open(s.code);
-    if (!o.companies && !o.passed) continue;
-    mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...L.mail(s, o) });
+    if (L.due ? !L.due(o) : (!o.companies && !o.passed)) continue;
+    mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...(o.waiver !== undefined ? { waiver: Number(o.waiver) } : {}), ...L.mail(s, o) });
   }
   if (!send) return { dryRun: true, letter: String(letter), title: L.title, mails, notSent };
   let sent = 0;
@@ -353,7 +355,7 @@ export async function lastCall(db, open, send = null, now = new Date(), letter =
 /** The dry run as a page (GET /api/admin/tc/go/last-call?view=html[&letter=round]): each director's email word for word. `h` escapes HTML. */
 export function lastCallPage(r, h) {
   const t = h(r.title || 'Last call');
-  const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him</p><p class="k">Subject: ${h(m.subject)}</p>${m.greeting ? `<p class="k">Greeting: ${h(m.greeting)}</p>` : ''}<pre>${h(m.text)}</pre></section>`;
+  const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him${m.waiver !== undefined ? ` · ${Number(m.waiver)} to Waiver on Friday` : ''}</p><p class="k">Subject: ${h(m.subject)}</p>${m.greeting ? `<p class="k">Greeting: ${h(m.greeting)}</p>` : ''}<pre>${h(m.text)}</pre></section>`;
   return `<!doctype html><meta charset="utf-8"><title>${t}, dry run</title><style>body{font:15px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#0b1f33}h1{font-size:22px}section{border:1px solid #c2d3de;border-radius:10px;padding:12px 16px;margin:12px 0}h2{font-size:17px;margin:0 0 4px}.k{color:#4a5b6c;margin:2px 0}pre{white-space:pre-wrap;font:inherit;background:#f4f7fa;border-radius:8px;padding:10px 12px}</style><h1>${t}, dry run: ${r.mails.length} directors · nothing is sent</h1>${r.mails.map(card).join('') || '<p>Every list is done. No email is needed.</p>'}${(r.notSent || []).length ? `<p class="k">Not sent: ${r.notSent.map((x) => `${h(x.name)} (${h(x.why)})`).join(', ')}</p>` : ''}`;
 }
 

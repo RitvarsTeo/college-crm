@@ -111,3 +111,24 @@ test('the cron route: no new cron, CRON_SECRET first; the admin dry run is admin
   assert.ok(block.indexOf('if (!admin) return refuseNotAdmin(res);') < block.indexOf("if (req.method !== 'GET') return json(res, 405"));
   assert.ok(block.indexOf("if (req.method !== 'GET') return json(res, 405") < block.indexOf('autoWaiverDryRun'));
 });
+
+test('the last round letter goes to exactly the directors the auto-waiver moves contacts for, minus Aleksejs Bogdaņecs', async () => {
+  const { db } = await world();
+  const dry = await ml.autoWaiverDryRun(db, BEFORE);
+  const want = dry.directors.filter((d) => d.total > 0 && d.code !== 'AB').map((d) => d.code);
+  const r = await pass.lastCall(db, await ml.autoWaiverOpen(db), null, new Date(), 'round');
+  assert.deepEqual(r.mails.map((m) => m.code), want);
+  assert.ok(want.includes('DS') && want.includes('JS'), 'Dmitrijs (shared only) and Jānis get it');
+  assert.ok(dry.directors.find((d) => d.code === 'AB').total > 0 && !want.includes('AB'), 'Aleksejs Bogdaņecs has some and still gets none');
+  assert.equal(r.mails.find((m) => m.code === 'DS').greeting, 'Labdien, Dmitrij!');
+  for (const m of r.mails) assert.equal(m.waiver, dry.directors.find((d) => d.code === m.code).total);
+  // a director with only a black-listed person passed to him (the old rule counted him) gets nothing now
+  const db2 = await openDb();
+  const blk = await row(db2, 'MC', 'Only Blocked', 'Blocked Two Holding');
+  const L = await ml.myList(db2, 'MC');
+  await ml.saveState(db2, 'MC', { picks: { [keyOf(L, blk)]: { decision: 'no', way: null } }, out: [], moves: {} }, 'test');
+  const other = await row(db2, 'Marcis', 'Other Blocked', 'Blocked Two Holding');
+  await pass.passOn(db2, 'Marcis', other, 'JS', 'test');
+  assert.equal((await ml.openCounts(db2, 'JS')).passed, 1, 'the old rule saw one open');
+  assert.ok(!(await pass.lastCall(db2, await ml.autoWaiverOpen(db2), null, new Date(), 'round')).mails.some((m) => m.code === 'JS'));
+});

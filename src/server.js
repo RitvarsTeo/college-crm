@@ -3059,7 +3059,8 @@ const handleRequest = async (req, res) => {
       const b = req.method === 'POST' ? await body(req) : {};
       const letter = String((req.method === 'POST' ? b.letter : url.searchParams.get('letter')) || 'final');
       if (!Object.hasOwn(tcgopass.LETTERS, letter)) return json(res, 400, { error: 'There is no such letter.' });
-      const open = (code) => tcmylist.openCounts(db, code);
+      // the last round letter goes to everyone the Friday auto-waiver would move contacts for (the same function); the last call as before
+      const open = letter === 'round' ? await tcmylist.autoWaiverOpen(db) : (code) => tcmylist.openCounts(db, code);
       const send = req.method === 'POST' && b.send === true ? (await import('../lib/notify.js')).sendMail : null;
       const r = await tcgopass.lastCall(db, open, send ? (mail) => send(db, mail) : null, new Date(), letter);
       if (req.method === 'GET' && url.searchParams.get('view') === 'html') {

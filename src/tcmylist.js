@@ -865,6 +865,12 @@ export async function autoWaiverDryRun(db, now = new Date()) {
     total: d.own.length + d.passed.length + d.shared.length, ranAlready: done.includes(d.code) }));
   return { dryRun: true, at: plan.at, due: now >= AUTO_WAIVER_AT, directors, total: directors.reduce((n, d) => n + d.total, 0), kept: plan.kept };
 }
+/** For the last round letter (tcgopass LETTERS.round): one dry run, then (code) => { companies, passed, waiver } per director, where
+ *  companies = own people to move, passed = passed to him, waiver = everything the auto-waiver would move for him. Reads only. */
+export async function autoWaiverOpen(db) {
+  const by = new Map((await autoWaiverDryRun(db)).directors.map((d) => [d.code, d]));
+  return async (code) => { const d = by.get(code) || { own: 0, passed: 0, total: 0 }; return { companies: d.own, passed: d.passed, waiver: d.total }; };
+}
 /** The cron step. Before the deadline: nothing, no query. After: each director once (a marker row), every move through waive()/hide().
  *  `budgetMs`: a run stops early and the next run goes on (each step is safe to repeat). */
 export async function autoWaiver(db, now = new Date(), budgetMs = 45000) {

@@ -84,7 +84,7 @@ test('black list: nothing here resurfaces a black-listed or "no" marked person o
     for (const g of L.groups) if (g.people.some((p) => p.id === bl || p.id === bl2)) assert.ok(g.decision === 'no' || g.noBy.length, s.code + ': still No');
   }
   // JS has only the black-listed company open: he is no recipient; AB decided it: neither
-  const r = await pass.lastCall(db, open(db), null, new Date(), 'round');
+  const r = await pass.lastCall(db, await ml.autoWaiverOpen(db), null, new Date(), 'round');
   assert.deepEqual((await open(db)('JS')).companies, 0);
   assert.ok(!r.mails.some((m) => m.code === 'JS' || m.code === 'AB'), 'no letter for a list whose only open company is black-listed');
 });
@@ -104,7 +104,7 @@ async function lists() {
 test('the last round dry run: recipients from the data, his text word for word, no count in it; sends nothing and writes nothing', async () => {
   const db = await lists();
   const before = await counts(db);
-  const r = await pass.lastCall(db, open(db), null, new Date(), 'round');
+  const r = await pass.lastCall(db, await ml.autoWaiverOpen(db), null, new Date(), 'round');
   assert.equal(r.dryRun, true);
   assert.deepEqual(r.mails.map((m) => m.code), ['DS', 'MC'], 'still to decide or passed to him; a done list (Marcis) and JS (passed him on) get nothing');
   assert.deepEqual(plain(r.notSent.map((x) => x.code)), ['AB'], 'his pick 16.12: Aleksejs Bogdaņecs does the final pass; Dmitrijs gets this letter');
@@ -130,8 +130,8 @@ test('the last round send, only with a sender: each director once, its own kind;
   await db.prepare("INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES ('MC','last_call_final','2026-12-14T10:00:00Z',2,0)").run();
   const sent = [];
   const fake = async (m) => { sent.push(m.subject); return { ok: true }; };
-  assert.equal((await pass.lastCall(db, open(db), fake, new Date(), 'round')).sent, 2);
-  assert.equal((await pass.lastCall(db, open(db), fake, new Date(), 'round')).sent, 0, 'never twice');
+  assert.equal((await pass.lastCall(db, await ml.autoWaiverOpen(db), fake, new Date(), 'round')).sent, 2);
+  assert.equal((await pass.lastCall(db, await ml.autoWaiverOpen(db), fake, new Date(), 'round')).sent, 0, 'never twice');
   assert.deepEqual(sent, ['Grand Opening: pēdējais saraksta apgājiens', 'Grand Opening: pēdējais saraksta apgājiens']);
   assert.equal(Number((await db.prepare("SELECT COUNT(*) AS n FROM tc_go_reminders WHERE kind = 'last_round_2026_12_16'").get()).n), 2);
   assert.throws(() => pass.letterOf('constructor'), /no such letter/);
@@ -144,4 +144,5 @@ test('the route: admins only; GET (?letter=round) is the dry run; only POST {"se
   assert.ok(block.includes("if (!Object.hasOwn(tcgopass.LETTERS, letter)) return json(res, 400, { error: 'There is no such letter.' });"));
   assert.ok(block.includes("const send = req.method === 'POST' && b.send === true ?"), 'a GET never sends');
   assert.ok(block.includes('await tcgopass.lastCall(db, open, send ? (mail) => send(db, mail) : null, new Date(), letter);'));
+  assert.ok(block.includes("const open = letter === 'round' ? await tcmylist.autoWaiverOpen(db) : (code) => tcmylist.openCounts(db, code);"), 'the round letter reads the auto-waiver');
 });
