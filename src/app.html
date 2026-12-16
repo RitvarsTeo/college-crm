@@ -5748,7 +5748,7 @@ function cSeeNow(k) { try { localStorage.setItem(cSeenKey(k), new Date().toISOSt
 const cBadge = (fresh) => (fresh ? `<i class="nw" aria-hidden="true">NEW</i><b class="nn">${fresh}</b><span class="c-sr"> new</span>` : '');
 async function cPoolCounts() {
   try {
-    const [i, t, ppl] = await Promise.all([api('/api/intake', { share: 60000 }), api('/api/tasks?scope=open', { share: 60000 }), api('/api/people', { share: 60000 })]);
+    const [i, t, ppl] = await Promise.all([api('/api/intake', { share: 0 }), api('/api/tasks?scope=open', { share: 0 }), api('/api/people', { share: 0 })]);
     const after = (k, at) => { const s = cSeen(k); return Boolean(s && at && at > s); };
     const line = cLineNow();
     const inbox = (i.rows || []).filter((r) => cInLine(r, line) && !r.answered);   // Q94: the person's own line; answered in Gmail = not waiting
@@ -6505,9 +6505,8 @@ async function viewJourneyC() {
     api(cEu('/api/journey/exits')).catch(() => null),
     // Arrived is the SAME figure Home's Leads card reads, from the same report, so the two
     // screens cannot disagree. A failed read is a dash, never a number from earlier.
-    // shared (egress 15.12.2026): the whole report (~600 KB from the database) was read on every Journey redraw for this one figure;
-    // Home's own read is reused up to a minute, and any write (a drag, a save) reads it fresh
-    api(cEu('/api/report?' + cScopeReportQs()), { share: 60000 }).catch(() => null)]);
+    // shared (egress 16.12.2026, ALWAYS FRESH): joined only with a read of the same render or move, never one from earlier
+    api(cEu('/api/report?' + cScopeReportQs()), { share: 0 }).catch(() => null)]);
   C_JEXITS = exits;
   const taskOf = new Map(); tasks.forEach((t) => { if (!taskOf.has(t.person_id)) taskOf.set(t.person_id, t); });
   // The year under the band's Arrived, and the year its click filters People by: one chosen year names itself; several
@@ -8373,10 +8372,13 @@ function cSafeHeaders(opts) {
 }
 // SHARED READS (15.12.2026, the Supabase alert at 2.61 of 5 GB): every move in the app re-read the whole People list (~450 KB from
 // the database) and the Inbox twice, only for the menu's NEW counts, on top of what the page itself read; opening one person cost
-// about 1 MB. A read made with { share: ms } is shared: one already on its way is joined, and one finished within ms is reused
-// (each caller gets its own copy). share: 0 = always fresh, but joins one on its way and leaves its answer for the counts. Any
-// write (a request that is not GET) empties it, so what you just did shows at once; the menu counts are at most a minute old.
-const C_SHARED = new Map();   // path -> { at, p }
+// about 1 MB. A read made with { share } is shared, and each caller gets its own copy. ALWAYS FRESH (16.12.2026): share: 0 joins
+// one already on its way, and reuses a finished one only inside the same move (one route(): the menu counts, the badge and the
+// page read once together); after the move, or outside one, it reads fresh, so a colleague's change shows at once.
+// share: ms (> 0) reuses up to ms, and is kept for last year's report only, where past data does not change. Any write (a
+// request that is not GET) empties it, so what you just did shows at once.
+const C_SHARED = new Map();   // path -> { at, mv, p }
+let C_MOVE = null;            // the move in progress (route()), null between moves
 async function apiFetch(path, opts) {
   if (opts && opts.method && opts.method !== 'GET') C_SHARED.clear();
   const r = await fetch(path, cSafeHeaders(opts));
@@ -8400,8 +8402,9 @@ const api = async (path, opts) => {
   const share = o.share; delete o.share;
   if (typeof share === 'number' && !(o.method && o.method !== 'GET')) {
     const hit = C_SHARED.get(path);
-    if (hit && (hit.at === 0 || Date.now() - hit.at <= share)) return hit.p.then((v) => structuredClone(v));
-    const e = { at: 0, p: null };
+    const fresh = hit && (hit.at === 0 || (share > 0 ? Date.now() - hit.at <= share : Boolean(C_MOVE) && hit.mv === C_MOVE));
+    if (fresh) return hit.p.then((v) => structuredClone(v));
+    const e = { at: 0, mv: C_MOVE, p: null };
     e.p = api(path, { ...o, scope: false }).then((v) => { e.at = Date.now(); return v; }, (err) => { if (C_SHARED.get(path) === e) C_SHARED.delete(path); throw err; });
     C_SHARED.set(path, e);
     return e.p.then((v) => structuredClone(v));
@@ -9055,7 +9058,12 @@ function cKeysOpen() {
 }
 const cKeysHelp = () => `<h2 class="c-set-h">Keyboard</h2><div class="c-sheet c-set c-keylist">${cKeysRows()}</div>`;
 
+// One move = one C_MOVE token: reads shared with { share: 0 } are reused only inside it (see C_SHARED).
 async function route() {
+  const mv = {}; C_MOVE = mv;
+  try { return await routeMove(); } finally { if (C_MOVE === mv) C_MOVE = null; }
+}
+async function routeMove() {
   if (typeof tcMlMayLeave === 'function' && !tcMlMayLeave(location.hash || '')) return;   // my Grand Opening list: unsaved changes (12.11.2026)
   if (typeof T_ML !== 'undefined' && T_ML && tcHashTc(location.hash).startsWith('#/tc/mylist')) T_ML.hash = location.hash;
   const full = location.hash || START();
@@ -9119,14 +9127,17 @@ async function route() {
 let OVERDUE = 0;
 
 async function refreshBadge() {
+  // both reads start now, while the move is still on, so the Inbox read is shared with the menu counts and the page
+  const sP = api('/api/summary', { share: 0 }); const iP = api('/api/intake', { share: 0 });
+  sP.catch(() => {}); iP.catch(() => {});
   try {
-    const s = await api('/api/summary', { share: 60000 });
+    const s = await sP;
     OVERDUE = s.overdue.length;
     const el = $('#navOverdue');
     if (OVERDUE) { el.textContent = OVERDUE; el.style.display = ''; } else el.style.display = 'none';
   } catch {}
   try {
-    const i = await api('/api/intake', { share: 60000 });
+    const i = await iP;
     const el = $('#navIntake');
     // The count is a nudge, and a nudge belongs to whoever owns the queue.
     // Admissions can still open CAR and look - nothing is hidden - but the intake is
