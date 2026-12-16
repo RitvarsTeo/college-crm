@@ -31,7 +31,8 @@ test('the sentences are exactly the approved ones', () => {
 });
 
 test('every list button carries its sentence', () => {
-  for (const k of ['person', 'passOn', 'waiver', 'change', 'doInvite', 'doNo', 'done', 'undo', 'save']) assert.ok(APP.includes(`\${tcMlTip('${k}')}`), k);
+  // 'passOn' keeps its sentence but has no button since HIS PICK 16.12.2026 (no more Pass on)
+  for (const k of ['person', 'waiver', 'change', 'doInvite', 'doNo', 'done', 'undo', 'save']) assert.ok(APP.includes(`\${tcMlTip('${k}')}`), k);
   assert.ok(APP.includes('class="tcml-fig${T_ML.bump === id ? \' bump\' : \'\'}"${tcMlTip(id)}'), 'the number boxes, by their filter id');
   assert.ok(APP.includes('${TCML_EXTRAS.map(([w, t]) => `<button type="button"${tcMlTip(w)}'), 'Hand over in person / Send by post');
   assert.ok(!APP.includes('onclick="tcMlUndo()" title="Ctrl+Z"'), 'no second, browser tooltip on Undo');

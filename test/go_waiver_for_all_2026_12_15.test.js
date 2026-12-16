@@ -65,16 +65,16 @@ test('3. a person passed to a director can go on the shared list (pending or acc
   assert.deepEqual(await pass.waive(db, B, q, 'test'), { state: 'open' }, 'accepted onto his list: Waiver as on his own people');
 });
 
-test('the page: Shared list cards and bar have Pass on; Passed to you cards and bar have Waiver; same words and look', () => {
+// HIS PICK 16.12.2026 ("Shared list = Take onto my list + Waiver; no more Pass on")
+test('the page: Shared list cards and bar have Take onto my list + Waiver, no Pass on; Passed to you cards and bar have Waiver', () => {
   const wv = APP.slice(APP.indexOf('function tcWvSection() {'), APP.indexOf('// one person, the way the bar does it'));
-  assert.ok(wv.includes("T_ML.po === 'sh' + x.id ? tcPoPick({ id: x.id, label: x.label, involved: [x.from, ...(x.involved || [])], likely: [] }, x.from)"), 'the same picker');
-  assert.ok(wv.includes(`onclick="T_ML.po='sh\${Number(x.id)}';tcMlDraw()">Pass on</button>`));
-  // since 15.12.2026 ("the least steps") the sections are Passed to me and Shared, with one set of words
-  assert.ok(wv.includes(">Don't invite</button>"), "Don't invite kept");
+  assert.ok(!wv.includes('>Pass on</button>') && !wv.includes(">Don't invite</button>"), 'no Pass on, no Don\'t invite');
+  assert.ok(wv.includes(`onclick="tcMlBulkRun([\${Number(x.id)}], 'waiver')">Waiver</button>`), 'Waiver acts at once, with Undo');
   const po = APP.slice(APP.indexOf('function tcPoSection() {'), APP.indexOf('// WAIVER (patch 160, Aleksejs'));
   assert.ok(po.includes('<button type="button" class="btn sm ghost" onclick="tcWvAsk(${Number(x.id)})">Waiver</button>'));
   const bar = APP.slice(APP.indexOf('function tcMlBulkBar() {'), APP.indexOf('const tcMlWho ='));
   assert.ok(bar.includes(`onclick="tcPoBulkWvAsk()">Waiver</button>`));
-  assert.ok(bar.includes(`onclick="tcWvBulkHideAsk()">Don't invite</button><button type="button" class="btn tcrv-place" onclick="tcMlBulkPassPick('shared')">Pass on</button>`));
+  assert.ok(bar.includes(`onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('waiver')">Waiver</button>`));
+  assert.ok(!bar.includes('>Pass on</button>'));
   assert.ok(APP.includes("from === 'shared' ? 'leaves the shared list and goes' : from === 'in' ? 'goes on' : 'leaves your list and goes'"));
 });

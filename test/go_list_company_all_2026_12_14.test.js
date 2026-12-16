@@ -41,8 +41,9 @@ test('every list owner gets the ticks: the tick, Tick all and the bar depend on 
   assert.ok(APP.includes('<div class="tcml-tiles">${shown.length ? tcMlLetters(shown, tile)') && APP.includes('</div>${tcMlBulkBar()}`;'));
   assert.ok(APP.includes('<div class="tcrv-bulk tcml-bulk" role="region" aria-label="Chosen">'), 'the 20.10 Table with bulk bar, no new look');
   const bar = APP.slice(APP.indexOf('function tcMlBulkBar()'), APP.indexOf('const tcMlWho ='));
-  assert.ok(bar.indexOf(">Don't invite<") < bar.indexOf('>Pass on<') && bar.indexOf('>Pass on<') < bar.indexOf('>Waiver<'), 'his order');
-  assert.ok(bar.includes(`onclick="tcWvBulkRun('take')">Invite<`), 'the shared list bar (Invite since 15.12.2026)');
+  // HIS PICK 16.12.2026: no more Pass on; the shared list bar is Take onto my list + Waiver
+  assert.ok(bar.indexOf(">Don't invite<") < bar.indexOf('>Waiver<') && !bar.includes('>Pass on<'), 'his order');
+  assert.ok(bar.includes(`onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('waiver')">Waiver<`), 'the shared list bar');
 });
 
 test('bulk moves only the ticked people, across companies; ticking one list clears the other', async () => {

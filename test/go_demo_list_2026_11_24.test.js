@@ -32,8 +32,9 @@ test('in the demo nothing goes to the server: save, draft, keep, email, pass, ac
   assert.match(APP, /T_ML\.filter === 'postcard' && !T_ML\.demo \?/, 'no real postcard export from the demo');
 });
 
-test('a question before Pass on and before Waiver, on every list and the demo (his pick 24.11.2026, patch 210)', () => {
-  assert.match(APP, /onclick="T_ML\.po=\$\{Number\(p\.id\)\};tcMlDraw\(\)">Pass on<\/button>/, 'Pass on opens the picker first');
+// HIS PICK 16.12.2026 ("Shared list = Take onto my list + Waiver; no more Pass on"): Pass on is offered nowhere on My list
+test('a question before Waiver, on every list and the demo (his pick 24.11.2026, patch 210); no Pass on since 16.12.2026', () => {
+  assert.doesNotMatch(APP, /onclick="T_ML\.po=\$\{Number\(p\.id\)\};tcMlDraw\(\)">Pass on<\/button>/, 'no Pass on');
   assert.match(APP, /onclick="tcWvAsk\(\$\{Number\(p\.id\)\}\)">Waiver<\/button>/, 'Waiver opens its question first');
 });
 

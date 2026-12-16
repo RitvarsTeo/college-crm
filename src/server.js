@@ -3043,13 +3043,17 @@ const handleRequest = async (req, res) => {
     // LAST CALL (HIS PLAN 14.12.2026; src/tcgopass.js lastCall). Admins only. GET is the DRY RUN: every director with something open,
     // his counts and the email word for word (?view=html reads as a page); nothing is sent. POST {"send": true} sends, only on the
     // owner's word "sūti", each director at most once.
+    // THE LAST ROUND LETTER (his pick 16.12.2026): the same route with letter "round" (GET ?letter=round, POST {"letter": "round"});
+    // the recipients are read from the lists at the time of the call. Without a letter it is the 14.12 last call, as before.
     if (p === '/api/admin/tc/go/last-call' && (req.method === 'GET' || req.method === 'POST')) {
       const admin = await adminOf(req);
       if (!admin) return refuseNotAdmin(res);
       const b = req.method === 'POST' ? await body(req) : {};
+      const letter = String((req.method === 'POST' ? b.letter : url.searchParams.get('letter')) || 'final');
+      if (!Object.hasOwn(tcgopass.LETTERS, letter)) return json(res, 400, { error: 'There is no such letter.' });
       const open = (code) => tcmylist.openCounts(db, code);
       const send = req.method === 'POST' && b.send === true ? (await import('../lib/notify.js')).sendMail : null;
-      const r = await tcgopass.lastCall(db, open, send ? (mail) => send(db, mail) : null);
+      const r = await tcgopass.lastCall(db, open, send ? (mail) => send(db, mail) : null, new Date(), letter);
       if (req.method === 'GET' && url.searchParams.get('view') === 'html') {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
         return res.end(tcgopass.lastCallPage(r, htmlEscape));

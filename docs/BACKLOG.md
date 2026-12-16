@@ -14,6 +14,15 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 16.12.2026 - Grand Opening: last round of the lists (HIS PICK)
+
+| What | Status |
+|---|---|
+| HIS PICK 16.12: Shared list = Take onto my list + Waiver; no more Pass on | DECIDED, BUILT (branch go/2026-12-16-shared-list-waiver) |
+| Pass on is offered nowhere on My list (own people, Passed to me, Shared, the bulk bars); people already passed stay under Passed to me with Invite, Don't invite and Waiver | BUILT |
+| Waiver on a Shared card: the person stays on the shared list for colleagues and leaves this director's view, with Undo (the existing waiver route, kept as the per-director hide mark) | BUILT |
+| The last round letter "Grand Opening: pēdējais saraksta apgājiens", his text word for word, from Intake's sender; recipients read from the lists when it runs: directors with companies still to decide or people passed to them; a company another director said No to is never open. Dry run GET /api/admin/tc/go/last-call?letter=round (&view=html); send only POST {"send": true, "letter": "round"}, admins, each director once | BUILT, nothing sent |
+
 ## 15.12.2026 - Overview page for the head of CRD (HIS ASK)
 
 | What | Status |

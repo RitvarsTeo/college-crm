@@ -111,7 +111,13 @@ const openWaiver = (db, id) => db.prepare(`SELECT * FROM tc_go_waivers WHERE sta
  *  someone from pass on action, gets a person in their list, they have to be able to pass them onto waiver"): that pass closes. */
 export async function waive(db, code, id, actor, at = nowIso()) {
   const r = await rowOf(db, id);
-  if (await openWaiver(db, id)) throw new TcInputError('This person is already on the shared list.');
+  const onShared = await openWaiver(db, id);
+  // WAIVER ON A SHARED LIST CARD (his pick 16.12.2026: "Shared list = Take onto my list + Waiver; no more Pass on"): a director who
+  // does not know a person on the shared list either. The person stays on the shared list for colleagues and leaves this director's
+  // view: the same per-owner mark Don't invite kept there (hide), so the list, Show hidden and Undo read it as before. The one who
+  // put him there has nothing to waive.
+  if (onShared && onShared.from_sender !== code && S2().some((s) => s.code === code)) return hide(db, code, id, actor, at);
+  if (onShared) throw new TcInputError('This person is already on the shared list.');
   const open = (await passesOf(db, id)).find((p) => p.state === 'pending');
   if (open ? open.to_sender !== code : r.sender !== code) throw new TcInputError(open && r.sender === code ? 'This person is passed on already.' : 'Only the list this person is on can put him on the shared list.');
   return db.transaction(async (tx) => {
@@ -289,33 +295,59 @@ export function lastCallMail(s, o) {
       + 'Lūdzu izdari līdz piektdienai, 18. decembrim.\n'   // his pick 14.12.2026, "Fri 18.12"
       + `\nhttps://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}\n\n${AUTO}\n` };
 }
-/** `open(code)` = { companies, passed }. Without `send` nothing leaves: the list of emails it would send. With `send` (the owner's
- *  word only), each director at most once. */
-export async function lastCall(db, open, send = null, now = new Date()) {
-  const done = new Set((await db.prepare("SELECT sender FROM tc_go_reminders WHERE kind = 'last_call_final'").all()).map((r) => r.sender));
+// THE LAST ROUND LETTER (his pick 16.12.2026, "uztaisi, lai būtu šādi"): every director goes through his list once more, Invite or
+// Waiver, no more Pass on. His text word for word; the open counts are never in it, only the link to his own list. The same
+// machinery as the last call: a dry run until the explicit send, each director at most once, under its own reminder kind.
+export function lastRoundMail(s) {
+  const first = String(s.name || s.code || '').trim().split(/\s+/)[0];
+  return { to: s.email, subject: 'Grand Opening: pēdējais saraksta apgājiens',
+    text: `Labdien, ${first}!\n\n`
+      + `Lūdzu, vēlreiz izejiet savu Grand Opening sarakstu Intake: https://intake.novikontas.org/#/tc/mylist/${encodeURIComponent(s.code)}.\n\n`
+      + 'Katram kontaktam ir divas iespējas: Invite, ja pazīstat, vai Waiver, ja neatpazīstat. Citiem vairs neko nenododam.\n\n'
+      + 'Pēc tam Aleksejs pēdējo reizi iziet visu sarakstu, un ielūgumi aiziet.\n\n'
+      + 'Paldies!\n' };
+}
+/** The letters the last-call route knows: `final` (14.12.2026) and `round` (16.12.2026). */
+export const LETTERS = {
+  final: { kind: 'last_call_final', title: 'Last call', mail: (s, o) => lastCallMail(s, o) },
+  round: { kind: 'last_round_2026_12_16', title: 'Last round', mail: (s) => lastRoundMail(s) },
+};
+export const letterOf = (name) => {
+  const k = String(name || 'final'), l = Object.hasOwn(LETTERS, k) ? LETTERS[k] : null;
+  if (!l) throw new TcInputError('There is no such letter.');
+  return l;
+};
+
+/** `open(code)` = { companies, passed }, read from the lists at the time of the call (a company another director said No to is
+ *  never open, see tcmylist.openCounts). Without `send` nothing leaves and nothing is written: the list of emails it would send.
+ *  With `send` (the owner's word only), each director at most once per letter. */
+export async function lastCall(db, open, send = null, now = new Date(), letter = 'final') {
+  const L = letterOf(letter);
+  const done = new Set((await db.prepare('SELECT sender FROM tc_go_reminders WHERE kind = ?').all(L.kind)).map((r) => r.sender));
   const mails = [], notSent = [];
   for (const s of S2()) {
     if (LAST_CALL_EXCEPT[s.code]) { notSent.push({ code: s.code, name: (s.name || s.code).split(' ')[0], why: LAST_CALL_EXCEPT[s.code] }); continue; }
     const o = await open(s.code);
     if (!o.companies && !o.passed) continue;
-    mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...lastCallMail(s, o) });
+    mails.push({ code: s.code, name: s.name, companies: o.companies, passed: o.passed, sentBefore: done.has(s.code), ...L.mail(s, o) });
   }
-  if (!send) return { dryRun: true, mails, notSent };
+  if (!send) return { dryRun: true, letter: String(letter), title: L.title, mails, notSent };
   let sent = 0;
   for (const m of mails.filter((x) => !x.sentBefore)) {
-    try { await db.prepare('INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES (?,?,?,?,?)').run(m.code, 'last_call_final', now.toISOString(), m.companies, m.passed); }
+    try { await db.prepare('INSERT INTO tc_go_reminders (sender, kind, sent_at, companies, passed) VALUES (?,?,?,?,?)').run(m.code, L.kind, now.toISOString(), m.companies, m.passed); }
     catch (e) { continue; }
     const r = await send({ to: m.to, subject: m.subject, text: m.text });
-    await db.prepare("UPDATE tc_go_reminders SET result = ? WHERE sender = ? AND kind = 'last_call_final'").run(r && r.ok ? 'sent' : 'failed: ' + ((r && r.why) || 'unknown'), m.code);
+    await db.prepare('UPDATE tc_go_reminders SET result = ? WHERE sender = ? AND kind = ?').run(r && r.ok ? 'sent' : 'failed: ' + ((r && r.why) || 'unknown'), m.code, L.kind);
     sent += 1;
   }
-  return { dryRun: false, sent, mails, notSent };
+  return { dryRun: false, letter: String(letter), title: L.title, sent, mails, notSent };
 }
 
-/** The dry run as a page (GET /api/admin/tc/go/last-call?view=html): each director's email word for word. `h` escapes HTML. */
+/** The dry run as a page (GET /api/admin/tc/go/last-call?view=html[&letter=round]): each director's email word for word. `h` escapes HTML. */
 export function lastCallPage(r, h) {
+  const t = h(r.title || 'Last call');
   const card = (m) => `<section><h2>${h(m.name)}${m.sentBefore ? ' <small>(already sent)</small>' : ''}</h2><p class="k">To: ${h(m.to || '(no address)')} · ${Number(m.companies)} companies · ${Number(m.passed)} passed to him</p><p class="k">Subject: ${h(m.subject)}</p><pre>${h(m.text)}</pre></section>`;
-  return `<!doctype html><meta charset="utf-8"><title>Last call, dry run</title><style>body{font:15px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#0b1f33}h1{font-size:22px}section{border:1px solid #c2d3de;border-radius:10px;padding:12px 16px;margin:12px 0}h2{font-size:17px;margin:0 0 4px}.k{color:#4a5b6c;margin:2px 0}pre{white-space:pre-wrap;font:inherit;background:#f4f7fa;border-radius:8px;padding:10px 12px}</style><h1>Last call, dry run: ${r.mails.length} directors · nothing is sent</h1>${r.mails.map(card).join('') || '<p>Every list is done. No email is needed.</p>'}${(r.notSent || []).length ? `<p class="k">Not sent: ${r.notSent.map((x) => `${h(x.name)} (${h(x.why)})`).join(', ')}</p>` : ''}`;
+  return `<!doctype html><meta charset="utf-8"><title>${t}, dry run</title><style>body{font:15px system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#0b1f33}h1{font-size:22px}section{border:1px solid #c2d3de;border-radius:10px;padding:12px 16px;margin:12px 0}h2{font-size:17px;margin:0 0 4px}.k{color:#4a5b6c;margin:2px 0}pre{white-space:pre-wrap;font:inherit;background:#f4f7fa;border-radius:8px;padding:10px 12px}</style><h1>${t}, dry run: ${r.mails.length} directors · nothing is sent</h1>${r.mails.map(card).join('') || '<p>Every list is done. No email is needed.</p>'}${(r.notSent || []).length ? `<p class="k">Not sent: ${r.notSent.map((x) => `${h(x.name)} (${h(x.why)})`).join(', ')}</p>` : ''}`;
 }
 
 /** Run by the reminder cron: sends what is due, each at most once. `open(code)` = { companies, passed } still open on that list. */

@@ -78,15 +78,16 @@ test('the route: /undo is one of the list routes, behind the same owner check', 
 test('the page: the same words in the same order; Invite acts at once with Undo; the cards show name and company only', () => {
   const po = APP.slice(APP.indexOf('function tcPoSection() {'), APP.indexOf('// WAIVER (patch 160, Aleksejs'));
   const order = (s, words) => words.map((w) => s.indexOf('>' + w + '</button>')).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1]));
-  assert.ok(order(po, ['Invite', "Don't invite", 'Pass on', 'Waiver']), 'Passed to me: all four, in order');
+  // HIS PICK 16.12.2026 ("Shared list = Take onto my list + Waiver; no more Pass on")
+  assert.ok(order(po, ['Invite', "Don't invite", 'Waiver']) && !po.includes('>Pass on</button>'), 'Passed to me: in order, no Pass on');
   assert.ok(po.includes('<h2>Passed to me · ${tcN(L.length)}'));
   assert.doesNotMatch(po, /Passed on by|x\.when|x\.position/);
   const wv = APP.slice(APP.indexOf('function tcWvSection() {'), APP.indexOf('// one person, the way the bar does it'));
-  assert.ok(order(wv, ['Invite', "Don't invite", 'Pass on']) && !wv.includes('>Waiver</button>'), 'Shared: no Waiver');
+  assert.ok(order(wv, ['Take onto my list', 'Waiver']) && !wv.includes('>Pass on</button>') && !wv.includes(">Don't invite</button>"), 'Shared: Take onto my list + Waiver');
   assert.ok(wv.includes('<h2>Shared · ${tcN(A.length - hiddenN)}') && wv.includes('<span class="tcpo-from">from ${esc(first(x))}</span>'));
   assert.doesNotMatch(wv, /You most likely know|x\.when|x\.position/);
   const bar = APP.slice(APP.indexOf('function tcMlBulkBar() {'), APP.indexOf('const tcMlWho ='));
-  assert.ok(bar.includes(`onclick="tcPoBulkAcceptAsk(false)">Invite</button>`) && bar.includes(`onclick="tcWvBulkRun('take')">Invite</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkHideAsk()">Don't invite</button>`));
+  assert.ok(bar.includes(`onclick="tcPoBulkAcceptAsk(false)">Invite</button>`) && bar.includes(`onclick="tcWvBulkRun('take')">Take onto my list</button><button type="button" class="btn tcrv-place" onclick="tcWvBulkRun('waiver')">Waiver</button>`));
   assert.ok(APP.includes("if (!out) { tcMlBulkRun(tcMlIds(T_ML.ptick), 'accept'); return; }"), 'Invite never asks');
   assert.ok(APP.includes("if (['accept', 'take', 'waiver', 'hide'].includes(how)) tcMlSrvMark(how, ids, thenOut)"));
   assert.ok(APP.includes('${esc(TCML_SRV_UNDO.said)} <button type="button" class="btn sm ghost" onclick="tcMlSrvUndo()">Undo</button>'));

@@ -105,13 +105,14 @@ test('2. Passed to you: ticks; Accept and Don\'t invite run the accept route for
   assert.deepEqual(plain(d._T.W.out), [], 'Accept invites as the company decides');
 });
 
-test('2. the bar and the look: Passed to you has ticks, Tick all and Accept / Don\'t invite / Pass on in the tcrv-bulk bar', () => {
+// HIS PICK 16.12.2026 ("Shared list = Take onto my list + Waiver; no more Pass on"): Pass on is offered nowhere on My list
+test('2. the bar and the look: Passed to you has ticks, Tick all and Invite / Don\'t invite / Waiver in the tcrv-bulk bar, no Pass on', () => {
   const sec = APP.slice(APP.indexOf('function tcPoSection() {'), APP.indexOf('// WAIVER (patch 160, Aleksejs'));
   assert.ok(sec.includes('<label class="tcrv-tick"><input type="checkbox"') && sec.includes(' Tick all</label>'));
   const bar = APP.slice(APP.indexOf('  if (pt) return `'), APP.indexOf('  if (c) return `'));
   assert.ok(bar.includes('class="tcrv-bulk tcml-bulk"'));
-  assert.ok(bar.indexOf('>Accept<') < bar.indexOf(">Don't invite<") && bar.indexOf(">Don't invite<") < bar.indexOf('>Pass on<'));
-  assert.ok(bar.includes('tcMlBulkPassPick(true)'), 'Pass on picks the colleague once, new to each ticked person');
+  assert.ok(bar.indexOf('>Invite<') < bar.indexOf(">Don't invite<") && bar.indexOf(">Don't invite<") < bar.indexOf('>Waiver<'));
+  assert.ok(!bar.includes('>Pass on<') && !bar.includes('tcMlBulkPassPick('), 'no Pass on any more');
 });
 
 test('2. the server: Pass on of people passed to him goes on down the chain', async () => {
