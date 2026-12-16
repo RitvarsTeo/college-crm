@@ -95,7 +95,8 @@ const domainOf = (e) => { const d = String(e || '').toLowerCase().split('@')[1] 
 /** Who most likely knows a person: the list owner with the most people at the same company (2 points each) or the same email
  *  domain (1 point each). Returns (person, notCode) => owner codes, most likely first (empty when nothing points anywhere). */
 async function likelyOwners(db) {
-  const rows = await db.prepare('SELECT sender, company, email FROM tc_go_stage2 WHERE gone = 0').all();
+  // kept up to 60 s while its stamp row stands (src/tcreadcache.js stage2, 15.12.2026 egress): ~126 KB on every list load and Save
+  const rows = await cachedAll(db, 'stage2', 'SELECT sender, company, email FROM tc_go_stage2 WHERE gone = 0');
   const byCo = new Map(), byDom = new Map();
   const bump = (m, k, s) => { if (!k) return; if (!m.has(k)) m.set(k, new Map()); m.get(k).set(s, (m.get(k).get(s) || 0) + 1); };
   for (const r of rows) { bump(byCo, coNorm(r.company), r.sender); bump(byDom, domainOf(r.email), r.sender); }
@@ -305,6 +306,7 @@ export async function saveState(db, code, state, actor, base = null, editor = ''
       .run(at, actor, ...st.settled);
     // 4. every person whose result changed, kept
     const after = await myList(tx, code), logRows = [];
+    saved_ = after;
     for (const g of after.groups) for (const p of g.people) {
       const w = was0.get(p.id) || {}, way = p.decision === 'invite' ? g.way : null;
       if (w.decision === p.decision && w.way === way && w.key === g.key) continue;
@@ -313,15 +315,20 @@ export async function saveState(db, code, state, actor, base = null, editor = ''
     if (logRows.length) await insertMany(tx, 'INSERT INTO tc_go_decision_log (stage2_id, sender, decision, way, at, by_name)', 6, logRows);
     await tx.prepare('INSERT INTO tc_go_saves (sender, at, by_name) VALUES (?,?,?)').run(code, at, actor);
     await tx.prepare("UPDATE tc_go_drafts SET state = '', saved_at = ? WHERE sender = ? AND editor = ?").run(at, code, editorKey);
+    saved_ = { ...saved_, version: await versionOf(tx, code), draft: null };   // the list as saved: this Save's version, no draft
   };
+  // THE LIST AS SAVED IS READ ONCE (15.12.2026, egress): the transaction's own read (step 4) is what the cards are linked from and what
+  // the page gets back. Before, the whole list was read twice more after the Save (~200 KB each). Neither the cards nor the emptied
+  // draft change anything that read holds; its version is read again after this Save's stamp.
+  let saved_ = null;
   // a counter left behind (27.11.2026: a data fix wrote its own ids; three saves failed on "duplicate key") is moved on and the save
   // tried again, up to three times; any other error stops the save as before (the page then shows Not saved)
   for (let i = 0; ; i++) {
     try { await db.transaction(write); break; } catch (e) { if (i >= 3 || !(await healIdClash(db, e))) throw e; }
   }
   // the cards (patch 147, his pick "Automatic"): every company Invite on this list has its card; a failure never undoes the Save
-  try { await linkCards(db, [code], actor); } catch (e) { console.error(`cards: linking after the save of list ${code} failed (${e.message})`); }
-  return { ...(await myList(db, code, editorKey)), conflicts };
+  try { await linkCards(db, [code], actor, { [code]: saved_ }); } catch (e) { console.error(`cards: linking after the save of list ${code} failed (${e.message})`); }
+  return { ...saved_, conflicts };
 }
 
 /** A duplicate key on a table's own id (Postgres 23505 on "<table>_pkey"): that table's id counter is moved past its highest id.
@@ -705,13 +712,13 @@ export async function addCompany(db, code, stage2Id, raw, actor, at = nowIso()) 
 // THE CARDS (patch 147, 16.11.2026; src/tccards.js). One company = one card = one place; the card stays the company's for good.
 
 /** Every company saved as Invite on these lists gets its card (the one it has, or the next free one). Returns counts. */
-export async function linkCards(db, codes, by) {
+export async function linkCards(db, codes, by, read = {}) {
   const out = { invited: 0, linked: 0, had: 0, failed: 0, reachable: cards.reachable(db) };
   if (!out.reachable) return out;
   const before = await cards.linked(db);
   const seen = new Set();
   for (const code of codes) {
-    const L = await myList(db, code);
+    const L = read[code] || await myList(db, code);   // a list the caller has just read (a Save) is not read again
     for (const g of L.groups) {
       if (g.decision !== 'invite' || seen.has(g.key)) continue;
       if (g.people.every((p) => p.out)) continue;   // patch 207: an Invite with every person taken out invites nobody, so no card
