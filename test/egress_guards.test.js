@@ -81,7 +81,6 @@ const WHOLE = {
   'src/tcgo.js|tc_review_contacts|id, ch_contact_id, name, email, position': [1, GO],
   'src/tcgomail.js|tc_go_mails|stage2_id, kind': [1, GO],
   'src/tcgopass.js|tc_go_reminders|sender, kind': [1, GO + ' (two reminders per owner)'],
-  'src/tcmailauto.js|tc_mail_skip|thread_id, last_at': [1, 'KNOWN: training@ mail sweep skips (~500 rows, two short columns)'],
   'src/tcmr.js|tc_mr_names|review_name, company_id': [1, ADMIN + ': the MR import'],
   'src/tcmr.js|tc_mr_names|review_name, company_id, matched_by': [1, ADMIN + ': the MR import'],
   'src/tcmr.js|tc_mr|review_name, year, trainees, rating': [1, ADMIN + ': the MR import'],

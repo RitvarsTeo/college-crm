@@ -228,21 +228,32 @@ export async function processTcMail(db, { at = nowIso(), limit = PER_RUN } = {})
   const from = await startOf(db, at);
   // patch 188 (26.11.2026, the database's monthly transfer): only what a run can act on is read. Each open conversation comes with its
   // newest reply; a whole conversation (bodies) is read only when something in it is newer than what Intake already handled.
-  const open = await db.prepare(`SELECT m.thread_id, MAX(m.at) AS last_in,
+  // 15.12.2026 (the Supabase alert at 2.61 of 5 GB): the run still read every open conversation, every skip and every automation
+  // (~173 KB, 66 runs a day: nearly all of cron:gmail-poll). The same rules now decide in the database (WHICH below), and only the
+  // conversations a run can act on come back, with one row of counts for what it passes over.
+  const OPEN = `(SELECT m.thread_id, MAX(m.at) AS last_in,
       (SELECT MAX(o.at) FROM tc_mail o WHERE o.thread_id = m.thread_id AND o.direction = 'out') AS last_out
-    FROM tc_mail m WHERE m.direction = 'in' AND m.seen_at IS NULL GROUP BY m.thread_id`).all();
-  const autos = new Map((await db.prepare(`SELECT a.* FROM tc_mail_auto a WHERE EXISTS (SELECT 1 FROM tc_mail m WHERE m.thread_id = a.thread_id
-    AND m.direction = 'in' AND m.seen_at IS NULL)`).all()).map((a) => [a.thread_id, a]));
-  const skips = new Map((await db.prepare('SELECT thread_id, last_at FROM tc_mail_skip').all()).map((r) => [r.thread_id, String(r.last_at)]));
-  const newest = (o) => [o.last_in, o.last_out].filter(Boolean).map(String).sort().pop() || '';
+    FROM tc_mail m WHERE m.direction = 'in' AND m.seen_at IS NULL GROUP BY m.thread_id)`;
+  // newest = the later of their last message and ours; 'act' = a conversation the loop below works on, 'before' = answered before
+  // the start, 'skip' = left to a person with nothing new, null = nothing to do (Undo, not answered yet, nothing new since Intake wrote it)
+  const NEWEST = `CASE WHEN t.last_out IS NOT NULL AND t.last_out > t.last_in THEN t.last_out ELSE t.last_in END`;
+  const WHICH = `CASE
+      WHEN a.thread_id IS NOT NULL THEN (CASE WHEN a.undone_at IS NULL AND ${NEWEST} > COALESCE(a.logged_to, '') THEN 'act' END)
+      WHEN t.last_out IS NULL OR NOT (t.last_out > t.last_in) THEN NULL
+      WHEN t.last_out < ? THEN 'before'
+      WHEN s.thread_id IS NOT NULL AND ${NEWEST} <= s.last_at THEN 'skip'
+      ELSE 'act' END`;
+  const FROM_OPEN = `FROM ${OPEN} t LEFT JOIN tc_mail_auto a ON a.thread_id = t.thread_id LEFT JOIN tc_mail_skip s ON s.thread_id = t.thread_id`;
+  const n = await db.prepare(`SELECT SUM(CASE WHEN w = 'before' THEN 1 ELSE 0 END) AS n_before, SUM(CASE WHEN w = 'skip' THEN 1 ELSE 0 END) AS n_skip
+    FROM (SELECT ${WHICH} AS w ${FROM_OPEN}) x`).get(String(from));
+  res.before += Number((n && n.n_before) || 0); res.skipped += Number((n && n.n_skip) || 0);
+  const open = await db.prepare(`SELECT * FROM (SELECT t.thread_id, ${WHICH} AS w, s.thread_id AS skip_id ${FROM_OPEN}) x WHERE w = 'act'
+    ORDER BY thread_id`).all(String(from));
+  const autos = new Map(open.length ? (await db.prepare(`SELECT a.* FROM tc_mail_auto a WHERE a.thread_id IN (${open.map(() => '?').join(',')})`)
+    .all(...open.map((o) => o.thread_id))).map((a) => [a.thread_id, a]) : []);
+  const skips = new Set(open.filter((o) => o.skip_id).map((o) => o.thread_id));
   for (const o of open) {
     const a = autos.get(o.thread_id);
-    if (a && a.undone_at) continue;                         // Undo: a person decides this one
-    const lastOut = o.last_out;
-    if (!a && !(lastOut && String(lastOut) > String(o.last_in))) continue;
-    if (!a && String(lastOut) < String(from)) { res.before++; continue; }   // answered before 25.10: a person decides
-    if (a && newest(o) <= String(a.logged_to || '')) continue;               // nothing new since Intake wrote it
-    if (!a && skips.has(o.thread_id) && newest(o) <= skips.get(o.thread_id)) { res.skipped++; continue; }   // left to a person, nothing new
     if (res.processed + res.carried >= limit) { res.left++; continue; }
     const msgs = await threadMail(db, o.thread_id);
     if (a) { if (await carryOn(db, a, msgs, at)) res.carried++; continue; }
