@@ -54,3 +54,9 @@ test('the menu counts, the badge and the pages that read the same lists use it',
   assert.match(html, /api\('\/api\/people' \+ \(qs \? '\?' \+ qs : ''\), \{ share: 0 \}\)/);
   assert.match(html, /if \(opts && opts\.method && opts\.method !== 'GET'\) C_SHARED\.clear\(\);/);
 });
+
+test('the report: Home reads it fresh and leaves it; the Journey band reuses it up to a minute; last year is kept 10 minutes', () => {
+  assert.match(html, /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\), \{ share: 0 \}\),/);
+  assert.match(html, /api\(cEu\('\/api\/report\?' \+ cScopeReportQs\(\)\), \{ share: 60000 \}\)\.catch\(\(\) => null\)\]\);/);
+  assert.match(html, /asof=end`\), \{ share: 600000 \}\)/);
+});
