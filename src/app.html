@@ -4030,7 +4030,7 @@ const cAgentChip = (p) => (cAgentHolds(p) ? `<span class="c-agent-chip" title="S
 // Each person's stage as last read, so a dialog opened from any list can offer the steps that fit it.
 const C_STAGE_OF = new Map();
 const cPeopleRows = async (qs = '') => {
-  const r = (await api('/api/people' + (qs ? '?' + qs : ''))) || {};
+  const r = (await api('/api/people' + (qs ? '?' + qs : ''), { share: 0 })) || {};
   const rows = r.rows || [];
   rows.forEach((p) => C_STAGE_OF.set(p.id, p.status));
   // EU switch (07.12.2026): the chosen years' "not known", read on the pages that show the switch
@@ -4457,7 +4457,7 @@ async function cHomeData() {
     api(cEu('/api/report?' + cScopeReportQs())),
     cPeopleRows(cEuQs()),
     api(cEu('/api/summary')).catch(() => null),
-    api('/api/intake').catch(() => null),
+    api('/api/intake', { share: 0 }).catch(() => null),
     ly ? api(cEu(`/api/report?from=${ly}-01-01&to=${ly}-${md}&asof=end`)).catch(() => null) : null,
   ]);
   const s = rep.summary || {};
@@ -5747,7 +5747,7 @@ function cSeeNow(k) { try { localStorage.setItem(cSeenKey(k), new Date().toISOSt
 const cBadge = (fresh) => (fresh ? `<i class="nw" aria-hidden="true">NEW</i><b class="nn">${fresh}</b><span class="c-sr"> new</span>` : '');
 async function cPoolCounts() {
   try {
-    const [i, t, ppl] = await Promise.all([api('/api/intake'), api('/api/tasks?scope=open'), api('/api/people')]);
+    const [i, t, ppl] = await Promise.all([api('/api/intake', { share: 60000 }), api('/api/tasks?scope=open', { share: 60000 }), api('/api/people', { share: 60000 })]);
     const after = (k, at) => { const s = cSeen(k); return Boolean(s && at && at > s); };
     const line = cLineNow();
     const inbox = (i.rows || []).filter((r) => cInLine(r, line) && !r.answered);   // Q94: the person's own line; answered in Gmail = not waiting
@@ -8368,7 +8368,14 @@ function cSafeHeaders(opts) {
   if (AUTH.on) delete headers['x-acting-as']; else headers['x-acting-as'] = encodeURIComponent(String(h['x-acting-as']));
   return { ...opts, headers };
 }
+// SHARED READS (15.12.2026, the Supabase alert at 2.61 of 5 GB): every move in the app re-read the whole People list (~450 KB from
+// the database) and the Inbox twice, only for the menu's NEW counts, on top of what the page itself read; opening one person cost
+// about 1 MB. A read made with { share: ms } is shared: one already on its way is joined, and one finished within ms is reused
+// (each caller gets its own copy). share: 0 = always fresh, but joins one on its way and leaves its answer for the counts. Any
+// write (a request that is not GET) empties it, so what you just did shows at once; the menu counts are at most a minute old.
+const C_SHARED = new Map();   // path -> { at, p }
 async function apiFetch(path, opts) {
+  if (opts && opts.method && opts.method !== 'GET') C_SHARED.clear();
   const r = await fetch(path, cSafeHeaders(opts));
   if (r.status === 401 && AUTH.on) {
     signedOut();
@@ -8387,6 +8394,15 @@ const api = async (path, opts) => {
   const scoped = o.scope !== false && !(o.method && o.method !== 'GET');
   delete o.scope;
   if (scoped) path = cScoped(path);   // the year scope (Q45): one filter on every list and count
+  const share = o.share; delete o.share;
+  if (typeof share === 'number' && !(o.method && o.method !== 'GET')) {
+    const hit = C_SHARED.get(path);
+    if (hit && (hit.at === 0 || Date.now() - hit.at <= share)) return hit.p.then((v) => structuredClone(v));
+    const e = { at: 0, p: null };
+    e.p = api(path, { ...o, scope: false }).then((v) => { e.at = Date.now(); return v; }, (err) => { if (C_SHARED.get(path) === e) C_SHARED.delete(path); throw err; });
+    C_SHARED.set(path, e);
+    return e.p.then((v) => structuredClone(v));
+  }
   busy(1);
   try {
     // A 401 (the session ended, or the account was disabled) puts the sign-in card back: apiFetch().
@@ -9101,13 +9117,13 @@ let OVERDUE = 0;
 
 async function refreshBadge() {
   try {
-    const s = await api('/api/summary');
+    const s = await api('/api/summary', { share: 60000 });
     OVERDUE = s.overdue.length;
     const el = $('#navOverdue');
     if (OVERDUE) { el.textContent = OVERDUE; el.style.display = ''; } else el.style.display = 'none';
   } catch {}
   try {
-    const i = await api('/api/intake');
+    const i = await api('/api/intake', { share: 60000 });
     const el = $('#navIntake');
     // The count is a nudge, and a nudge belongs to whoever owns the queue.
     // Admissions can still open CAR and look - nothing is hidden - but the intake is
