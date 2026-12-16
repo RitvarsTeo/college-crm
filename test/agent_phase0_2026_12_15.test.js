@@ -68,7 +68,14 @@ test('from the data: messages, calls, emails, steps and the SIS; the person and 
   for (const [id, w] of Object.entries(want)) assert.equal((await waitingOnFor(db, id, { today: TODAY })).waitingOn, w, id);
   const counts = await waitingCounts(db, { today: TODAY });
   const by = (v) => Object.values(want).filter((x, i) => x === v && Object.keys(want)[i] !== 'j').length;
-  assert.deepEqual(counts, { us: by('us'), student: by('student'), sis: by('sis'), open: 10, unknown: 1 });
+  const { ids, ...nums } = counts;
+  assert.deepEqual(nums, { us: by('us'), student: by('student'), sis: by('sis'), open: 10, unknown: 1 });
+  // every figure opens its list (16.12.2026): the ids behind each count are exactly the people the rule names
+  const of = (v) => Object.keys(want).filter((k) => want[k] === v && k !== 'j').sort();
+  assert.deepEqual([...ids.us].sort(), of('us'));
+  assert.deepEqual([...ids.student].sort(), of('student'));
+  assert.deepEqual([...ids.sis].sort(), of('sis'));
+  assert.deepEqual(ids.unknown, ['i']);
 });
 
 test('Reports and the person page carry it; the counts are one row (no personal data in them)', async () => {
@@ -76,7 +83,8 @@ test('Reports and the person page carry it; the counts are one row (no personal 
   const db = await openDb(':memory:');
   await person(db, 'a'); await theyWrote(db, 'a', T(6));
   const r = await report(db, {});
-  assert.deepEqual(Object.keys(r.waiting).sort(), ['open', 'sis', 'student', 'unknown', 'us']);
+  assert.deepEqual(Object.keys(r.waiting).sort(), ['ids', 'open', 'sis', 'student', 'unknown', 'us']);
+  assert.deepEqual(r.waiting.ids.us, ['a'], 'the people behind On us, for the click');
   assert.equal(r.waiting.us, 1);
 });
 
@@ -167,6 +175,12 @@ test('switched on and connected: sent from edu@ with a link; only the SHA-256 of
   assert.deepEqual(rep.reasons.map((x) => x.text), ['Chose a school nearer home']);
   assert.deepEqual(rep.slow.map((x) => x.text), ['documents']);
   assert.ok(!JSON.stringify(rep).includes('example.test'), 'the Reports block names nobody');
+  // every figure opens its list (16.12.2026): ids only, one list per number shown
+  assert.deepEqual(rep.ids['admitted:answered'], ['a']);
+  assert.deepEqual(rep.ids['admitted:ease'], ['a']);
+  assert.deepEqual(rep.ids['admitted:found:Website'], ['a']);
+  assert.equal(rep.ids['admitted:queued'].length, rep.admitted.queued);
+  assert.equal(rep.ids['not_proceeding:answered'].length, rep.notProceeding.answered);
   const shown = await surveysFor(db, 'a');
   assert.deepEqual(shown[0].answers, { slow: 'documents', ease: 3, found: 'Website' });
   const hist = await db.prepare("SELECT subject FROM events WHERE person_id = 'a' AND subject LIKE 'Survey%'").all();

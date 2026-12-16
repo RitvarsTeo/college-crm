@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { report } from './reports.js';
+import { waitingCounts } from './waiting.js';
 import { localDate } from './bizday.js';
 import { messagesFor, conversationFor } from './intake.js';
 
@@ -80,6 +81,9 @@ export async function analystInput(db, { now = new Date() } = {}) {
   const to = localDate(now);
   const from = localDate(new Date(now.getTime() - (PERIOD_DAYS - 1) * 86400000));
   const r = await report(db, { from, to });
+  // waiting on whom: EVERY open person now, not only those who arrived in the period (Reports scopes its block to the chosen
+  // years since 16.12.2026; the analyst keeps the whole picture). The four counts only; the ids never leave Intake.
+  const wn = await waitingCounts(db);
   const s = r.summary || {};
   const fr = r.steps && r.steps.firstReply;
   const sv = r.surveys || {};
@@ -94,7 +98,7 @@ export async function analystInput(db, { now = new Date() } = {}) {
     firstReply: fr ? { medianMinutes: fr.median ?? null, enquiries: fr.of ?? null, answered: fr.reached ?? null, noReply: fr.noReply ?? null } : null,
     steps: { leadToApplication: stepOf(r.steps && r.steps.leadToApplication), applicationToAdmitted: stepOf(r.steps && r.steps.applicationToAdmitted) },
     stages: ((r.funnel && r.funnel.stages) || []).map((x) => ({ stage: x.id, reached: x.reached, medianDaysInStage: x.waitDays, medianOf: x.waitOf })),
-    waitingNow: r.waiting ? { onUs: r.waiting.us, onStudent: r.waiting.student, onSis: r.waiting.sis, notKnown: r.waiting.unknown, open: r.waiting.open } : null,
+    waitingNow: { onUs: wn.us, onStudent: wn.student, onSis: wn.sis, notKnown: wn.unknown, open: wn.open },
     channels: fixed(r.breakdowns && r.breakdowns.source, channelNames(), 'channel'),
     programmes: fixed(r.breakdowns && r.breakdowns.programme, new Set(CFG.programmes || []), 'programme'),
     notProceedingReasons: fixed(r.lostReasons, new Set([...(CFG.closedReasons || []), ...(CFG.closedReasonsInternal || [])]), 'reason'),

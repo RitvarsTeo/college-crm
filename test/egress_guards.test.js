@@ -65,6 +65,9 @@ const WHOLE = {
   'src/staffmail.js|staff_mail_links|user_email, connected_at': [1, SMALL],
   'src/sync.js|staff_mail_links|user_email': [1, SMALL],
   'src/tc.js|crm_users|id, email': [1, SMALL],
+  // every figure opens its list (16.12.2026): Reports' survey numbers open their people; one row per survey (Admitted and Not
+  // proceeding only), an id, the kind and three 0/1 flags
+  'src/surveys.js|survey_invites|person_id, kind, CASE WHEN sent_at IS NU': [1, 'the people behind the Reports survey numbers; one short row per survey sent or queued'],
   'src/tccards.js|intake_go.card_link_code|card_code AS code, card_place AS place': [1, GO],
   'src/tccards.js|intake_go.card_link|card_code AS code, card_place AS place': [1, GO],
   'src/tccards.js|intake_go.card_merge|kept_code, kept_place, freed_code, freed': [1, GO],

@@ -165,7 +165,20 @@ export async function surveyReport(db) {
   const texts = async (kind, key) => (await db.prepare(`SELECT answered_at, answers FROM survey_invites WHERE kind = ? AND answered_at IS NOT NULL
     ORDER BY answered_at DESC LIMIT 20`).all(kind)).map((r) => ({ at: r.answered_at, text: String((parse(r.answers) || {})[key] || '') }))
     .filter((x) => x.text);
+  // EVERY FIGURE OPENS ITS LIST (his rule, said again 16.12.2026): the people behind each count, for Reports' click only (the
+  // Agent takes the counts by name and never these). Ids only.
+  const ids = {};
+  const add = (k, id) => { (ids[k] = ids[k] || []).push(String(id)); };
+  for (const r of await db.prepare(`SELECT person_id, kind, CASE WHEN sent_at IS NULL THEN 0 ELSE 1 END AS s,
+      CASE WHEN answered_at IS NULL THEN 0 ELSE 1 END AS a, CASE WHEN ease IS NULL THEN 0 ELSE 1 END AS e,
+      CASE WHEN answered_at IS NULL THEN NULL ELSE found END AS f FROM survey_invites`).all()) {
+    add(`${r.kind}:${Number(r.s) ? 'sent' : 'queued'}`, r.person_id);
+    if (Number(r.a)) add(`${r.kind}:answered`, r.person_id);
+    if (Number(r.a) && Number(r.e)) add(`${r.kind}:ease`, r.person_id);
+    if (r.f != null) add(`${r.kind}:found:${r.f}`, r.person_id);
+  }
   return {
+    ids,
     admitted: { ...one('admitted'), easeAvg: e && Number(e.n) ? Math.round(Number(e.avg) * 10) / 10 : null, easeOf: Number(e && e.n) || 0, found },
     notProceeding: one('not_proceeding'),
     slow: await texts('admitted', 'slow'),

@@ -7300,22 +7300,32 @@ function cWaitLine(p) {
   const w = p && p.waiting && p.waiting.waitingOn;
   return w && C_WAIT_LABEL[w] ? `<p class="c-hint c-wait">${esc(C_WAIT_LABEL[w])}</p>` : '';
 }
-// the counts on Reports, one plain block under the chapters
+// the counts on Reports, one plain block under the chapters. EVERY FIGURE OPENS ITS LIST (his rule, said again 16.12.2026: every number
+// must be clickable and lead somewhere): each number is a link to exactly the people behind it (cGoCohort)
+function cAgentFig(key, label, ids, shown) {
+  const list = (ids || []).map(String);
+  C_REP_COH = { ...C_REP_COH, [key]: { name: key, label, ids: list } };
+  const v = shown === undefined ? list.length : shown;
+  return list.length ? `<a class="rp-go" href="#/people" data-coh="${esc(key)}" onclick="cGoCohort(${esc(JSON.stringify(key))});return false">${esc(String(v))}</a>` : esc(String(v));
+}
 function cWaitReportHtml(r) {
   const w = r && r.waiting;
   if (!w) return '';
+  const I = w.ids || {};
+  const cell = (k, label) => `<div><span>${label}</span><b>${cAgentFig('wait:' + k, `Waiting on whom, now · ${label}`, I[k])}</b></div>`;
   return `<section class="ksec c-agent-rep"><div class="ksh"><h2>Waiting on whom, now</h2><span class="kt2">open people</span></div>
-    <div class="kstrip"><div><span>On us</span><b>${Number(w.us) || 0}</b></div><div><span>On the student</span><b>${Number(w.student) || 0}</b></div><div><span>On the SIS</span><b>${Number(w.sis) || 0}</b></div><div><span>Not known</span><b>${Number(w.unknown) || 0}</b></div></div></section>${cSurveyReportHtml(r.surveys)}`;
+    <div class="kstrip">${cell('us', 'On us')}${cell('student', 'On the student')}${cell('sis', 'On the SIS')}${cell('unknown', 'Not known')}</div></section>${cSurveyReportHtml(r.surveys)}`;
 }
-// SURVEYS (Agent phase 0, 15.12.2026, src/surveys.js): counts, the average ease and the written answers, plain
+// SURVEYS (Agent phase 0, 15.12.2026, src/surveys.js): counts, the average ease and the written answers, plain; every number opens its people
 function cSurveyReportHtml(s) {
   if (!s) return '';
-  const a = s.admitted || {}, n = s.notProceeding || {};
+  const a = s.admitted || {}, n = s.notProceeding || {}, I = s.ids || {};
+  const f = (k, label) => cAgentFig('survey:' + k, `Surveys · ${label}`, I[k]);
   const list = (rows) => (rows || []).length ? `<ul class="c-survey-list">${rows.map((x) => `<li><span class="c-gap-soft">${esc(cDdMm(x.at))}</span> ${esc(x.text)}</li>`).join('')}</ul>` : '<p class="c-empty">No answers yet.</p>';
   return `<section class="ksec c-agent-rep"><div class="ksh"><h2>Surveys</h2><span class="kt2">after Admitted and after Not proceeding</span></div>
-    <div class="kstrip"><div><span>Admitted: queued</span><b>${Number(a.queued) || 0}</b></div><div><span>sent</span><b>${Number(a.sent) || 0}</b></div><div><span>answered</span><b>${Number(a.answered) || 0}</b></div>${a.easeAvg == null ? '' : `<div><span>How easy, 1-5</span><b>${esc(String(a.easeAvg))}</b><small>of ${Number(a.easeOf) || 0}</small></div>`}</div>
-    <div class="kstrip"><div><span>Not proceeding: queued</span><b>${Number(n.queued) || 0}</b></div><div><span>sent</span><b>${Number(n.sent) || 0}</b></div><div><span>answered</span><b>${Number(n.answered) || 0}</b></div></div>
-    ${(a.found || []).length ? `<h3>How they found us</h3><ul class="c-survey-list">${a.found.map((f) => `<li>${esc(f.value)}: <b>${Number(f.count) || 0}</b></li>`).join('')}</ul>` : ''}
+    <div class="kstrip"><div><span>Admitted: queued</span><b>${f('admitted:queued', 'Admitted · queued')}</b></div><div><span>sent</span><b>${f('admitted:sent', 'Admitted · sent')}</b></div><div><span>answered</span><b>${f('admitted:answered', 'Admitted · answered')}</b></div>${a.easeAvg == null ? '' : `<div><span>How easy, 1-5</span><b>${cAgentFig('survey:admitted:ease', 'Surveys · Admitted · answered how easy', I['admitted:ease'], a.easeAvg)}</b><small>of ${cAgentFig('survey:admitted:ease', 'Surveys · Admitted · answered how easy', I['admitted:ease'])}</small></div>`}</div>
+    <div class="kstrip"><div><span>Not proceeding: queued</span><b>${f('not_proceeding:queued', 'Not proceeding · queued')}</b></div><div><span>sent</span><b>${f('not_proceeding:sent', 'Not proceeding · sent')}</b></div><div><span>answered</span><b>${f('not_proceeding:answered', 'Not proceeding · answered')}</b></div></div>
+    ${(a.found || []).length ? `<h3>How they found us</h3><ul class="c-survey-list">${a.found.map((x) => `<li>${esc(x.value)}: <b>${cAgentFig('survey:admitted:found:' + x.value, `Surveys · found us · ${x.value}`, I['admitted:found:' + x.value], Number(x.count) || 0)}</b></li>`).join('')}</ul>` : ''}
     <h3>What was slow</h3>${list(s.slow)}<h3>Why they did not proceed</h3>${list(s.reasons)}</section>`;
 }
 // THE AGENT PANEL on Reports (phase 1, 15.12.2026, src/agent.js), admins only (the server answers 403 to anybody else and

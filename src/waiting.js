@@ -6,9 +6,9 @@
 //   student  we wrote or spoke last and wait for them (documents, an answer)
 //   null     not known (nothing in either direction yet), or not open
 //
-// ONE RULE, TWO SHAPES. waitingOn() is the rule over one person's facts (the person page); waitingCountsSql() is the same
-// rule as one aggregate statement (Reports), so the counts are one short row whatever the size of the tables (egress:
-// /api/report is a flat route). test/agent_phase0_2026_12_15.test.js checks the two agree person by person.
+// ONE RULE, TWO SHAPES. waitingOn() is the rule over one person's facts (the person page); waitingCounts() is the same rule
+// as one statement over the open people (Reports), an id and a word per open person, so every count opens its people (16.12.2026).
+// test/agent_phase0_2026_12_15.test.js checks the two agree person by person.
 import { SIS_STAGE } from './sync.js';
 import { todayStart } from './bizday.js';
 
@@ -77,19 +77,18 @@ export async function waitingOnFor(db, personId, { today = todayStart() } = {}) 
 }
 
 /**
- * The counts over every open person of `peopleSql` (a table or a subquery: the EU switch passes its side). One row back.
- * Returns { us, student, sis, unknown, open }.
+ * The counts over every open person of `peopleSql` (a table or a subquery: the EU switch passes its side), and the ids behind
+ * each. `where` + `params` narrow it the way the page does (Reports: arrived in the chosen years, so a click opens the same
+ * people the number counts). Returns { us, student, sis, unknown, open, ids: { us, student, sis, unknown } }.
  */
-export async function waitingCounts(db, { peopleSql = 'people', today = todayStart() } = {}) {
+export async function waitingCounts(db, { peopleSql = 'people', today = todayStart(), where = '', params = [] } = {}) {
   const closed = q(CLOSED_STAGES);
-  const r = await db.prepare(`SELECT COUNT(*) AS open,
-      SUM(CASE WHEN g.w = 'us' THEN 1 ELSE 0 END) AS us,
-      SUM(CASE WHEN g.w = 'student' THEN 1 ELSE 0 END) AS student,
-      SUM(CASE WHEN g.w = 'sis' THEN 1 ELSE 0 END) AS sis
-    FROM (SELECT ${ruleSql} AS w FROM (SELECT pe.status, ${factsSql()} FROM ${peopleSql} pe WHERE pe.status NOT IN (${closed})) f) g`).get(today);
-  const n = (v) => Number(v) || 0;
-  const open = n(r && r.open);
-  const out = { us: n(r && r.us), student: n(r && r.student), sis: n(r && r.sis), open };
-  out.unknown = open - out.us - out.student - out.sis;
-  return out;
+  // EVERY FIGURE OPENS ITS LIST (his rule, said again 16.12.2026): one read of each open person's id and who they wait on;
+  // the counts are those lists' lengths, and the ids are for Reports' click only (the Agent takes the counts by name, never
+  // these). Ids only, one short row per open person.
+  const rows = await db.prepare(`SELECT f.id, ${ruleSql} AS w FROM (SELECT pe.id, pe.status, ${factsSql()} FROM ${peopleSql} pe
+    WHERE pe.status NOT IN (${closed})${where ? ` AND (${where})` : ''}) f`).all(today, ...params);
+  const ids = { us: [], student: [], sis: [], unknown: [] };
+  for (const r of rows) ids[WAITING.includes(r.w) ? r.w : 'unknown'].push(String(r.id));
+  return { us: ids.us.length, student: ids.student.length, sis: ids.sis.length, open: rows.length, unknown: ids.unknown.length, ids };
 }

@@ -406,8 +406,9 @@ export async function report(db, { from, to, years, asOfEnd = false, eu = null }
       stage: breakdownOf(mergedPeople(await db.prepare(`SELECT id, name, email, phone, created_at, status FROM ${PP(p)} people`).all()), 'status'),
     },
     lostReasons: lost,
-    // Agent phase 0 (15.12.2026): who every open person waits on now (src/waiting.js), one aggregate row
-    waiting: await waitingCounts(db, { peopleSql: PP(p) }),
+    // Agent phase 0 (15.12.2026): who every open person waits on now (src/waiting.js). Of the people who arrived in the chosen
+    // years, like every count on the page (16.12.2026: the click opens the People list, which is scoped the same way)
+    waiting: await waitingCounts(db, { peopleSql: PP(p), where: ARR, params: A }),
     surveys: await surveyReport(db),   // the two surveys (src/surveys.js): counts, average ease, the newest written answers
 
     // Said out loud rather than shown as an empty column. A KPI meeting must know
