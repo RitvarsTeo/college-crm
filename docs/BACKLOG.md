@@ -57,6 +57,15 @@ read-back of old mail.
 | HIS PICK 17.12: a one-off pass closes the 77 with the same History line, after a backup of only the touched rows (tc_task_backups): admin GET /api/admin/tc-followups = the plan + hash, POST { hash } = exactly that plan; the 5 become "Answer them" due the day of the pass | BUILT - MASTER runs it after the release |
 | Training Centre phone calls into Intake: how TC numbers could reach Intake (read only, report) | SAID |
 
+## 17.12.2026 - Training Centre: client work first (HIS ASK), the Academy look on every division (HIS PICK), real overdue (HIS RULE)
+
+| What | Status |
+|---|---|
+| HIS ASK 17.12: "i want the exhibitions hiden for now from tc side. lets make a crd of tc divison first. and of course client work. so its communication with b2c and b2b. in b2b main point will be the send out mechanism that will help also the outreach project." Exhibitions are hidden on the Training Centre side for now (TC Home "Next exhibition", Plan > Season Exhibitions lane and its page), not deleted | SAID - picture first |
+| A CRD part for the Training Centre first: client work = communication with B2C and B2B; in B2B the core is the send-out mechanism (sending to many companies from Intake), which also serves the TC outreach project | SAID - picture first (A/B on the real screen) |
+| HIS PICK 17.12 "all intake divisions receive the improved UI of academy": Training Centre and Energy get everything the Academy has: (1) the contact and company card in the Academy person-card style (releases 254/255: chips under the name, stage steps, Details in headed sections with grey bands and bold data-blue values, History "Latest" box with Go to it, the shorter phone layout); (2) Reports / Home numbers open the people or companies behind them (as Academy 253); (3) the same menu look; (4) anything else the Academy has that they lack (listed with the pictures) | DECIDED - pictures first (real TC data, desktop + phone, light + dark, Academy beside it) |
+| HIS RULE 17.12 (every division, priority 1): an overdue item in Intake is really overdue; when the correspondence on any channel shows it is done, it closes by itself. Training Centre overdue / Plan items checked read-only: A really overdue, B done in reality but missed (source and why), C unclear | DECIDED - TC check first |
+
 ## 16.12.2026 - Grand Opening: last round of the lists (HIS PICK)
 
 | What | Status |
