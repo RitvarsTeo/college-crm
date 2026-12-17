@@ -40,7 +40,7 @@ test("the pull's own down state: shown with its day and error, apart from the pu
     .run(JSON.stringify({ error: 'PBX request failed: fetch failed (UND_ERR_CONNECT_TIMEOUT)' }));
   const w = await phoneWatch(db, { now: new Date('2026-12-17T09:00:00Z') });
   assert.equal(w.push.silent, false, 'pushes fine');
-  assert.deepEqual({ ...w.pull }, { down: true, since: '2026-11-13T07:46:41.573Z', error: 'PBX request failed: fetch failed (UND_ERR_CONNECT_TIMEOUT)', lastTry: '2026-12-17T09:00:00Z' });
+  assert.deepEqual({ ...w.pull }, { down: true, since: '2026-11-13T07:46:41.573Z', error: 'PBX request failed: fetch failed (UND_ERR_CONNECT_TIMEOUT)', lastTry: '2026-12-17T09:00:00Z', relayAt: null, relayFresh: false });
 });
 
 test('one email to the admins per silence; cancelled if the pushes come back before it is sent', async () => {

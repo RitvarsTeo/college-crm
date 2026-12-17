@@ -57,7 +57,7 @@ import { signInFirst, withReturnScript } from './signinfirst.js';
 import { bootstrapIfAuthOn } from './bootstrap.js';
 import * as channeladmin from './channeladmin.js';
 import { todayStart, tomorrowStart, localDate, localMidnight } from './bizday.js';
-import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards, sisContradiction } from './sync.js';
+import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards, sisContradiction, relayStart, relayCalls } from './sync.js';
 import { foldContractStage, foldSisOnlyApplication } from './stagefold.js';
 import { redateSisAdmissions } from './sisdates.js';
 import { programmeNamesRepair } from './programmes.js';
@@ -532,6 +532,7 @@ function openBeforeSignIn(pathname) {
   if (inbound && channelDef(inbound[1]) && acceptsWebhook(inbound[1])) return true;
   if (pathname === '/api/intake/application') return true;   // its own secret header is its auth
   if (pathname === '/api/inbound/phone-event') return true;   // PHONE_EVENT_SECRET is its auth (Q6)
+  if (pathname === '/api/inbound/pbx-relay') return true;     // PBX_RELAY_SECRET is its auth (the office PC relay, 17.12.2026)
   if (pathname === '/api/inbound/whatsapp-tc') return true;   // WHATSAPP_FORWARD_SECRET + TeleGroup's address (patch 165)
   return false;
 }
@@ -831,6 +832,17 @@ const ADMINS = CONFIG.admins || [];
 const USERS = CONFIG.users || [];
 const USER_NAMES = USERS.map((u) => u.name);
 const isAdmin = (who) => ADMINS.includes(String(who || ''));
+// The office PC relay's gate (17.12.2026): PBX_RELAY_SECRET as "Bearer <secret>", constant time; missing = refused (503).
+const PBX_RELAY_SECRET_ENV = 'PBX_RELAY_SECRET';
+function authoriseRelay(headerValue, env = process.env) {
+  const secret = env[PBX_RELAY_SECRET_ENV];
+  if (!secret) return { ok: false, status: 503, error: 'the relay is not configured here' };
+  const given = String(headerValue || '');
+  if (!given.startsWith('Bearer ')) return { ok: false, status: 401, error: 'Unauthorized' };
+  const a = crypto.createHash('sha256').update(given.slice(7)).digest();
+  const b = crypto.createHash('sha256').update(secret).digest();
+  return crypto.timingSafeEqual(a, b) ? { ok: true } : { ok: false, status: 401, error: 'Unauthorized' };
+}
 // A refused phone event (17.12.2026): one console line with the status and the reason, then the answer's body. Never the
 // token, a number or a name.
 function phoneRefused(status, error, extra = {}) {
@@ -1753,6 +1765,22 @@ const handleRequest = async (req, res) => {
         refused(500, 'the event could not be stored');
         throw err;
       }
+    }
+    // THE OFFICE PC RELAY (HIS PICK 17.12.2026, src/sync.js relayCalls): a scheduled task on a PC in Latvia reads the phone
+    // system's call list (Vercel cannot reach it since 13.11) and posts the calls here. Its own secret as a bearer token,
+    // compared in constant time; no secret configured = everything refused. GET says where to start; POST stores a piece.
+    // Never logs a number, a name or the secret.
+    if (p === '/api/inbound/pbx-relay') {
+      const gate = authoriseRelay(req.headers.authorization);
+      if (!gate.ok) return json(res, gate.status, { error: gate.error });
+      if (req.method === 'GET') return json(res, 200, { ok: true, ...(await relayStart(db)) });
+      if (req.method !== 'POST') return json(res, 405, { error: 'GET or POST' });
+      let b;
+      try { b = JSON.parse(await rawText(req, 4 * 1024 * 1024) || '{}'); } catch { return json(res, 400, { error: 'the body is not JSON' }); }
+      const r = await relayCalls(db, { calls: b.calls, from: b.from, to: b.to });
+      if (!r.ok) return json(res, r.status || 400, { error: r.error });
+      console.log(JSON.stringify({ pbx_relay: true, from: r.from, to: r.to, fetched: r.fetched, kept: r.kept, logged: r.logged }));
+      return json(res, 200, r);
     }
     // THE TRAINING CENTRE WHATSAPP, FORWARDED BY TELEGROUP (23.11.2026, patch 165, src/tcwhatsapp.js): ?token= with its OWN secret
     // (WHATSAPP_FORWARD_SECRET) AND TeleGroup's address, the gate first. Training Centre business: never the Academy Inbox.

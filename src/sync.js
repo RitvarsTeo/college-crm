@@ -262,6 +262,77 @@ async function callEventsFromPull(db, r, mode, at) {
   }
 }
 
+// A CALL WITH NO COLLEGE QUEUE IN THE CALL LIST (17.12.2026, config phoneRouting, as src/phoneevent.js directQueue): no
+// queue, or a main-line queue, and its extension is a college line = that line's button. Another division's queue never.
+export function pbxRouteQueue(call) {
+  const r = CONFIG.phoneRouting || {};
+  if (call.queue && !(r.mainLineQueues || []).includes(call.queue)) return null;
+  const button = (r.extensionButton || {})[String(call.destination_num ?? '').trim()];
+  const m = button && (CONFIG.phoneMenu || {})[button];
+  return (m && m.queue) || null;
+}
+
+// THE OFFICE PC RELAY (HIS PICK 17.12.2026): the phone system's call list cannot be reached from Vercel since 13.11
+// (connection timeout), but it can from a PC in Latvia. A scheduled task there reads the list in 15-minute pieces and
+// posts the calls to /api/inbound/pbx-relay (src/server.js, its own secret). They are stored exactly as the pull stores
+// them; the bookmark moves on, the pull's outage ends, and Calls says when the PC last read it.
+export const PBX_RELAY = 'pbx_relay';
+export const RELAY_MAX_CALLS = 5000;
+const RELAY_FRESH_MINUTES = 30;
+export async function relayStart(db, { now = new Date() } = {}) {
+  const nowMs = now.getTime();
+  const get = async (n) => { const r = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(n); const t = r && Date.parse(r.value); return Number.isFinite(t) ? t : NaN; };
+  const mark = await get(PBX_BOOKMARK), down = await get(PBX_DOWN);
+  const base = Math.min(...[mark, down].filter(Number.isFinite), nowMs - CATCH_UP_HOURS * 3600000);
+  const from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, base - OVERLAP_MINUTES * 60000);
+  return { from: new Date(from).toISOString(), to: now.toISOString(), windowMinutes: WINDOW_MINUTES };
+}
+export async function relayCalls(db, { calls, from, to, now = new Date(), env = process.env } = {}) {
+  const at = now.toISOString();
+  const mode = await channelMode(db, 'phone', env);
+  if (mode === 'off') return { ok: false, status: 409, error: 'the phone channel is off' };
+  if (!Array.isArray(calls)) return { ok: false, status: 400, error: 'calls must be a list' };
+  if (calls.length > RELAY_MAX_CALLS) return { ok: false, status: 413, error: `at most ${RELAY_MAX_CALLS} calls at a time` };
+  const fromMs = Date.parse(from), toMs = Date.parse(to);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs || toMs > now.getTime() + 5 * 60000) {
+    return { ok: false, status: 400, error: 'from and to must be times, from before to, to not in the future' };
+  }
+  // the pull's outage ends with the first relay that reaches the list. A down mark newer than the last relay is only the
+  // Vercel pull failing again behind a working relay: removed, never turned into an outage window.
+  const prev = await db.prepare('SELECT ran_at FROM sync_state WHERE name = ?').get(PBX_RELAY);
+  const prevMs = prev ? Date.parse(prev.ran_at) : NaN;
+  const downRow = await db.prepare('SELECT value, ran_at FROM sync_state WHERE name = ?').get(PBX_DOWN);
+  const downMs = downRow ? Date.parse(downRow.value) : NaN;
+  const downSeenMs = downRow ? Date.parse(downRow.ran_at) : NaN;   // when the failure was noted, not the bookmark it keeps
+  if (Number.isFinite(downMs)) {
+    if (!(downSeenMs >= prevMs) && now.getTime() - downMs >= OUTAGE_MIN_MINUTES * 60000) {
+      await saveState(db, PBX_OUTAGE, `${new Date(downMs).toISOString()}|${at}`, { minutes: Math.round((now.getTime() - downMs) / 60000), endedAt: at, endedBy: 'office PC relay' }, at);
+    }
+    await db.prepare('DELETE FROM sync_state WHERE name = ?').run(PBX_DOWN);
+  }
+  const outRow = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_OUTAGE);
+  let outage = null;
+  if (outRow && outRow.value) { const [f, t] = String(outRow.value).split('|').map((x) => Date.parse(x)); if (Number.isFinite(f) && Number.isFinite(t)) outage = { from: f, to: t }; }
+  const { rows, skipped, destinations } = rowsFrom(calls, undefined, { routeQueue: pbxRouteQueue });
+  const out = { logged: 0, inbox: 0, again: 0, filtered: 0, seen: 0, noNumber: 0, callBack: 0 };
+  for (const r of rows) {
+    const t = Date.parse(r.created_at);
+    await storeCall(db, r, mode, at, out, { historyOnly: Boolean(outage) && t >= outage.from && t < outage.to });
+  }
+  const mark = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_BOOKMARK);
+  const markMs = mark ? Date.parse(mark.value) : NaN;
+  if (!(markMs >= toMs)) await saveState(db, PBX_BOOKMARK, new Date(toMs).toISOString(), { by: 'office PC relay' }, at);
+  const detail = { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), fetched: calls.length, kept: rows.length, skipped, destinations, ...out };
+  await saveState(db, PBX_RELAY, at, detail, at);
+  return { ok: true, ...detail, next: new Date(Math.max(toMs, Number.isFinite(markMs) ? markMs : 0)).toISOString() };
+}
+export async function relayState(db, { now = new Date() } = {}) {
+  const r = await db.prepare('SELECT ran_at, detail FROM sync_state WHERE name = ?').get(PBX_RELAY);
+  if (!r) return null;
+  const at = Date.parse(r.ran_at);
+  return { at: r.ran_at, fresh: Number.isFinite(at) && now.getTime() - at <= RELAY_FRESH_MINUTES * 60000 };
+}
+
 export async function syncPbx(db, { now = new Date(), minutes = WINDOW_MINUTES,
   env = process.env, fetchImpl = fetch, budgetMs = RUN_BUDGET_MS, clock = () => Date.now() } = {}) {
   const at = now.toISOString();
@@ -316,7 +387,7 @@ export async function syncPbx(db, { now = new Date(), minutes = WINDOW_MINUTES,
     }
     safeUrl = got.safeUrl;
     await recovered();   // the PBX answered: an outage ends here, before any call of this piece is stored
-    const { rows, skipped: sk, destinations: ds } = rowsFrom(got.calls);
+    const { rows, skipped: sk, destinations: ds } = rowsFrom(got.calls, undefined, { routeQueue: pbxRouteQueue });
     for (const k of Object.keys(skipped)) skipped[k] += sk[k] || 0;
     for (const [d, n] of Object.entries(ds || {})) destinations[d] = (destinations[d] || 0) + n;
     for (const c of got.calls) if (c && typeof c === 'object') for (const k of Object.keys(c)) fields.add(String(k).slice(0, 40));

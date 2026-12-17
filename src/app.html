@@ -4714,6 +4714,7 @@ function cPhoneWatchBar(W, where) {
     const why = /CONNECT_TIMEOUT|timed out/i.test(W.pull.error || '') ? 'the connection times out' : 'it does not answer';
     lines.push(`<p><b>The phone system's call list</b> (the safety net that fills gaps) cannot be read since ${esc(fmtDate(W.pull.since))}: ${esc(why)}. When it can, Intake reads it again from that day.</p>`);
   }
+  if (where === 'calls' && W && W.pull && W.pull.relayFresh) lines.push(`<p><b>The phone system's call list</b> was read by the office computer at ${esc(fmtDateTime(W.pull.relayAt))}.</p>`);
   return lines.length ? `<div class="c-pwatch" role="status">${lines.join('')}</div>` : '';
 }
 

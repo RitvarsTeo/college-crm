@@ -24,6 +24,7 @@ HIS WORD 17.12.2026: "release all when calls fix is ready". One train on product
 | Set-aside events say whether their operator answers college calls (yes/no) | BUILT |
 | Calls fix: since 17.12 06:47 UTC college calls name no college queue. A call that rings a college extension (directly or through the main line Q-NOVIKONTAS) is an Academy call on that line's button (202 Admission = 1, 206 Student communication = 2, 203 and the shared mobile = 3, config phoneRouting); another division's call never is | BUILT |
 | Phone watch alarm and the pull's own down state | BUILT |
+| HIS PICK 17.12 office PC relay: a scheduled task on a PC in Latvia reads the phone system's call list every 15 min (Mon-Fri 07:30-18:00) and posts it to Intake (/api/inbound/pbx-relay, its own secret PBX_RELAY_SECRET, fails closed); stored as the pull stores it, direct calls by extension too; Calls says when the PC last read it (tools/pc-relay) | BUILT |
 | Overdue fixes F1-F5, F7 | BUILT |
 | Agent step 4 document reminders + his icon picks | BUILT |
 

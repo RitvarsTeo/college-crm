@@ -52,6 +52,7 @@ export function workMinutesBetween(fromIso, toIso, off = holidays()) {
 }
 
 /** The watch, read only: { push: { lastAt, workMinutes, silent }, pull: { down, since, error, lastTry } }. */
+export const RELAY_FRESH_MINUTES = 30;
 export async function phoneWatch(db, { now = new Date() } = {}) {
   const last = await db.prepare("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'").get();
   const lastAt = last && last.t ? last.t : null;
@@ -59,9 +60,15 @@ export async function phoneWatch(db, { now = new Date() } = {}) {
   const down = await db.prepare('SELECT value, ran_at, detail FROM sync_state WHERE name = ?').get(PBX_DOWN);
   let error = null;
   try { error = down && down.detail ? (JSON.parse(down.detail).error || null) : null; } catch { error = null; }
+  // the office PC relay (his pick 17.12.2026, src/sync.js relayCalls): a relay in the last 30 minutes means the call list
+  // IS being read, whatever the Vercel pull says
+  const relay = await db.prepare("SELECT ran_at FROM sync_state WHERE name = 'pbx_relay'").get();
+  const relayAt = relay && relay.ran_at ? relay.ran_at : null;
+  const relayFresh = Boolean(relayAt) && now.getTime() - Date.parse(relayAt) <= RELAY_FRESH_MINUTES * 60000;
   return {
     push: { lastAt, workMinutes, silent: Boolean(lastAt) && workMinutes >= SILENT_WORK_MINUTES },
-    pull: { down: Boolean(down && down.value), since: down ? down.value : null, error, lastTry: down ? down.ran_at : null },
+    pull: { down: Boolean(down && down.value) && !relayFresh, since: down ? down.value : null, error, lastTry: down ? down.ran_at : null,
+      relayAt, relayFresh },
   };
 }
 
