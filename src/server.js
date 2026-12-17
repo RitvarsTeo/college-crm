@@ -25,6 +25,7 @@ import { readScreenshot, readKind, readBody, readPath, saveFeedback, listFeedbac
 import { findMatches as matchPeople, duplicateCheck, onePersonFor } from './identity.js';
 import { lifecycleOf, sisProgress, sisProgressByPerson, SIS_HOLDS_SQL, SIS_DRAFT_SQL, SIS_DRAFT_REACH_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { firstLook } from './sisfirstlook.js';
+import { knowledgeLook, knowledgeHeld, sisDocumentsOf } from './knowledge.js';
 import { redactSis, fetchWebStats, WEB_RANGES } from '../lib/sis.js';
 import { applicationFunnel } from './applications.js';
 import { sisLiveCheck } from './sischeck.js';
@@ -1042,6 +1043,9 @@ async function personRow(id, viewer) {
   p.lifecycle = await lifecycleOf(db, id);   // dated facts from the SIS; never a stage
   try { p.sis = sisProgress(await db.prepare('SELECT status, changed_at FROM sis_applicants WHERE person_id = ?').all(id)); }
   catch { p.sis = null; }                    // a database without the SIS tables yet
+  // THE SIS DOCUMENT CHECKLIST (Agent step 2, 17.12.2026): per linked application its documents, label + state only
+  try { p.sisDocuments = sisDocumentsOf(await db.prepare('SELECT documents, documents_changed_at, changed_at FROM sis_applicants WHERE person_id = ? AND documents IS NOT NULL').all(id)); }
+  catch { p.sisDocuments = null; }
   // a draft in the SIS (26.10.2026): the same rule as every list and count
   try { Object.assign(p, await db.prepare(`SELECT CASE WHEN ${SIS_DRAFT_SQL} THEN 1 ELSE 0 END AS sis_draft, ${SIS_DRAFT_REACH_SQL}
     FROM people pe WHERE pe.id = ?`).get(id)); }
@@ -1725,6 +1729,18 @@ const handleRequest = async (req, res) => {
       if (!(await adminOf(req))) return refuseNotAdmin(res);
       try { return json(res, 200, { ok: true, ...(await firstLook()) }); } catch (err) {
         return json(res, 200, { ok: false, status: err && err.status || null,
+          error: redactSis(err && err.message ? err.message : 'the SIS call failed', process.env.SIS_API_TOKEN) });
+      }
+    }
+
+    // THE SIS KNOWLEDGE FEED, LOOKED AT (Agent step 1, 17.12.2026): one read-only GET to the SIS with the token, answered
+    // as counts, topics, sources, languages and the version, plus what Intake holds now. Never a title, a text or the token.
+    if (req.method === 'GET' && p === '/api/admin/sis/knowledge-look') {
+      if (!(await adminOf(req))) return refuseNotAdmin(res);
+      let held = null;
+      try { held = await knowledgeHeld(db); } catch { held = null; }
+      try { return json(res, 200, { ok: true, ...(await knowledgeLook()), held }); } catch (err) {
+        return json(res, 200, { ok: false, status: err && err.status || null, held,
           error: redactSis(err && err.message ? err.message : 'the SIS call failed', process.env.SIS_API_TOKEN) });
       }
     }

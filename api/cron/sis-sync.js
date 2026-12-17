@@ -1,4 +1,5 @@
-// Vercel Cron target, every 5 minutes: what changed in the SIS since the last run.
+// Vercel Cron target, once a day (05:00 UTC): the FULL SIS run (every unlinked person tried again, the catch-ups, the
+// purge) and the knowledge feed (src/knowledge.js, Agent step 1). The 5-minute poll is api/cron/sis-poll.js.
 // What happens to each applicant is in src/sync.js: one matching person moves on
 // by themselves, anybody else goes to the Inbox.
 //
@@ -10,6 +11,7 @@ import { authoriseCron, sendJson } from '../../lib/pbx.js';
 import { redactSis } from '../../lib/sis.js';
 import { cronDb } from '../../src/crondb.js';
 import { syncSis } from '../../src/sync.js';
+import { syncKnowledge } from '../../src/knowledge.js';
 
 export default async function handler(req, res) {
   const method = req.method || 'GET';
@@ -30,6 +32,12 @@ export default async function handler(req, res) {
     if (result.ran) {
       console.log(`[sis] since ${result.since || 'the start'}: fetched ${result.fetched}, stored ${result.stored}, `
         + `linked ${result.linked}, moved ${result.moved}, inbox ${result.inbox}`);
+    }
+    // the knowledge feed: its own try, so a knowledge failure never hides the applicant run's result
+    if (result.ran) {
+      try { result.knowledge = await syncKnowledge(db); } catch (err) {
+        result.knowledge = { ok: false, error: redactSis(err && err.message ? err.message : 'knowledge sync failed', process.env.SIS_API_TOKEN) };
+      }
     }
     sendJson(res, 200, result);
   } catch (err) {

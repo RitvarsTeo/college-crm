@@ -484,10 +484,27 @@ CREATE TABLE IF NOT EXISTS sis_applicants (
   submitted_at TEXT,
   changed_at TEXT NOT NULL,
   admitted_on TEXT,              -- the SIS's own admission/matriculation date, if it ever sends one
+  documents TEXT,                -- the document checklist as JSON [{kind,label,state}] (17.12.2026); null = none sent
+  documents_changed_at TEXT,     -- when an upload, a review or an ask on that application last moved
   person_id TEXT,                -- the CRM person, once linked
   inbound_id INTEGER,            -- the Inbox item raised while nobody was linked
   synced_at TEXT NOT NULL,
   PRIMARY KEY (reference, application_id)
+);
+
+-- THE SIS KNOWLEDGE FEED (17.12.2026, the SIS team's intake-agent.md): what the SIS assistant answers an applicant from,
+-- English and Latvian. Replaced item by item when its version moves; an id that disappears is deleted. The SIS is the
+-- only source of these facts: nothing here is typed in Intake.
+CREATE TABLE IF NOT EXISTS sis_knowledge (
+  id TEXT PRIMARY KEY,
+  source TEXT,
+  topic TEXT,
+  title_en TEXT,
+  title_lv TEXT,
+  text_en TEXT,
+  text_lv TEXT,
+  version TEXT NOT NULL,
+  synced_at TEXT NOT NULL
 );
 
 -- Where each poller got to, so the next run asks only for what changed.
@@ -1446,6 +1463,8 @@ const ADDED_COLUMNS = [
   ['inbound', 'consent', 'TEXT'],
   ['people', 'closed_tag', 'TEXT'],     // 02.10.2026, cold | reject: production's people table predates it
   ['sis_applicants', 'admitted_on', 'TEXT'],   // 06.10.2026, the SIS's own admission date (src/sisdates.js)
+  ['sis_applicants', 'documents', 'TEXT'],     // 17.12.2026, the SIS document checklist (lib/sis.js documentsOf)
+  ['sis_applicants', 'documents_changed_at', 'TEXT'],
   ['inbound', 'first_reply_at', 'TEXT'],       // 07.10.2026, first-reply time: the first sent email in the thread
   ['inbound', 'reply_checked_at', 'TEXT'],     // 07.10.2026, when the thread was last read for it
   ['pbx_calls', 'duration_sec', 'INTEGER'],    // 14.10.2026, the call's length in seconds (lib/pbx.js toSeconds)

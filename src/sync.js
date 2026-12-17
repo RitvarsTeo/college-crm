@@ -1153,15 +1153,16 @@ async function storeSisRow(db, raw, at, stats) {
     .get(r.reference, r.application_id);
   if (old && old.changed_at >= r.changed_at) return false;
   await db.prepare(`INSERT INTO sis_applicants (reference, application_id, given_name, family_name, email,
-    phone, programme_code, status, registered_at, submitted_at, changed_at, admitted_on, synced_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+    phone, programme_code, status, registered_at, submitted_at, changed_at, admitted_on, documents, documents_changed_at, synced_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT (reference, application_id) DO UPDATE SET given_name = excluded.given_name,
     family_name = excluded.family_name, email = excluded.email, phone = excluded.phone,
     programme_code = excluded.programme_code, status = excluded.status,
     registered_at = excluded.registered_at, submitted_at = excluded.submitted_at,
-    changed_at = excluded.changed_at, admitted_on = excluded.admitted_on, synced_at = excluded.synced_at`).run(
+    changed_at = excluded.changed_at, admitted_on = excluded.admitted_on, documents = excluded.documents,
+    documents_changed_at = excluded.documents_changed_at, synced_at = excluded.synced_at`).run(
     r.reference, r.application_id, r.given_name, r.family_name, r.email, r.phone, r.programme_code,
-    r.status, r.registered_at, r.submitted_at, r.changed_at, r.admitted_on || null, at);
+    r.status, r.registered_at, r.submitted_at, r.changed_at, r.admitted_on || null, r.documents ?? null, r.documents_changed_at ?? null, at);
   stats.stored++;
   // notifications to Admissions (his pick 07.12.2026): a new submitted application, a withdrawal. Kept on the run and
   // queued after the record is placed, so the email can open the person (src/notify.js)
@@ -1249,7 +1250,11 @@ export async function sisCatchUp(db, at, stats = {}) {
   }
 }
 
-export async function syncSis(db, { now = new Date(), env = process.env, fetchImpl = fetch } = {}) {
+// THE 5-MINUTE POLL (17.12.2026, Agent step 2; the SIS team's intake-agent.md: no webhooks, poll updatedSince every 5
+// minutes). light: true = only what changed since the bookmark is stored and placed; the catch-ups that read every
+// unlinked SIS person, the closed-stage and answered-question checks and the purge stay in the daily full run (05:00 UTC),
+// so 288 runs a day cost one bookmark read and the changed rows, nothing more (the Supabase egress quota).
+export async function syncSis(db, { now = new Date(), env = process.env, fetchImpl = fetch, light = false } = {}) {
   const at = now.toISOString();
   const mode = await channelMode(db, 'sis', env);
   if (mode === 'off') return { ok: true, ran: false, channel: 'sis', why: 'the SIS channel is off' };
@@ -1272,19 +1277,22 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
 
   // Every SIS person still unlinked is tried again, not only the ones that changed:
   // the Inbox item raised for them may have been confirmed since the last run.
-  const open = await db.prepare(`SELECT reference, MAX(inbound_id) inbound_id FROM sis_applicants
+  const open = light ? [] : await db.prepare(`SELECT reference, MAX(inbound_id) inbound_id FROM sis_applicants
     WHERE person_id IS NULL GROUP BY reference`).all();
   const refs = new Set([...touched, ...open.map((o) => o.reference)]);
 
   for (const reference of refs) await placeSisReference(db, reference, { at, mode, stats });
-  await sisCatchUp(db, at, stats);
-  // an answered question left open (15.12.2026, his pick "Fix auto-close"): closed once a day, as of our edu@ reply
-  stats.answeredClosed = await catchUpAnswered(db, { at });
+  if (!light) {
+    await sisCatchUp(db, at, stats);
+    // an answered question left open (15.12.2026, his pick "Fix auto-close"): closed once a day, as of our edu@ reply
+    stats.answeredClosed = await catchUpAnswered(db, { at });
+  }
   try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS events not queued'); }
 
-  // Only a complete run moves the bookmark; an incomplete one asks again next time.
+  // Only a complete run moves the bookmark; an incomplete one asks again next time. A light run that found nothing
+  // writes nothing (the bookmark is unchanged).
   const value = got.complete ? newest : since;
-  await saveState(db, 'sis', value, stats, at);
-  const purged = await purgeOld(db, 'sis_applicants', 'changed_at', now);
-  return { ok: true, ran: true, channel: 'sis', mode, since, next: value, complete: got.complete, ...stats, purged };
+  if (!light || got.applicants.length) await saveState(db, 'sis', value, stats, at);
+  const purged = light ? 0 : await purgeOld(db, 'sis_applicants', 'changed_at', now);
+  return { ok: true, ran: true, channel: 'sis', mode, light, since, next: value, complete: got.complete, ...stats, purged };
 }

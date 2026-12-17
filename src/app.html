@@ -2478,6 +2478,15 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-step.now{color:var(--ink);font-weight:700} html.ui-c .c-step.now .c-step-dot{background:var(--c-sis);border-color:var(--c-sis);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb, var(--c-sis) 22%, transparent)}
   html.ui-c .c-step-line{flex:1;min-width:18px;height:2px;background:var(--rule);margin-bottom:22px} html.ui-c .c-step-line.on{background:var(--ink)}
   html.ui-c .c-step-end{margin-left:18px;padding-left:18px;border-left:1px dashed var(--rule)} html.ui-c .c-step-end .c-step-dot{border-style:dashed}
+  html.ui-c .c-pdocs{padding:12px 16px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2)}
+  html.ui-c .c-pdocs-h{font-size:13px;color:var(--t2);margin-bottom:8px} html.ui-c .c-pdocs-h b{color:var(--ink);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px} html.ui-c .c-pdocs-h span{color:var(--c-sis);font-weight:700}
+  html.ui-c .c-pdocs-list{display:flex;flex-wrap:wrap;gap:6px}
+  html.ui-c .c-doc{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--rule);font-size:13px;color:var(--ink)} html.ui-c .c-doc small{color:var(--t3);font-size:11.5px}
+  html.ui-c .c-doc i{font-style:normal;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700}
+  html.ui-c .c-doc-missing{border-style:dashed;color:var(--t2)} html.ui-c .c-doc-missing i{border:1.5px dashed var(--rule)}
+  html.ui-c .c-doc-received{border-color:var(--c-sis)} html.ui-c .c-doc-received i{color:var(--c-sis)}
+  html.ui-c .c-doc-accepted{background:var(--c-sunk)} html.ui-c .c-doc-accepted i{background:var(--c-ok);color:#fff}
+  html.ui-c .c-doc-again{border-color:var(--c-warn)} html.ui-c .c-doc-again i{background:var(--c-warn);color:var(--ink)}
   /* his pick 17.12.2026 B: a grey band behind each section heading, labels light grey, values bold in data blue */
   html.ui-c .c-fsec{padding:0 16px 6px;border-top:1px solid var(--rule2)} html.ui-c .c-facts h3 + .c-fsec{border-top:0}
   html.ui-c .c-fsec h4{margin:0 -16px 6px;padding:7px 16px;background:var(--c-sunk);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
@@ -7393,6 +7402,20 @@ function cPersonChips(p, contact) {
   return `<div class="c-pchips"><span class="c-pchip c-pchip-stage">${esc(cStage(p.status))}</span>${p.sis && p.sis.label ? `<span class="c-pchip c-pchip-sis" title="From the SIS"><i></i>SIS: ${esc(p.sis.label)}</span>` : ''}${w && C_WAIT_LABEL[w] ? `<span class="c-pchip c-pchip-wait">${esc(C_WAIT_LABEL[w])}</span>` : ''}<span class="c-pchip">${esc(p.programme || 'programme not said')}${p.study_form ? ` <small>· ${esc(p.study_form)}</small>` : ''}</span></div>${contact ? '' : '<p class="c-gap c-pnocontact">no email or phone recorded</p>'}`;
 }
 // The existing stages only, in their own order; the closed stage is the end state at the side, never a step on the path.
+// THE SIS DOCUMENT CHECKLIST (Agent step 2, his pick 17.12.2026): one chip per document the applicant is asked for, its
+// label and where it stands, read from the SIS every 5 minutes. The medical certificate only ever says not in yet or
+// received (the SIS keeps the rest). No checklist from the SIS = nothing drawn.
+const C_DOC_STATE = { missing: ['not in yet', 'c-doc-missing'], received: ['received', 'c-doc-received'],
+  accepted: ['accepted', 'c-doc-accepted'], requested_again: ['asked again', 'c-doc-again'] };
+function cSisDocs(p) {
+  const d = p.sisDocuments;
+  if (!d || !Array.isArray(d.items) || !d.items.length) return '';
+  const inN = d.items.filter((x) => x.state === 'received' || x.state === 'accepted').length;
+  return `<div class="c-pdocs" role="group" aria-label="Documents from the SIS"><div class="c-pdocs-h"><b>Documents</b> <span>${inN} of ${d.items.length} in</span>${d.changedAt ? ` <small>· changed ${esc(fmtDate(d.changedAt))}</small>` : ''}</div><div class="c-pdocs-list">${d.items.map((x) => {
+    const [word, cls] = C_DOC_STATE[x.state] || [x.state, 'c-doc-missing'];
+    return `<span class="c-doc ${cls}"><i aria-hidden="true">${x.state === 'accepted' ? '✓' : x.state === 'received' ? '●' : x.state === 'requested_again' ? '!' : ''}</i>${esc(x.label)} <small>${esc(word)}</small></span>`;
+  }).join('')}</div></div>`;
+}
 function cStageSteps(p) {
   const roles = CFG.stageRoles || {};
   const path = (CFG.stages || []).filter((s) => s.id !== roles.closed);
@@ -7518,7 +7541,7 @@ async function viewPersonC(id) {
     <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1>${cPersonChips(p, contact)}</div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
     <div class="c-pgrid">
       <div class="c-pmain">
-        ${cStageSteps(p)}${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
+        ${cStageSteps(p)}${cSisDocs(p)}${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${cHistLatest(C_ONE_NEWEST_FIRST ? tl[0] : tl[tl.length - 1], p)}

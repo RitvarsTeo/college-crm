@@ -403,6 +403,7 @@ test('both poller routes exist and bundle what they need; the schedule waits for
   // once a day is what Hobby allows (08:00 Riga); it also gives the Vercel Cron Jobs page a Run button that
   // sends CRON_SECRET itself, so a run by hand never needs the secret typed anywhere
   assert.deepEqual(vercel.crons, [{ path: '/api/cron/sis-sync', schedule: '0 5 * * *' },
+    { path: '/api/cron/sis-poll', schedule: '*/5 * * * *' },   // Agent step 2 (17.12.2026): the SIS's changes, light run, every 5 minutes
     { path: '/api/cron/pbx-calls', schedule: '* 5-15 * * *' },     // Q92 every minute; 08:00-17:00 Latvian time only (29.10.2026)
     { path: '/api/cron/gmail-poll', schedule: '*/10 5-15 * * *' },   // C3, 30.09.2026; every 10 minutes, 08:00-17:00 Latvian time (29.10.2026)
     // patch 182 (24.11.2026): training@ only, out of hours, only while it is catching up (test/tc_mail_catchup_hours_2026_11_24)
