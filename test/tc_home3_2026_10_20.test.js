@@ -174,7 +174,7 @@ test('the screens: the menu, Home in the Academy Home\'s parts, nothing reads as
   assert.ok(order.every((n) => n >= 0));
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'Home, Plan, Clients, Help center (the compact menu, the owner\'s pick B 28.10.2026)');
   assert.doesNotMatch(nav, />My week<|>Season<|>Client book<|>Grand Opening<|>Companies</, 'those are tabs on the pages now');
-  assert.match(fn('function tcInstallNav('), /const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function';/, 'lane TC-WEEK 3\'s screens show once they exist');
+  assert.match(fn('function tcInstallNav('), /const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function' && TC_SEASON_SHOWN;/, 'lane TC-WEEK 3\'s screens show once they exist (Season hidden for now, his ask 17.12.2026)');
   const route = fn('async function tcRoute(');
   assert.match(route, /place === 'book'\) await viewTcBook\(\)/);
   assert.match(route, /place === 'week' && typeof viewTcWeek === 'function'/);

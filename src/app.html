@@ -12848,7 +12848,7 @@ function tcInstallNav() {
   if (!after) return;
   // THE COMPACT MENU (the owner's pick B, 28.10.2026: "this is too long of a list"): Home, Plan (My week · Season · Grand
   // Opening as tabs), Clients (Companies · Client book as tabs), Help center. Every page stays where it was underneath.
-  const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function';
+  const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function' && TC_SEASON_SHOWN;
   after.insertAdjacentHTML('afterend', `<div class="cnav tcnav" role="navigation" aria-label="Training Centre">
     <a href="#/tc" data-c="tc-home" title="The year in figures, and your week">${C_ICON.home}<span>Home</span></a>
     <a href="#/tc/inbox" data-c="tc-inbox" title="WhatsApp to the Training Centre, +371 6244 4609 and +371 6739 9999">${C_ICON.inbox || C_ICON.home}<span>Inbox</span><span class="pill" id="tcInboxN" hidden></span></a>
@@ -12876,7 +12876,7 @@ const TC_DOOR_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 3
 // Companies · Client book. One strip at the top of the page, put back whenever the page redraws itself.
 let T_TABS = '', T_GO_ON = false, T_GO_MINE = false;
 function tcPageTabs(place) {
-  const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function';
+  const week = typeof viewTcWeek === 'function', season = typeof viewTcSeason === 'function' && TC_SEASON_SHOWN;
   // his words 23.11.2026 (patch 164): "grand opening should be the first tab!" and "my grand opening list needs to be the default page
   // that opens when clicked grand opening!" (an account without a list gets the overview)
   const plan = [...(T_GO_ON ? [[T_GO_MINE ? '#/tc/mylist' : '#/tc/go', 'go', 'Grand Opening']] : []), week ? ['#/tc/week', 'week', 'My week'] : ['#/tc/next', 'next', 'Next contacts'], ...(season ? [['#/tc/season', 'season', 'Season']] : [])];
@@ -13062,6 +13062,7 @@ function tcWeekRows(rows) {
 // MY CLIENTS ON HOME (04.11.2026, the owner's pick: "Clients under clients, but Home should have a clear shortcut!"): an account
 // with companies in its charge sees them first on TC Home - the next contact first, the last course, Plan - and All of mine.
 async function tcMyClients() {
+  if (!TC_MY_CLIENTS_SHOWN) return;
   let L; try { L = await api('/api/tc/companies?pic=me&size=6&sort=next&only=1' + (T_DIV ? '&div=' + encodeURIComponent(T_DIV) : '')); } catch (e) { return; }
   const k = document.querySelector('#view .khead');
   if (!L || !Number(L.total) || !k || document.querySelector('.tc-mine-card')) return;
@@ -14313,6 +14314,9 @@ function tcDrawNext() {
 // his ask 17.12.2026: "i want the exhibitions hiden for now from tc side" - Home's Next exhibition, the Season lane, the undated line and the
 // exhibition page are not drawn; the data stays as it is and true brings all of it back. Calendars & gifts stay.
 const TC_EXHIBITIONS_SHOWN = false;
+// his asks 17.12.2026 "hide this also" (on pictures of TC Home's My clients box and of Plan > Season): neither is drawn; the data
+// stays, an old Season link opens My week, and true brings each back. All of mine stays under Clients.
+const TC_SEASON_SHOWN = false, TC_MY_CLIENTS_SHOWN = false;
 const TW_ICON = {
   call: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5 8 7.2 6.6 8.6c.9 1.9 2.4 3.4 4.3 4.3l1.4-1.4 3.7 1.8-.6 2.6c-.2.6-.7 1-1.3 1C8.4 16.9 3.1 11.6 3.1 5.9c0-.6.4-1.1 1-1.3z"/></svg>',
   email: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="m3.5 5.8 6.5 5 6.5-5"/></svg>',
@@ -14521,6 +14525,7 @@ let T_SS = { start: null }, T_SSD = null, T_EVD = null, T_EV_OPEN = {};
 const SS_MONTHS = ['Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'];
 // #/tc/season, #/tc/season/<start year>, #/tc/season/event/<id>, #/tc/season/plans/<year>
 async function viewTcSeason(sub) {
+  if (!TC_SEASON_SHOWN) { location.replace('#/tc/week'); return; }
   const arg = String(location.hash || '').split('/')[4];
   if (sub === 'event') return viewTcEvent(Number(arg));
   if (sub === 'plans') return viewTcPlans(Number(arg));
