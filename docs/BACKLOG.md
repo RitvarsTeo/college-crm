@@ -14,6 +14,19 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 17.12.2026 - Overdue steps close from real events (HIS PICKS F1-F7 after the overdue audit)
+
+| Item | Status |
+|---|---|
+| HIS PICK F1: an SIS submission (submitted, admitted, matriculated) closes the open pre-application steps made before it (Follow up, Call and establish interest, First call, Send the SIS application link, Remind them to apply in SIS); on every SIS placement and once a day for steps already open | BUILT |
+| HIS PICK F4: SIS wins on the 5-minute poll. Checked: the light poll already moves the stage for every SIS row that changed; a stage behind an UNCHANGED row is placed again in the daily 05:00 run (every existing guard kept: forward only, old matriculation, stage set by hand) | BUILT |
+| HIS PICK F2: a two-way email exchange closes a Follow up: they answer our email, or we reply to their message; plus a daily catch-up for open ones (a forward to a colleague does not count) | BUILT |
+| HIS PICK F5: an outgoing call with 60 s or more of talk to one known person = a History line "We called them" and their open call steps made before it close (pushed call events; nothing goes to the incoming pop-ups) | BUILT |
+| HIS PICK F3: a duplicate warning, never an automatic merge: the card names another card with the same email or phone (stage, link); adding past the warning is written in History | BUILT |
+| HIS PICK F7: quiet after our reply: on the due date of the Follow up, a ready follow-up in the edu@ reply box; staff press Send, which closes that Follow up | BUILT |
+| Every automatic close is one History line by Intake with Undo | BUILT |
+| HIS PICK F6 "read their mail + phone": the student office mailbox and phone close the current students' steps by themselves. First: which mailbox and line the Student Coordinator uses and what access is needed from whom | SAID |
+
 ## 16.12.2026 - Grand Opening: last round of the lists (HIS PICK)
 
 | What | Status |

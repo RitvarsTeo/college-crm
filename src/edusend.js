@@ -15,7 +15,7 @@
 import crypto from 'node:crypto';
 import { logEvent, MANUAL } from './history.js';
 import { recordSentMail, ANSWER_STEP } from './intake.js';
-import { afterOurReply } from './mailauto.js';
+import { afterOurReply, FOLLOW_UP } from './mailauto.js';
 import { MAILBOX, oauthClient, tokenUrl, googleCodeOf, withCode, loadGmailRefreshToken, storedGmailScope, apiFor, EDU_SEND_SCOPE } from '../lib/gmail.js';
 
 export const SEND_SCOPE = EDU_SEND_SCOPE;
@@ -108,7 +108,7 @@ export async function closeAnswerStep(db, personId, at) {
  * Send one email from edu@ to the person. Returns { status, error } or { status: 200, ok, ... }.
  * `sender` is injected by the tests (a fake, no network); the route passes none and gets eduSender.
  */
-export async function sendFromEdu(db, personId, { text, by } = {}, { env = process.env, sender = null, at = nowIso() } = {}) {
+export async function sendFromEdu(db, personId, { text, by, followUp = false } = {}, { env = process.env, sender = null, at = nowIso() } = {}) {
   const p = await db.prepare('SELECT id, name, email FROM people WHERE id = ?').get(String(personId || ''));
   if (!p) return { status: 404, error: 'not found' };
   // connected for sending first: off = nothing built, sent or recorded
@@ -144,6 +144,15 @@ export async function sendFromEdu(db, personId, { text, by } = {}, { env = proce
 
   // recorded like synced edu@ mail; the Answer step first, so the automation's "Follow up" can follow
   const closed = await closeAnswerStep(db, p.id, at);
+  // F7 (his pick 17.12.2026): the follow-up went out, so the due Follow up is done; afterOurReply sets the next one
+  if (followUp) {
+    const open = await db.prepare(`SELECT id FROM tasks WHERE person_id = ? AND label = ? AND done_at IS NULL`).all(p.id, FOLLOW_UP);
+    for (const t of open) {
+      await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(at, 'Follow-up sent from edu@', t.id);
+      await logEvent(db, { personId: p.id, kind: 'task', direction: 'note', at, origin: MANUAL, actor: by,
+        subject: `Done: ${FOLLOW_UP}`, body: 'Follow-up email sent from edu@' });
+    }
+  }
   const m = { id: String(sent.id), threadId: sent.threadId || threadId, sentAt: at, fromName: by, to: [to], subject, body, attachments: [] };
   const rec = await recordSentMail(db, m, { at });
   if (!rec.stored && !rec.repeat) {

@@ -28,6 +28,9 @@
 // console's simulated calls.
 
 import { personFor } from './phoneext.js';
+import { onePersonFor } from './identity.js';
+import { logEvent, AUTOMATIC } from './history.js';
+import { closeSteps } from './mailauto.js';
 import crypto from 'node:crypto';
 import { BadInbound } from './inbound.js';
 import { storeCall, closePbxOutageByPush } from './sync.js';
@@ -103,8 +106,14 @@ export function adaptPhoneEvent(raw, { now = new Date() } = {}) {
     const event = TELEGROUP_TYPES[type];
     if (!event) return { ignore: `unknown event type "${type}"` };
     if (!str(raw.uniqueid)) throw new BadInbound('phone-event: no uniqueid, so this event cannot be grouped');
-    if (str(raw.caller_sip)) return { ignore: 'an outgoing call' };
     const x = raw.extraParams && typeof raw.extraParams === 'object' ? raw.extraParams : {};
+    if (str(raw.caller_sip)) {
+      // F5 (his pick 17.12.2026): an OUTGOING call is read only at its end, for the step it answers (outgoingCall below):
+      // caller_* is our agent, destination_num the number we dialled, extraParams.talktime how long we spoke
+      if (type !== 'status_hangup') return { ignore: 'an outgoing call' };
+      return { outgoing: true, callId: String(raw.uniqueid), at: when(raw.date) || now.toISOString(),
+        number: str(raw.destination_num), operator: str(raw.caller_name), talkSec: secs(x.talktime) };
+    }
     return {
       tg: true, type, callId: String(raw.uniqueid), event,
       at: when(raw.date) || now.toISOString(),
@@ -173,6 +182,7 @@ export async function countIgnored(db, { why, queue, type, at }) {
 async function receiveOne(db, raw, { mode, now, later }) {
   const ev = adaptPhoneEvent(raw, { now });
   if (ev.ignore) return { ok: true, ignored: ev.ignore };
+  if (ev.outgoing) return outgoingCall(db, ev, { at: now.toISOString() });
   // only the three college queues are ours
   if (ev.queue && !QUEUES.includes(ev.queue)) return { ok: true, ignored: 'not a college queue', event: ev.event };
   if (ev.tg && !ev.queue) {
@@ -206,6 +216,34 @@ async function receiveOne(db, raw, { mode, now, later }) {
   }
   const done = await work();
   return { ok: true, stored: true, event: ev.event, callId: ev.callId, ...done };
+}
+
+// ------------------------------------------------------- F5: we called them --
+// HIS PICK F5 (17.12.2026, the overdue audit: outgoing calls were never stored, so a step answered by our call stayed
+// open). An outgoing call that ended after 60 s or more of talk, to the number of ONE known person, is a History line
+// ("We called them"), and their open call steps made before the call close as of its end, each with Undo. Shorter calls
+// (no answer, voicemail) change nothing. Stored once per call id. Nothing about the call goes to call_events, so the
+// browser pop-ups and the incoming-call figures stay incoming only.
+export const OUT_MIN_TALK_SEC = 60;
+export const OUT_CALL_STEPS = ['Call back', 'Call and establish interest', 'Answer the question', 'First call',
+  'Call: did they finish the application form?', 'Call: did they start the application form?'];
+export const CALL_OUT = 'call_out';
+export async function outgoingCall(db, ev, { at = new Date().toISOString() } = {}) {
+  if (!(ev.talkSec >= OUT_MIN_TALK_SEC)) return { ok: true, ignored: `an outgoing call under ${OUT_MIN_TALK_SEC} s` };
+  if (!ev.number) return { ok: true, ignored: 'an outgoing call with no number' };
+  const one = await onePersonFor(db, { phone: ev.number });
+  if (!one) return { ok: true, ignored: 'an outgoing call to nobody known (or to more than one person)' };
+  const seen = await db.prepare('SELECT id FROM events WHERE person_id = ? AND field = ? AND new_value = ?').get(one.id, CALL_OUT, ev.callId);
+  if (seen) return { ok: true, duplicate: true, callId: ev.callId };
+  const min = Math.max(1, Math.round(ev.talkSec / 60));
+  const startedAt = new Date(Date.parse(ev.at) - ev.talkSec * 1000).toISOString();
+  await logEvent(db, { personId: one.id, kind: 'call', channel: 'phone', direction: 'out', at: ev.at, origin: AUTOMATIC,
+    actor: ev.operator || 'PBX', subject: `Call: we called them, spoke ${min} min`, body: null,
+    field: CALL_OUT, oldValue: null, newValue: ev.callId });
+  await db.prepare('UPDATE people SET last_contact_at = ? WHERE id = ? AND (last_contact_at IS NULL OR last_contact_at < ?)').run(ev.at, one.id, ev.at);
+  const closed = await closeSteps(db, one.id, { labels: OUT_CALL_STEPS, before: startedAt, doneAt: ev.at,
+    how: `We called them and spoke ${min} min`, at });
+  return { ok: true, outgoing: true, personId: one.id, closed };
 }
 
 // The call, as the daily pull would have stored it: when it started ringing, whether anybody picked up and who, how

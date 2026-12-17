@@ -2485,6 +2485,7 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-step-line{flex:1;min-width:18px;height:2px;background:var(--rule);margin-bottom:22px} html.ui-c .c-step-line.on{background:var(--ink)}
   html.ui-c .c-step-end{margin-left:18px;padding-left:18px;border-left:1px dashed var(--rule)} html.ui-c .c-step-end .c-step-dot{border-style:dashed}
   html.ui-c .c-pign{margin:0 0 16px;padding:12px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2);font-size:13px;color:var(--t2)} html.ui-c .c-pign p{margin:0} html.ui-c .c-pign ul{margin:6px 0 0;padding-left:18px} html.ui-c .c-pign b{color:var(--ink)}
+  html.ui-c .c-alike{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:10px 16px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2);border-left:3px solid var(--c-sis);font-size:13px;color:var(--t2)} html.ui-c .c-alike b{color:var(--ink);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase} html.ui-c .c-alike a{color:var(--c-sis);font-weight:700} html.ui-c .c-alike small{flex-basis:100%;color:var(--t3)}
   html.ui-c .c-pdocs{padding:12px 16px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2)}
   html.ui-c .c-pdocs-h{font-size:13px;color:var(--t2);margin-bottom:8px} html.ui-c .c-pdocs-h b{color:var(--ink);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px} html.ui-c .c-pdocs-h span{color:var(--c-sis);font-weight:700}
   html.ui-c .c-pdocs-list{display:flex;flex-wrap:wrap;gap:6px}
@@ -7384,7 +7385,7 @@ function cReplyBox(p) {
   if (!p.email) return '';
   const why = s.on ? '' : (s.why || C_EDU_OFF);
   return `<div class="c-reply"><div class="c-reply-ft"><span>From</span><b>${esc(s.from || 'edu@novikontas.org')}</b><span class="c-reply-to">To</span><b>${esc(p.email)}</b></div>
-    ${cDraftStrip(p)}<textarea id="cReplyText" rows="${cDraftReady(p) ? 9 : 4}" maxlength="10000" placeholder="Write a reply..." aria-label="Write a reply" data-draft="${cDraftReady(p) ? esc(String(p.agentDraft.id)) : ''}">${cDraftReady(p) ? esc(p.agentDraft.text) : ''}</textarea>
+    ${cDraftStrip(p)}${cFollowStrip(p)}<textarea id="cReplyText" rows="${cDraftReady(p) ? 9 : 4}" maxlength="10000" placeholder="Write a reply..." aria-label="Write a reply" data-draft="${cDraftReady(p) ? esc(String(p.agentDraft.id)) : ''}">${cDraftReady(p) ? esc(p.agentDraft.text) : ''}</textarea>
     <div class="c-reply-acts"><span title="${esc(why)}"><button class="btn sm" id="cReplySend" ${s.on ? '' : 'disabled'} onclick="cSendReply(${esc(JSON.stringify(String(p.id ?? '')))})">Send from edu@</button></span>${cDraftBtn(p)}<span id="cReplyErr" class="c-hint">${esc(why)}</span></div></div>`;
 }
 // THE AGENT'S REPLY DRAFT (phase 1, 15.12.2026, src/agent.js): only with both gates on (the Claude API connected AND
@@ -7410,6 +7411,18 @@ function cDraftStrip(p) {
   const src = (d.cites || []).map((c) => `<span class="c-draft-src" title="From the SIS knowledge">${esc(c.title || c.id)}</span>`).join('');
   return `<div class="c-draft" role="note"><div class="c-draft-h"><b>Agent draft</b><span>${esc(C_LANG[d.lang] || d.lang || '')}</span>${d.createdAt ? `<span>${esc(fmtDateTime(d.createdAt))}</span>` : ''}<span class="c-draft-act"><button class="btn sm ghost" onclick="cDraftClear(${esc(JSON.stringify(String(p.id ?? '')))})">Clear</button></span></div>${src ? `<div class="c-draft-srcs"><small>Answers from</small>${src}</div>` : ''}</div>`;
 }
+// F7 (his pick 17.12.2026): the Follow up after our email is due and they have been quiet. One click puts the follow-up in
+// the reply box; a person reads it and presses Send. Sent from here, the Follow up is done.
+function cFollowStrip(p) {
+  const f = p && p.followUpDraft;
+  if (!f || cDraftReady(p)) return '';
+  return `<div class="c-draft c-follow" role="note"><div class="c-draft-h"><b>Follow-up ready</b><span>quiet since our email of ${esc(fmtDate(f.since))}</span><span class="c-draft-act"><button class="btn sm" data-text="${esc(f.text)}" onclick="cFollowFill(this)">Put in the reply box</button></span></div></div>`;
+}
+function cFollowFill(btn) {
+  const t = $('#cReplyText'); if (!t) return;
+  if (t.value.trim() && !confirm('Replace what is in the box with the follow-up?')) return;
+  t.value = btn.dataset.text || ''; t.dataset.followup = '1'; t.rows = 7; t.focus();
+}
 async function cDraftClear(pid) {
   const t = $('#cReplyText'); if (!t) return;
   t.value = ''; t.dataset.draft = ''; t.rows = 4;
@@ -7430,7 +7443,7 @@ async function cSendReply(pid) {
   if (!t || !b) return;
   if (!t.value.trim()) { if (err) err.textContent = 'Write the message first.'; return; }
   b.disabled = true; if (err) err.textContent = '';
-  try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value, draftId: t.dataset.draft || null }); await viewPersonC(pid); }
+  try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value, draftId: t.dataset.draft || null, followUp: t.dataset.followup === '1' }); await viewPersonC(pid); }
   catch (e) { b.disabled = false; if (err) err.textContent = e.message; }
 }
 // AGENT PHASE 0 (15.12.2026, src/waiting.js): who an open person waits on now, one plain line. The final look comes later.
@@ -7447,6 +7460,12 @@ function cPersonChips(p, contact) {
 // received (the SIS keeps the rest). No checklist from the SIS = nothing drawn.
 const C_DOC_STATE = { missing: ['not in yet', 'c-doc-missing'], received: ['received', 'c-doc-received'],
   accepted: ['accepted', 'c-doc-accepted'], requested_again: ['asked again', 'c-doc-again'] };
+// F3 (his pick 17.12.2026): another card with the same email or phone. Named with its stage and a link; nothing merges.
+function cLookAlike(p) {
+  const l = p.lookAlikes || [];
+  if (!l.length) return '';
+  return `<div class="c-alike" role="note"><b>Same ${esc([...new Set(l.flatMap((m) => m.matchedOn))].join(' and '))} as</b> ${l.map((m) => `<a href="#/person/${encodeURIComponent(m.id)}">${esc(m.name)}</a> <span>${esc(m.status || '')}</span>`).join(' · ')}<small>Maybe the same person. Open it and decide.</small></div>`;
+}
 function cSisDocs(p) {
   const d = p.sisDocuments;
   if (!d || !Array.isArray(d.items) || !d.items.length) return '';
@@ -7564,7 +7583,7 @@ async function viewPersonC(id) {
         byMail(e) ? '<span class="c-auto">set by Intake from the email</span>' : e.origin === 'automatic' ? '<span class="c-auto">automatic</span>' : ''].filter(Boolean).map((x, i) => (i ? '<span class="c-evt-sep"> · </span>' : '') + x).join('')}</div>
       <div class="c-evt-what">${esc(e.subject || e.kind || '')}</div>
       ${byMail(e) && e.body ? `<div class="c-evt-body">${esc(String(e.body).replace(/^set by Intake from the email of [\d.]+\.\s*/, ''))}${p.status === e.new_value ? ` <button type="button" class="btn sm ghost" onclick="cUndoStage(${esc(JSON.stringify(String(p.id ?? '')))}, ${Number(e.id)})">Undo</button>` : ''}</div>` : ''}
-      ${byMail(e) ? '' : e.field ? `<div class="c-evt-diff"><s>${esc(e.old_value ?? '(empty)')}</s> → <b>${esc(e.new_value ?? '(empty)')}</b></div>` : (e.body ? `<div class="c-evt-body">${esc(e.bodyClean || e.body)}</div>${e.bodyClean && e.bodyClean !== e.body ? `<details class="c-evt-orig"><summary>Show original</summary><div class="c-evt-body">${esc(e.body)}</div></details>` : ''}` : '')}${e.call && e.call.answered && e.call.id ? `<div class="c-evt-body">${cCallNoteInput(e.call)}</div>` : ''}${e.call && !e.call.answered && e.call.id ? `<div class="c-evt-body">${cCalledBack(e.call)}</div>` : ''}</div>`;
+      ${byMail(e) ? '' : e.field && e.field !== 'call_out' ? `<div class="c-evt-diff"><s>${esc(e.old_value ?? '(empty)')}</s> → <b>${esc(e.new_value ?? '(empty)')}</b></div>` : (e.body ? `<div class="c-evt-body">${esc(e.bodyClean || e.body)}</div>${e.bodyClean && e.bodyClean !== e.body ? `<details class="c-evt-orig"><summary>Show original</summary><div class="c-evt-body">${esc(e.body)}</div></details>` : ''}` : '')}${e.call && e.call.answered && e.call.id ? `<div class="c-evt-body">${cCallNoteInput(e.call)}</div>` : ''}${e.call && !e.call.answered && e.call.id ? `<div class="c-evt-body">${cCalledBack(e.call)}</div>` : ''}</div>`;
   // a draft in the SIS (26.10.2026): what it waits for, navy; an open step stays with its Done, its date plain, never late
   const draftNext = cIsDraft(p) ? `<div class="c-next c-next-draft"><b>Next step</b><div class="c-next-row"><span>Waits for them to submit</span><span class="c-when">Draft since ${esc(cDraftSince(p) || 'the SIS')}</span></div>
     ${t ? `<div class="c-next-row"><span>${esc(cTask(t.label))}</span><span class="c-when">${esc(cDdMm(t.due_at))}</span></div>
@@ -7581,7 +7600,7 @@ async function viewPersonC(id) {
     <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1>${cPersonChips(p, contact)}</div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
     <div class="c-pgrid">
       <div class="c-pmain">
-        ${cStageSteps(p)}${cSisDocs(p)}${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
+        ${cStageSteps(p)}${cSisDocs(p)}${cLookAlike(p)}${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${cHistLatest(C_ONE_NEWEST_FIRST ? tl[0] : tl[tl.length - 1], p)}
@@ -9822,7 +9841,7 @@ async function viewPerson(id) {
         <div class="tl">${p.timeline.map(e => `<div class="ev ${esc(e.kind)}">
           <div class="when">${fmtDateTime(e.occurred_at)} &middot; ${originChip(e.origin)} &middot; ${esc(channelLabel(e.channel) || e.kind)}${e.actor ? ' &middot; ' + esc(actorName(e.actor)) : ''}</div>
           <div><b>${esc(e.subject || '')}</b></div>${e.body && !e.field ? `<div class="said">${esc(e.bodyClean || e.body)}</div>` : ''}
-          ${e.field ? `<div class="diff"><span class="was">${esc(e.old_value ?? '(empty)')}</span> &rarr; <span class="now">${esc(e.new_value ?? '(empty)')}</span></div>` : ''}</div>`).join('') || '<div class="empty">no events</div>'}</div>
+          ${e.field && e.field !== 'call_out' ? `<div class="diff"><span class="was">${esc(e.old_value ?? '(empty)')}</span> &rarr; <span class="now">${esc(e.new_value ?? '(empty)')}</span></div>` : ''}</div>`).join('') || '<div class="empty">no events</div>'}</div>
       </div>
     </div>
     <div>

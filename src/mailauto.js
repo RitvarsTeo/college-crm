@@ -158,6 +158,9 @@ export async function afterOurReply(db, { inboundId = null, personId = null, sen
   // 07.12.2026: our mail from before the card had a person joins them; the question we answered is done
   if (inboundId) await linkThreadMail(db, pid, { inboundId, at });
   const closed = await closeAnswered(db, pid, { answeredAt: sentAt, how: 'We replied by email', at });
+  // F2 (his pick 17.12.2026): they wrote, we replied = a two-way exchange; a Follow up made before their message is done
+  const theirs = await lastTheyWroteBefore(db, pid, sentAt);
+  if (theirs) await closeSteps(db, pid, { labels: [FOLLOW_UP], before: theirs, doneAt: sentAt, how: 'We wrote back and forth by email', at });
   const stage = await stageFromMail(db, pid, 'Contacted', { emailAt: sentAt, why: 'We replied.', at });
   const step = await followUpAfterReply(db, pid, sentAt, at);
   return { done: true, personId: pid, processed, stage, step, closed };
@@ -205,6 +208,8 @@ export async function afterTheirAnswer(db, { personId, at, body = '' } = {}) {
   const ours = await db.prepare(`SELECT MAX(sent_at) AS t FROM mail_sent WHERE COALESCE(direction, 'out') = 'out' AND sent_at < ?
     AND (person_id = ?${ids.length ? ` OR inbound_id IN (${ids.map(() => '?').join(',')})` : ''})`).get(at, personId, ...ids);
   if (!ours || !ours.t) return { moved: false, why: 'we have not replied' };
+  // F2 (his pick 17.12.2026): we wrote, they wrote back = the follow-up happened; a Follow up made before our email is done
+  await closeSteps(db, personId, { labels: [FOLLOW_UP], before: ours.t, doneAt: at, how: 'They answered our email', at: nowIso() });
   const topic = topicOf(body);
   return stageFromMail(db, personId, 'Follow-up', { emailAt: at, why: topic ? `They wrote back and asked about ${topic}.` : 'They wrote back.', at: nowIso() });
 }
@@ -255,6 +260,32 @@ async function lastTheyWrote(db, personId) {
   return r && r.t ? r.t : null;
 }
 
+/** Their newest message to us before `t`, or null (the same sources as lastTheyWrote). */
+async function lastTheyWroteBefore(db, personId, t) {
+  const r = await db.prepare(`SELECT MAX(x.t) AS t FROM (SELECT received_at AS t FROM inbound WHERE person_id = ? AND channel IN ('gmail', 'email')
+    UNION ALL SELECT l.received_at AS t FROM inbound_line l JOIN inbound i ON i.id = l.inbound_id WHERE i.person_id = ? AND l.kind <> 'reply'
+    UNION ALL SELECT sent_at AS t FROM mail_sent WHERE person_id = ? AND direction = 'in') x WHERE x.t < ?`).get(personId, personId, personId, t);
+  return r && r.t ? r.t : null;
+}
+
+/** F2 CATCH-UP (his pick 17.12.2026, the overdue audit: 80 open Follow ups had a two-way email thread after them): once a
+ *  day, an open Follow up with both our email and theirs AFTER it was made is done as of the later of the two, one History
+ *  line by Intake with Undo. Forwards are not ours to the person. Returns how many closed. */
+export async function catchUpFollowUps(db, { at = nowIso() } = {}) {
+  const open = await db.prepare('SELECT id, person_id, created_at FROM tasks WHERE done_at IS NULL AND label = ? AND created_at IS NOT NULL ORDER BY id').all(FOLLOW_UP);
+  let n = 0;
+  for (const t of open) {
+    const ours = await db.prepare(`SELECT MAX(sent_at) AS t FROM mail_sent WHERE person_id = ? AND COALESCE(direction, 'out') = 'out' AND sent_at > ?
+      AND NOT (COALESCE(subject, '') LIKE 'Fwd:%' OR COALESCE(subject, '') LIKE 'Fw:%')`).get(t.person_id, t.created_at);
+    if (!ours || !ours.t) continue;
+    const theirs = await lastTheyWrote(db, t.person_id);
+    if (!theirs || Date.parse(theirs) <= Date.parse(t.created_at)) continue;
+    const doneAt = Date.parse(theirs) > Date.parse(ours.t) ? theirs : ours.t;
+    n += await closeSteps(db, t.person_id, { labels: [FOLLOW_UP], before: new Date(Date.parse(t.created_at) + 1).toISOString(), doneAt, how: 'We wrote back and forth by email', at });
+  }
+  return n;
+}
+
 /** CATCH-UP (15.12.2026, his pick "Fix auto-close"): an open "Answer the question" with a real edu@ reply after it was asked
  *  is closed as of that reply, one History line by Intake (Undo works), unless they wrote again after the reply. Hand-made
  *  steps the same, only with a real reply. Cheap: the open steps of one label, one read each. Returns how many closed. */
@@ -284,6 +315,25 @@ export async function closeOnFinish(db, personId, status, { by = BY, at = nowIso
       field: TASK_CLOSED, oldValue: String(t.id), newValue: 'done' });
   }
   return open.length;
+}
+
+/** CLOSE STEPS FROM A REAL EVENT (his picks F1/F2/F5, 17.12.2026: "tasks close and stages move automatically from the
+ *  correspondence, never by hand"). The open steps of `labels` made before `before` close as of `doneAt`, one History line
+ *  by Intake each with Undo (the TASK_CLOSED line undoIntake reverses). Returns how many closed. */
+export async function closeSteps(db, personId, { labels, before, doneAt = before, how, at = nowIso() } = {}) {
+  if (!personId || !before || !labels || !labels.length) return 0;
+  const open = await db.prepare(`SELECT id, label, created_at FROM tasks WHERE person_id = ? AND done_at IS NULL
+    AND label IN (${labels.map(() => '?').join(',')}) ORDER BY id`).all(personId, ...labels);
+  let n = 0;
+  for (const t of open) {
+    if (!t.created_at || Date.parse(t.created_at) >= Date.parse(before)) continue;   // a step made after the event stays
+    await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(doneAt, CLOSED_OUTCOME(how), t.id);
+    await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: BY,
+      subject: `Done: ${t.label}`, body: `${how} ${dm(doneAt)} - set by Intake`,
+      field: TASK_CLOSED, oldValue: String(t.id), newValue: 'done' });
+    n++;
+  }
+  return n;
 }
 
 /** Our sent mail stored before its conversation had a person (the card was still waiting) gets that person now. */

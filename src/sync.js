@@ -15,7 +15,7 @@
 
 import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
 import * as staffMail from './staffmail.js';
-import { closeAnswered, closeOnFinish, catchUpAnswered, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
+import { closeAnswered, closeOnFinish, catchUpAnswered, catchUpFollowUps, closeSteps, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
 import { processTcMail } from './tcmailauto.js';
 import { onePersonFor, normEmail, normPhone, isOwnAddress } from './identity.js';
@@ -652,6 +652,19 @@ async function applyToPerson(db, reference, personId, at, stats) {
   // written once (src/lifecycle.js holds the PROVISIONAL mapping; docs/LIFECYCLE.md). Facts, not stages.
   for (const r of rows) stats.facts += await recordSisLifecycle(db, personId, r, { now: new Date(at) });
   if (await planFormCheck(db, personId, at)) stats.formCheck = (stats.formCheck || 0) + 1;
+  const pre = await closePreApplication(db, personId, rows.filter(counts), at);
+  if (pre) stats.preClosed = (stats.preClosed || 0) + pre;
+}
+
+// THEY APPLIED, SO THE CHASE IS DONE (his pick F1, 17.12.2026, the overdue audit: a person the SIS says submitted kept
+// "Call and establish interest" and two "Follow up" open for weeks). Once any application is submitted or further, the
+// open pre-application steps made BEFORE the submission close as of it, one History line by Intake each, with Undo. A step
+// made after the submission (a Follow up staff set on purpose, the draft come-back's) stays.
+export const PRE_APPLICATION_STEPS = ['Follow up', 'Call and establish interest', 'First call', 'Send the SIS application link', 'Remind them to apply in SIS'];
+export async function closePreApplication(db, personId, rows, at) {
+  const sub = rows.filter((r) => SIS_RANK.includes(r.status)).map((r) => r.submitted_at || r.changed_at).filter(Boolean).sort()[0];
+  if (!sub) return 0;
+  return closeSteps(db, personId, { labels: PRE_APPLICATION_STEPS, before: sub, how: 'The SIS says they applied', at });
 }
 
 // APPLICATION-FIRST (CRM TEST CASE, SAID + decided by Ritvars 30.09.2026, docs/BACKLOG.md).
@@ -1251,6 +1264,27 @@ export async function sisCatchUp(db, at, stats = {}) {
     const rows = await db.prepare('SELECT * FROM sis_applicants WHERE person_id = ?').all(pid);
     if (await sisWithdrawn(db, pid, rows, at)) stats.withdrawn = (stats.withdrawn || 0) + 1;
   }
+  // SIS WINS, ALSO FOR A ROW THAT DID NOT CHANGE (his pick F4, 17.12.2026): the 5-minute poll moves the stage of every
+  // row that changed (placeSisReference). A person whose stage is behind an UNCHANGED SIS row (a stage set by hand, a run
+  // that failed) is placed again once a day; advanceTo keeps every guard (forward only, old matriculation, set by hand).
+  const early2 = STAGE_ORDER().slice(0, STAGE_ORDER().indexOf(SIS_STAGE.submitted));
+  const behind = await db.prepare(`SELECT DISTINCT s.reference, s.person_id FROM sis_applicants s JOIN people p ON p.id = s.person_id
+    WHERE (s.status = 'matriculated' AND p.status <> ?)
+       OR (s.status IN ('submitted', 'admitted') AND p.status IN (${early2.map(() => '?').join(',')}))
+       OR (s.status = 'admitted' AND p.status = ?)`).all(SIS_STAGE.matriculated, ...early2, (CONFIG.stageRoles || {}).closed || 'Not proceeding');
+  for (const b of behind) {
+    const st = { linked: 0, moved: 0, facts: 0 };
+    await applyToPerson(db, b.reference, b.person_id, at, st);
+    if (st.moved) stats.sisWins = (stats.sisWins || 0) + st.moved;
+  }
+  // F1 for steps already open (17.12.2026): an applied person's pre-application steps from before, once a day
+  const pre = await db.prepare(`SELECT DISTINCT t.person_id FROM tasks t JOIN sis_applicants s ON s.person_id = t.person_id
+    WHERE t.done_at IS NULL AND s.status IN ('submitted', 'admitted', 'matriculated') AND t.label IN (${PRE_APPLICATION_STEPS.map(() => '?').join(',')})`).all(...PRE_APPLICATION_STEPS);
+  for (const { person_id: pid } of pre) {
+    const rows = (await db.prepare('SELECT * FROM sis_applicants WHERE person_id = ?').all(pid)).filter((r) => !oldMatriculation(r, at));
+    const n = await closePreApplication(db, pid, rows, at);
+    if (n) stats.preClosed = (stats.preClosed || 0) + n;
+  }
 }
 
 // THE 5-MINUTE POLL (17.12.2026, Agent step 2; the SIS team's intake-agent.md: no webhooks, poll updatedSince every 5
@@ -1292,6 +1326,8 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
     await sisCatchUp(db, at, stats);
     // an answered question left open (15.12.2026, his pick "Fix auto-close"): closed once a day, as of our edu@ reply
     stats.answeredClosed = await catchUpAnswered(db, { at });
+    // a Follow up with a two-way email exchange after it (F2, 17.12.2026)
+    stats.followUpsClosed = await catchUpFollowUps(db, { at });
   }
   try { await queueSis(db, stats.notify, { now }); } catch (err) { console.error('[notify] SIS events not queued'); }
 

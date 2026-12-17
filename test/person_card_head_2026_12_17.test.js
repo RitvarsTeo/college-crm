@@ -50,7 +50,7 @@ test('steps: the existing stages in order, the closed stage only as the end stat
 
 test('the card uses them; the old small stage line is gone', () => {
   assert.match(APP, /<h1 class="c-pname">\$\{esc\(p\.name\)\}<\/h1>\$\{cPersonChips\(p, contact\)\}/);
-  assert.match(APP, /<div class="c-pmain">\s*\$\{cStageSteps\(p\)\}(\$\{cSisDocs\(p\)\})?\$\{cLifeLine\(p\)\}/);
+  assert.match(APP, /<div class="c-pmain">\s*\$\{cStageSteps\(p\)\}(\$\{cSisDocs\(p\)\})?(\$\{cLookAlike\(p\)\})?\$\{cLifeLine\(p\)\}/);
   assert.doesNotMatch(APP, /<p>\$\{esc\(cStage\(p\.status\)\)\} · \$\{esc\(p\.programme/);
 });
 

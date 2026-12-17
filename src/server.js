@@ -83,6 +83,7 @@ import * as tcgoogle from './tcgoogle.js';
 import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
 import * as npReasons from './npreasons.js';
+import { followUpDraft } from './followupdraft.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
@@ -1034,6 +1035,8 @@ async function personRow(id, viewer) {
   p.conversation = await conversationFor(db, id);   // the Email conversation box (the owner's pick B, 20.11.2026)
   // the reply box under it (HIS PICK 07.12.2026, option A): on only when edu@ is connected with gmail.send; no network
   try { p.eduSend = await eduSend.composeState(db, id); } catch { p.eduSend = { on: false, why: eduSend.OFF }; }
+  // F7 (his pick 17.12.2026): a due Follow up after our email, and they have been quiet: a ready follow-up for the reply box
+  try { p.followUpDraft = p.eduSend.on ? await followUpDraft(db, p) : null; } catch { p.followUpDraft = null; }
   // Agent phase 0 (15.12.2026, src/waiting.js): who this person waits on now, from what Intake already holds
   try { p.waiting = await waitingOnFor(db, id); } catch { p.waiting = null; }
   try { p.surveys = await surveys.surveysFor(db, id); } catch { p.surveys = []; }   // their survey invites and answers
@@ -1041,6 +1044,12 @@ async function personRow(id, viewer) {
   { const a = agent.agentState(); p.agent = { connected: a.connected, drafts: a.personal }; }
   // the Agent's open draft or handover (Agent step 3, 17.12.2026): shown only while drafts are on
   try { p.agentDraft = p.agent.drafts ? await agent.openDraft(db, id) : null; } catch { p.agentDraft = null; }
+  // F3 (his pick 17.12.2026): another card with the same email or phone is named on this one; a person decides, nothing merges
+  try {
+    p.lookAlikes = (await matchPeople(db, { email: p.email, phone: p.phone }, { exclude: id }))
+      .filter((m) => m.matchedOn.includes('email') || m.matchedOn.includes('phone'))
+      .slice(0, 3).map((m) => ({ id: m.id, name: m.name, status: m.status, matchedOn: m.matchedOn.filter((x) => x !== 'name') }));
+  } catch { p.lookAlikes = []; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -2519,6 +2528,13 @@ const handleRequest = async (req, res) => {
       await logEvent(db, { personId: id, kind: 'create', channel: b.source_channel || d.source_channel, direction: 'note',
         at: now, origin: MANUAL, actor: await actorOf(req, b), subject: 'Added manually',
         body: b.notes || `entered on the ${channelLabel(b.source_channel || d.source_channel)} channel` });
+      // F3 (his pick 17.12.2026): added past the duplicate warning = said in History, with whom it looked alike
+      if (b.confirmedNotDuplicate) {
+        const like = (await findMatches({ email: b.email, phone: b.phone })).filter((m) => m.id !== id && (m.matchedOn.includes('email') || m.matchedOn.includes('phone')));
+        if (like.length) await logEvent(db, { personId: id, kind: 'note', direction: 'note', at: now, origin: MANUAL, actor: await actorOf(req, b),
+          subject: 'Added as a different person', body: 'Same ' + [...new Set(like.flatMap((m) => m.matchedOn.filter((x) => x !== 'name')))].join(' and ')
+            + ' as ' + like.slice(0, 3).map((m) => `${m.name} (${m.status})`).join(', ') });
+      }
       const label = b.nextAction || d.nextAction;
       if (label) {
         const due = new Date(Date.now() + (Number(b.nextActionDays ?? d.nextActionDays) || 0) * 86400000).toISOString();
@@ -2677,7 +2693,7 @@ const handleRequest = async (req, res) => {
       let id = '';
       try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
       const b = await body(req, 64 * 1024);
-      const r = await eduSend.sendFromEdu(db, id, { text: typeof b.text === 'string' ? b.text : '', by: await actorOf(req, b) });
+      const r = await eduSend.sendFromEdu(db, id, { text: typeof b.text === 'string' ? b.text : '', by: await actorOf(req, b), followUp: b.followUp === true });
       if (r.status !== 200) return json(res, r.status, { error: r.error });
       // the Agent's draft, if this send came from one: kept as sent, with who sent it and whether they changed it
       try { await agent.markDraftSent(db, id, { draftId: Number.isInteger(Number(b.draftId)) && b.draftId !== null ? Number(b.draftId) : null, by: await actorOf(req, b), text: b.text }); }
