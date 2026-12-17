@@ -64,3 +64,17 @@ test('the pull reaches back far enough to re-read from 13.11; the pages show the
   assert.match(APP, /cPhoneWatchMount\('home'\)/);
   assert.match(APP, /cPhoneWatchMount\('calls'\)/);
 });
+
+// HIS RULE 17.12.2026: the alarm email goes to Ritvars only; the other admins see the bar on Home and Calls
+test('the phone-silent email goes to Ritvars only, never another admin', async () => {
+  const db = await openDb(':memory:');
+  for (const [id, email, name] of [['u1', 'ritvars.test@example.com', 'Ritvars Test'], ['u2', 'aigars.test@example.com', 'Aigars Test'], ['u3', 'marina.test@example.com', 'Marina Test']]) {
+    await db.prepare('INSERT INTO crm_users (id, email, display_name, role, active, created_at) VALUES (?,?,?,?,1,?)').run(id, email, name, 'admin', '2026-12-01T00:00:00Z');
+  }
+  await ev(db, '2026-12-17T06:47:44Z');
+  assert.equal(await queuePhoneSilent(db, { now: new Date('2026-12-17T09:00:00Z'), cfg: CFG }), true);
+  const row = await db.prepare("SELECT to_list FROM notify_outbox WHERE event = 'phoneSilent'").get();
+  const to = row.to_list.split(/,\s*/);
+  assert.ok(to.length >= 1 && to.every((a) => /^ritvars\./.test(a)), 'only Ritvars');
+  assert.ok(!/aigars|marina/i.test(row.to_list));
+});
