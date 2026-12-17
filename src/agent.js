@@ -238,6 +238,8 @@ Rules:
   Never use outside knowledge about the college, fees, dates, programmes or rules. If the items do not cover what they
   asked, set couldAnswer to false and leave text empty.
 - Put the id of every knowledge item you used in knowledgeIds. Use only ids that appear below.
+- Every web address, link or email address you write must be copied from a knowledge item you cite. Never write one
+  that is not in those items.
 - Reply in the language the person wrote their latest message in (lang: en, lv, ru or other).
 - Short and plain: a few sentences. Answer what they asked. Never promise a place, an exception, a price or a date that
   is not in the items.
@@ -263,8 +265,19 @@ export const DRAFT_MODEL = () => (CFG.agent && CFG.agent.model) || MODEL;
 
 // THE KNOWLEDGE BLOCK, read once per SIS version: a draft reads one tiny sync_state row, and the items only when the SIS
 // version moved since this copy of the app last read them (Supabase egress).
-let KB = { version: undefined, text: '', ids: new Set(), titles: new Map() };
-export function resetKnowledgeCache() { KB = { version: undefined, text: '', ids: new Set(), titles: new Map() }; }
+let KB = { version: undefined, text: '', ids: new Set(), titles: new Map(), words: new Map() };
+export function resetKnowledgeCache() { KB = { version: undefined, text: '', ids: new Set(), titles: new Map(), words: new Map() }; }
+// EVERY LINK AND ADDRESS FROM THE CITED ITEMS (his check 17.12.2026): a web address, a domain or an email address in a draft
+// must appear in the text of a knowledge item the draft cites. One that does not = could not answer (a handover), never
+// stripped: a sentence with its link cut out can say something wrong.
+const LINK_RE = /\bhttps?:\/\/[^\s<>()"']+|\bwww\.[^\s<>()"']+|[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}|\b(?:[a-z0-9-]+\.)+(?:org|com|lv|eu|net|edu|info|io|ru|lt|ee|uk|de|gov|app|dev|test)\b(?:\/[^\s<>()"']*)?/gi;
+export function linksOf(text) {
+  return [...new Set((String(text || '').match(LINK_RE) || []).map((l) => l.replace(/[.,;:!?)]+$/, '').toLowerCase()))];
+}
+export function unsupportedLinks(text, cited, kb) {
+  const pool = cited.map((id) => kb.words.get(id) || '').join('\n');
+  return linksOf(text).filter((l) => !pool.includes(l.replace(/^https?:\/\//, '').replace(/\/$/, '')));
+}
 export async function knowledgeBlock(db) {
   const st = await db.prepare("SELECT value FROM sync_state WHERE name = 'sis_knowledge'").get();
   const version = st ? String(st.value || '') : null;
@@ -272,7 +285,8 @@ export async function knowledgeBlock(db) {
   const rows = await db.prepare('SELECT id, topic, title_en, title_lv, text_en, text_lv FROM sis_knowledge ORDER BY id').all();
   const items = rows.map((r) => ({ id: r.id, topic: r.topic, title: { en: r.title_en, lv: r.title_lv }, text: { en: r.text_en, lv: r.text_lv } }));
   KB = { version, text: JSON.stringify(items), ids: new Set(rows.map((r) => r.id)),
-    titles: new Map(rows.map((r) => [r.id, r.title_en || r.title_lv || r.id])) };
+    titles: new Map(rows.map((r) => [r.id, r.title_en || r.title_lv || r.id])),
+    words: new Map(rows.map((r) => [r.id, [r.title_en, r.title_lv, r.text_en, r.text_lv].filter(Boolean).join('\n').toLowerCase()])) };
   return KB;
 }
 const MAX_ITEMS = 20, MAX_CHARS = 3000;
@@ -316,6 +330,7 @@ const HANDOVER = {
   noKnowledge: 'The SIS knowledge is not in Intake yet.',
   notCovered: 'The SIS knowledge does not cover what they asked.',
   noSource: 'The draft named no real SIS knowledge item, so it was not kept.',
+  strayLink: 'The draft gave a link or address that is not in the SIS knowledge it used, so it was not kept.',
   refused: 'The Agent could not draft this one.',
   failed: 'The Agent was not reachable; please answer this one yourself.',
 };
@@ -371,6 +386,8 @@ export async function draftReply(db, personId, { env = process.env, client = nul
   if (out.needsHuman) return handover(String(out.reason || '').trim() || 'They need a person for this one.', common);
   if (!out.couldAnswer || !text) return handover(String(out.reason || '').trim() || HANDOVER.notCovered, common);
   if (!cited.length) return handover(HANDOVER.noSource, { ...common, couldAnswer: false });
+  const stray = unsupportedLinks(text, cited, kb);
+  if (stray.length) return handover(HANDOVER.strayLink, { ...common, couldAnswer: false, error: 'links not in the cited items: ' + stray.join(' ') });
   const id = await storeDraft(db, { ...base, ...common, status: 'ready', text });
   return { status: 200, draft: { id, status: 'ready', text, lang, cites: cited.map((k) => ({ id: k, title: kb.titles.get(k) })), reason: null } };
 }

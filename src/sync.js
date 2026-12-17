@@ -1151,7 +1151,10 @@ async function storeSisRow(db, raw, at, stats) {
   }
   const old = await db.prepare('SELECT * FROM sis_applicants WHERE reference = ? AND application_id = ?')
     .get(r.reference, r.application_id);
-  if (old && old.changed_at >= r.changed_at) return false;
+  // a document move (an upload, a review, an ask) carries its own date (documentsChangedAt, 17.12.2026): a row whose
+  // documents moved is stored even when its changedAt did not, and a row that never had its checklist gets it once
+  const docsMoved = r.documents != null && (old ? (!old.documents || String(r.documents_changed_at || '') > String(old.documents_changed_at || '')) : true);
+  if (old && old.changed_at >= r.changed_at && !docsMoved) return false;
   await db.prepare(`INSERT INTO sis_applicants (reference, application_id, given_name, family_name, email,
     phone, programme_code, status, registered_at, submitted_at, changed_at, admitted_on, documents, documents_changed_at, synced_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)

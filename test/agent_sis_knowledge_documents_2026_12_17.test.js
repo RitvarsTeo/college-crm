@@ -156,3 +156,19 @@ test('the knowledge-look route: refused for a non-admin; an admin without a toke
   assert.match(b.error, /SIS_API_TOKEN/);
   assert.equal(b.held.items, 0);
 });
+
+test('a stored row without documents gets them on the next read, and a document move is stored though changedAt did not move', async () => {
+  const db = await openDb(':memory:');
+  await db.prepare("INSERT INTO channel_mode (channel, mode, changed_at) VALUES ('sis', 'live', '2026-12-17T00:00:00Z')").run();
+  await syncSis(db, { env: ENV, light: true, fetchImpl: page([applicant()]) });
+  assert.equal((await db.prepare("SELECT documents FROM sis_applicants WHERE reference = 'ref-1'").get()).documents, null);
+  const docs = [{ kind: 'photo', label: 'Photo', state: 'missing' }];
+  const a = await syncSis(db, { env: ENV, light: true, fetchImpl: page([applicant({ documents: docs, documentsChangedAt: '2026-12-16T09:00:00Z' })]) });
+  assert.equal(a.stored, 1, 'same changedAt, first checklist: stored');
+  const moved = [{ kind: 'photo', label: 'Photo', state: 'received' }];
+  const b = await syncSis(db, { env: ENV, light: true, fetchImpl: page([applicant({ documents: moved, documentsChangedAt: '2026-12-17T09:30:00Z' })]) });
+  assert.equal(b.stored, 1, 'documents moved: stored');
+  assert.match((await db.prepare("SELECT documents FROM sis_applicants WHERE reference = 'ref-1'").get()).documents, /received/);
+  const c = await syncSis(db, { env: ENV, light: true, fetchImpl: page([applicant({ documents: moved, documentsChangedAt: '2026-12-17T09:30:00Z' })]) });
+  assert.equal(c.stored, 0, 'nothing moved: not stored again');
+});

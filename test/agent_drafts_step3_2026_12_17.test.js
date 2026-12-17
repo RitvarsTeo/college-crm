@@ -164,3 +164,22 @@ test('the cron: every 10 minutes in the working day, 300 s, CRON_SECRET; the car
   assert.match(APP, /draftId: t\.dataset\.draft \|\| null/);
   assert.match(APP, /Answers from/);
 });
+
+test('every link and address must come from a cited item: one that does not = handover (not stripped)', async () => {
+  const db = await seeded();
+  await db.prepare("UPDATE sis_knowledge SET text_en = 'Upload them in your application at apply.example.test under Documents.' WHERE id = 'art-docs'").run();
+  resetKnowledgeCache();
+  const good = await draftReply(db, 'p1', { env: GATE, makeClient: fake(ok({ text: 'Please upload it at https://apply.example.test/ under Documents.' })).make, now: NOW });
+  assert.equal(good.draft.status, 'ready', 'a link from the cited item is fine');
+  for (const text of ['See www.other.example.test for more.', 'Upload it at apply.example.test or write to someone@other.example.test.']) {
+    const bad = await draftReply(db, 'p1', { env: GATE, makeClient: fake(ok({ text })).make, now: NOW });
+    assert.equal(bad.draft.status, 'handover', text);
+    assert.match(bad.draft.reason, /link or address that is not in the SIS knowledge/);
+    assert.equal(bad.draft.text, '');
+  }
+  // a link that lives only in an item the draft did NOT cite still counts as unsupported
+  await db.prepare("UPDATE sis_knowledge SET text_en = 'Fees are on fees.example.test' WHERE id = 'fact-fees'").run();
+  resetKnowledgeCache();
+  const uncited = await draftReply(db, 'p1', { env: GATE, makeClient: fake(ok({ text: 'See fees.example.test.' })).make, now: NOW });
+  assert.equal(uncited.draft.status, 'handover');
+});
