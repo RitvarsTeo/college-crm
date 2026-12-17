@@ -51,3 +51,9 @@ test('no next step bar on the company card (HIS PICK 17.12.2026 "Remove it"); fo
   assert.doesNotMatch(draw, /c-next|Next communication|tcOpenDone\(|tcOpenNext\(/);
   assert.doesNotMatch(draw, /\$\{next\}/);
 });
+
+test('the Latest communication count counts communications only (release 265 check: "Nothing yet." beside "All 1")', () => {
+  const draw = fn('function tcDrawCompany(');
+  assert.match(draw, /talk\.length \? go\('log', \`All \$\{tcN\(talk\.length\)\} →\`\) : c\.log\.length \? go\('log', 'Changes →'\) : ''/);
+  assert.doesNotMatch(draw, /All \$\{tcN\(c\.log\.length\)\}/);
+});

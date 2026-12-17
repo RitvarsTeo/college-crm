@@ -14283,7 +14283,7 @@ function tcDrawCompany() {
   // NOT EVERYTHING AT ONCE (his words 17.12.2026 "Make the company look not show everything at once!", HIS PICK "A small tiles"):
   // the latest communication and Trained, then one small tile per part; a tile opens that part's full sheet.
   const tile = (cls, h, more, inner) => `<section class="tcb-tile ${cls}"><h3>${h}${more || ''}</h3>${inner}</section>`;
-  const latest = tile('tcb-span2', 'Latest communication', go('log', `All ${tcN(c.log.length)} →`), talk.slice(0, 4).map(msgRow).join('') || '<div class="c-empty">Nothing yet.</div>');
+  const latest = tile('tcb-span2', 'Latest communication', (talk.length ? go('log', `All ${tcN(talk.length)} →`) : c.log.length ? go('log', 'Changes →') : ''), talk.slice(0, 4).map(msgRow).join('') || '<div class="c-empty">Nothing yet.</div>');
   const trained = tile('', 'Trained', go('training', 'Per year →'), `<p class="tcb-big"><b>${tcN(since)}</b> since 2020</p>${since ? tcYearChart(dys.filter((r) => r.year >= 2020), null, { small: true }) : ''}`);
   const mini = (panel, n, label) => `<button type="button" class="tcb-mini" onclick="tcPanel(${esc(JSON.stringify(String(panel ?? '')))})"><b>${n}</b><span>${esc(label)}</span><em>Open →</em></button>`;
   const minis = [mini('people', tcN(c.contacts.length), 'Key people'), mini('training', tcN(codes.length), 'Courses they take'), mini('details', '✎', 'Company details'),
