@@ -140,6 +140,37 @@ export function adaptPhoneEvent(raw, { now = new Date() } = {}) {
 // `later` (the route passes the platform's waitUntil) takes the work after the store - the browser knock and, on
 // "ended", the call itself - so the phone system has its answer at once. Without it the work is awaited here.
 export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date(), later = null } = {}) {
+  const r = await receiveOne(db, raw, { mode, now, later });
+  if (r && (r.ignored || r.duplicate)) {
+    const why = r.ignored ? String(r.ignored).replace(/"[^"]*"/g, '""') : 'duplicate';
+    const line = { phone_event_ignored: why, type: str(raw && raw.type) && String(raw.type).slice(0, 40), queue: str(raw && raw.queue) && String(raw.queue).slice(0, 60),
+      outgoing: Boolean(raw && str(raw.caller_sip)), keys: raw && typeof raw === 'object' ? Object.keys(raw).slice(0, 30).map((k) => String(k).slice(0, 40)) : [] };
+    console.log(JSON.stringify(line));
+    const count = () => countIgnored(db, { why, queue: line.queue, type: line.type, at: now.toISOString() }).catch(() => {});
+    if (typeof later === 'function') later(count()); else await count();
+  }
+  return r;
+}
+
+// WHY A PUSH WAS SET ASIDE (17.12.2026, after the pushes were answered 200 yet nothing was stored since 06:47 UTC): one
+// console line per set-aside or repeated event (the reason, TeleGroup's event word, the queue, outgoing or not, the NAMES of
+// the fields - never a number, a name or the token), and a count per day in sync_state phone_event_ignored
+// ({ day, counts: { "reason | queue | type": n } }), which admins see on Calls. A new day starts the counts again.
+export const IGNORED_STATE = 'phone_event_ignored';
+export async function countIgnored(db, { why, queue, type, at }) {
+  const day = at.slice(0, 10);
+  const row = await db.prepare('SELECT value, detail FROM sync_state WHERE name = ?').get(IGNORED_STATE);
+  let d = {};
+  try { d = row && row.value === day ? JSON.parse(row.detail || '{}') : {}; } catch { d = {}; }
+  const counts = d.counts || {};
+  const key = [why, queue || '(no queue)', type || '(no type)'].join(' | ');
+  counts[key] = (counts[key] || 0) + 1;
+  await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?, ?, ?, ?)
+    ON CONFLICT (name) DO UPDATE SET value = excluded.value, ran_at = excluded.ran_at, detail = excluded.detail`)
+    .run(IGNORED_STATE, day, at, JSON.stringify({ day, counts, last: at }));
+}
+
+async function receiveOne(db, raw, { mode, now, later }) {
   const ev = adaptPhoneEvent(raw, { now });
   if (ev.ignore) return { ok: true, ignored: ev.ignore };
   // only the three college queues are ours

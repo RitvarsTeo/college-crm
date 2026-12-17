@@ -827,6 +827,12 @@ const ADMINS = CONFIG.admins || [];
 const USERS = CONFIG.users || [];
 const USER_NAMES = USERS.map((u) => u.name);
 const isAdmin = (who) => ADMINS.includes(String(who || ''));
+// A refused phone event (17.12.2026): one console line with the status and the reason, then the answer's body. Never the
+// token, a number or a name.
+function phoneRefused(status, error, extra = {}) {
+  console.log(JSON.stringify({ phone_event_refused: status, why: String(error || '').slice(0, 120) }));
+  return { error, ...extra };
+}
 // Reading the feedback inbox is NOT the same as being an admin, and is not
 // derived from it. Marina is an admin and must not see it, so this is its own
 // list. Without a login it can only check the name that was selected.
@@ -1701,16 +1707,19 @@ const handleRequest = async (req, res) => {
     // (the browser knock, the call itself) runs on the platform's waitUntil. src/phoneevent.js is the adapter.
     if (req.method === 'POST' && p === '/api/inbound/phone-event') {
       const gate = phoneEventGate(req, url);
-      if (!gate.ok) return json(res, gate.status, { error: gate.error, ...(gate.missing ? { missing: gate.missing } : {}) });
+      if (!gate.ok) return json(res, gate.status, phoneRefused(gate.status, gate.error, gate.missing ? { missing: gate.missing } : {}));
+      // every refusal is one console line with its status and reason (17.12.2026, phoneRefused); never the token, a number or a name
+      const refused = (status, error) => phoneRefused(status, error);
       const mode = await channelMode(db, 'phone');
-      if (mode === 'off') return json(res, 409, { error: 'the phone channel is off' });
+      if (mode === 'off') { refused(409, 'the phone channel is off'); return json(res, 409, { error: 'the phone channel is off' }); }
       let raw;
-      try { raw = JSON.parse(await rawText(req, 16384) || '{}'); } catch { return json(res, 400, { error: 'the body is not JSON' }); }
+      try { raw = JSON.parse(await rawText(req, 16384) || '{}'); } catch { refused(400, 'the body is not JSON'); return json(res, 400, { error: 'the body is not JSON' }); }
       const ctx = globalThis[Symbol.for('@vercel/request-context')];
       const waitUntil = ctx && typeof ctx.get === 'function' && ctx.get() && ctx.get().waitUntil;
       const later = typeof waitUntil === 'function' ? (promise) => waitUntil(promise) : null;
       try { return json(res, 200, await receivePhoneEvent(db, raw, { mode, later })); } catch (err) {
-        if (err instanceof BadInbound) return json(res, 400, { error: err.message });
+        if (err instanceof BadInbound) { refused(400, err.message); return json(res, 400, { error: err.message }); }
+        refused(500, 'the event could not be stored');
         throw err;
       }
     }
@@ -1735,6 +1744,17 @@ const handleRequest = async (req, res) => {
       }
     }
 
+    // PHONE EVENTS SET ASIDE TODAY (17.12.2026, src/phoneevent.js countIgnored): admins only, read only. Reasons, queues and
+    // TeleGroup's event words with their counts; never a number, a name or the token.
+    if (p === '/api/admin/phone-events/ignored') {
+      if (!(await adminOf(req))) return refuseNotAdmin(res);
+      if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
+      const row = await db.prepare("SELECT value, ran_at, detail FROM sync_state WHERE name = 'phone_event_ignored'").get();
+      let d = {};
+      try { d = row ? JSON.parse(row.detail || '{}') : {}; } catch { d = {}; }
+      const last = await db.prepare("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'").get();
+      return json(res, 200, { day: row ? row.value : null, last: row ? row.ran_at : null, counts: d.counts || {}, lastStored: (last && last.t) || null });
+    }
     // THE SIS KNOWLEDGE FEED, LOOKED AT (Agent step 1, 17.12.2026): one read-only GET to the SIS with the token, answered
     // as counts, topics, sources, languages and the version, plus what Intake holds now. Never a title, a text or the token.
     if (p === '/api/admin/sis/knowledge-look') {

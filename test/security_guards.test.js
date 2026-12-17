@@ -356,11 +356,13 @@ test('(e) admin-only routes refuse users, whichever half they open; the import a
   assert.ok(routePaths().includes('/api/admin/sis/knowledge-look'), 'the route sweep finds the SIS knowledge look');
   // the one-time SIS fill (his word "Release + fill", 17.12.2026): POST {"full": true} is admins only
   assert.ok(routePaths().includes('/api/admin/sis/sync'), 'the route sweep finds the SIS run');
+  // the phone events set aside (17.12.2026): admins only, read-only; it must be in the sweep
+  assert.ok(routePaths().includes('/api/admin/phone-events/ignored'), 'the route sweep finds the phone events set aside');
   for (const who of ['tc', 'academy', 'none']) {
     assert.equal((await call('/api/admin/sis/sync', who, { full: true }))[0], 403, `${who} POST /api/admin/sis/sync full`);
     assert.equal((await call('/api/admin/sis/sync', who, {}))[0], 403, `${who} POST /api/admin/sis/sync`);
   }
-  for (const p of routePaths().filter((x) => x.startsWith('/api/admin/tc/') || x === '/api/admin/access' || x === '/api/admin/n3-directory' || x === '/api/admin/sis/knowledge-look')) {
+  for (const p of routePaths().filter((x) => x.startsWith('/api/admin/tc/') || x === '/api/admin/access' || x === '/api/admin/n3-directory' || x === '/api/admin/sis/knowledge-look' || x === '/api/admin/phone-events/ignored')) {
     for (const who of ['tc', 'academy', 'none']) {
       assert.equal((await call(p, who))[0], 403, `${who} GET ${p}`);
       assert.equal((await call(p, who, {}))[0], 403, `${who} POST ${p}`);
