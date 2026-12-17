@@ -79,3 +79,18 @@ test('a set-aside event says whether its operator answers college calls (yes/no,
   assert.ok(!lines.join('\n').includes('Agent One') && !lines.join('\n').includes('Someone Else'), 'never the name');
   assert.deepEqual(await counts(db), { 'no college queue for this call | (no queue) | dial_ringing | college operator': 1, 'no college queue for this call | (no queue) | dial_ringing | other operator': 1 });
 });
+
+test('the log line names the internal extension it rings (destination_sip only, that shape only) and the hangup figures present', async () => {
+  const db = await openDb(':memory:');
+  const base = { uniqueid: 'd.1', caller_sip: '', caller_num: '+37061234567', destination_name: 'Agent One', destination_num: '202', date: '2026-12-17 09:59:00' };
+  const lines = await capture(async () => {
+    await receivePhoneEvent(db, { ...base, type: 'dial_ringing', destination_sip: '1001*202' }, { mode: 'live', now: NOW });
+    await receivePhoneEvent(db, { ...base, type: 'status_hangup', destination_sip: '+37069965728', extraParams: { talktime: '61', holdtime: '' } }, { mode: 'live', now: NOW });
+  });
+  const got = lines.filter((l) => l.includes('phone_event_ignored')).map((l) => JSON.parse(l));
+  assert.equal(got[0].destination_sip, '1001*202');
+  assert.equal(got[1].destination_sip, '(other shape)', 'an outside number is never written');
+  assert.deepEqual(got[1].has, { talktime: true, holdtime: false, duration: false });
+  const all = lines.join('\n');
+  assert.ok(!all.includes('69965728') && !all.includes('61234567') && !all.includes('Agent One'));
+});

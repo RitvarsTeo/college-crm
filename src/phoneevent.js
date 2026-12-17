@@ -156,6 +156,14 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
       outgoing: Boolean(raw && str(raw.caller_sip)), keys: raw && typeof raw === 'object' ? Object.keys(raw).slice(0, 30).map((k) => String(k).slice(0, 40)) : [] };
     // whether the operator it rings has ever answered a college-queue call (yes/no; never the name) - is a new queue ours?
     line.collegeAgent = await collegeAgent(db, raw).catch(() => null);
+    // the internal extension it rings (destination_sip, e.g. 1001*202), only in that shape, never an outside number; and
+    // on a hangup, whether talk / hold / duration figures are there (yes/no) - to see where college calls go since 17.12
+    const sip = str(raw && raw.destination_sip);
+    line.destination_sip = sip && /^\d{1,6}\*\d{1,8}$/.test(sip) ? sip : (sip ? '(other shape)' : null);
+    if (raw && String(raw.type || '').toLowerCase() === 'status_hangup') {
+      const x = raw.extraParams && typeof raw.extraParams === 'object' ? raw.extraParams : {};
+      line.has = { talktime: x.talktime != null && x.talktime !== '', holdtime: x.holdtime != null && x.holdtime !== '', duration: x.duration != null && x.duration !== '' };
+    }
     console.log(JSON.stringify(line));
     const count = () => countIgnored(db, { why, queue: line.queue, type: line.type, college: line.collegeAgent, at: now.toISOString() }).catch(() => {});
     if (typeof later === 'function') later(count()); else await count();
