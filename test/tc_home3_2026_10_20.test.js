@@ -204,7 +204,7 @@ test('the screens: the menu, Home in the Academy Home\'s parts, nothing reads as
 
 test('Next exhibition: drawn from the overview "exhibition" (lane TC-WEEK 3, joined by MASTER CONTROL), hidden without it', () => {
   const home = fn('async function viewTcHome(');
-  assert.match(home, /const ex = D\.exhibition && D\.exhibition\.id != null \? D\.exhibition : null;/, 'a missing exhibition hides the figure');
+  assert.match(home, /const ex = TC_EXHIBITIONS_SHOWN && D\.exhibition && D\.exhibition\.id != null \? D\.exhibition : null;/, 'a missing exhibition hides the figure (and his ask 17.12.2026: hidden for now)');
   assert.match(home, /\$\{ex \? `<a class="kneed tc-ex" href="#\/tc\/season\/event\/\$\{Number\(ex\.id\)\}"/, 'opens the exhibition');
   assert.match(home, /\$\{ex\.dateConfirmed \? '' : ' <em class="tc-tbc">date to confirm<\/em>'\}/);
   assert.match(home, /year: 'numeric'/, 'another year is named');

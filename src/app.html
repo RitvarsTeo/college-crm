@@ -13083,7 +13083,7 @@ async function viewTcHome() {
   const need = (label, n, go, k) => `<a class="kneed" href="#/tc/next" style="--i:${k}" onclick="${go};return false"><span>${esc(label)}</span><b>${tcN(n)}</b></a>`;
   // lane TC-WEEK 3's next exhibition (src/tcseason.js nextExhibition, joined into /api/tc/overview as "exhibition":
   // { id, name, city, startsOn, endsOn, dateConfirmed, companies }); not drawn while the overview has none
-  const ex = D.exhibition && D.exhibition.id != null ? D.exhibition : null;
+  const ex = TC_EXHIBITIONS_SHOWN && D.exhibition && D.exhibition.id != null ? D.exhibition : null;
   const exWhen = ex && /^\d{4}-\d{2}/.test(String(ex.startsOn || '')) ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long',
     ...(String(ex.startsOn).slice(0, 4) !== D.asOf.slice(0, 4) ? { year: 'numeric' } : {}) }).format(new Date(String(ex.startsOn).slice(0, 10) + 'T12:00:00Z')) : '';
   const p = D.delegates.prev;
@@ -14310,6 +14310,9 @@ function tcDrawNext() {
 // ---- MY WEEK (the owner's pick B, 20.10.2026; picture Pitches/intake-tc/board1/B_home): Mon-Fri of planned contacts,
 // Mine / Team, Ready to plan. A contact not done on its day waits in today's column with its first day, never in red.
 // The Log drawer (B_key): what, how it went, the next contact, a note; Save closes it and plans the next one. ----
+// his ask 17.12.2026: "i want the exhibitions hiden for now from tc side" - Home's Next exhibition, the Season lane, the undated line and the
+// exhibition page are not drawn; the data stays as it is and true brings all of it back. Calendars & gifts stay.
+const TC_EXHIBITIONS_SHOWN = false;
 const TW_ICON = {
   call: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5 8 7.2 6.6 8.6c.9 1.9 2.4 3.4 4.3 4.3l1.4-1.4 3.7 1.8-.6 2.6c-.2.6-.7 1-1.3 1C8.4 16.9 3.1 11.6 3.1 5.9c0-.6.4-1.1 1-1.3z"/></svg>',
   email: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="m3.5 5.8 6.5 5 6.5-5"/></svg>',
@@ -14543,7 +14546,8 @@ function tcDrawSeason() {
     `${tcCount(S.plans.companies, 'client', 'clients')} trained in ${S.plans.year}`, 3);
   const today = S.today >= S.from && S.today <= S.to ? `<div class="ts-today" style="left:${pos(S.today).toFixed(2)}%"></div>` : '';
   const lane = (name, small, inner, first) => `<div class="ts-lane"><div class="ts-ln">${esc(name)}<small>${esc(small)}</small></div><div class="ts-track">${first ? today : ''}${inner}</div></div>`;
-  const ex = S.exhibitions;
+  const ex = TC_EXHIBITIONS_SHOWN ? S.exhibitions : { events: [], companies: 0 };
+  const undated = TC_EXHIBITIONS_SHOWN ? S.undated : S.undated.filter((e) => e.kind === 'calendars');
   // the phone: one line per month, the same bars as a list
   const items = [...ex.events.map((e) => ({ at: e.startsOn, html: evBar(e) })), { at: S.plans.from, html: plans },
     ...S.calendars.events.map((e) => ({ at: e.startsOn, html: evBar(e) }))].sort((a, b) => a.at.localeCompare(b.at));
@@ -14551,16 +14555,17 @@ function tcDrawSeason() {
     const these = items.filter((x) => x.at.slice(0, 7) === `${y}-${mm}`); return these.length ? `<div class="ts-m"><b>${m}</b><div>${these.map((x) => x.html).join('')}</div></div>` : ''; }).join('');
   $('#view').innerHTML = `<p class="c-crumb ts-crumb"><button type="button" class="tw-arr" aria-label="The season before" onclick="T_SS.start=${Number(S.prev)};viewTcSeason()">‹</button>Training Centre · Season ${esc(SS_MONTHS[0])} ${Number(S.start)} – ${esc(SS_MONTHS[11])} ${Number(S.start) + 1}<button type="button" class="tw-arr" aria-label="The season after" onclick="T_SS.start=${Number(S.next)};viewTcSeason()">›</button></p>
     <div class="c-sheet ts-yp"><div class="ts-months"><span></span>${SS_MONTHS.map((m) => `<span>${m}</span>`).join('')}</div>
-      ${lane('Exhibitions', `${tcCount(ex.events.length, 'event', 'events')} · ${Number(ex.companies)} on lists`, ex.events.map(evBar).join(''), true)}
-      ${lane(`Training plans ${S.plans.forYear}`, 'clients plan next year', plans)}
+      ${TC_EXHIBITIONS_SHOWN ? lane('Exhibitions', `${tcCount(ex.events.length, 'event', 'events')} · ${Number(ex.companies)} on lists`, ex.events.map(evBar).join(''), true) : ''}
+      ${lane(`Training plans ${S.plans.forYear}`, 'clients plan next year', plans, !TC_EXHIBITIONS_SHOWN)}
       ${lane('Calendars & gifts', 'year-end', S.calendars.events.map(evBar).join(''))}
       <div class="ts-mlist">${months || '<div class="c-empty">No event this season.</div>'}</div>
-      ${S.undated.length ? `<p class="ts-undated">Date not known: ${S.undated.map((e) => `<a href="#/tc/season/event/${Number(e.id)}">${esc(e.name)}</a>`).join(', ')}</p>` : ''}</div>`;
+      ${undated.length ? `<p class="ts-undated">Date not known: ${undated.map((e) => `<a href="#/tc/season/event/${Number(e.id)}">${esc(e.name)}</a>`).join(', ')}</p>` : ''}</div>`;
 }
 const tcCount = (n, one, many) => `${Number(n)} ${Number(n) === 1 ? one : many}`;
 // tcInitials is the one defined with TC Home (same letters); a second const would stop the whole page
 async function viewTcEvent(id) {
   T_EVD = await api('/api/tc/events/' + Number(id));
+  if (!TC_EXHIBITIONS_SHOWN && T_EVD.kind !== 'calendars') { location.replace('#/tc/season'); return; }
   tcDrawEvent();
 }
 function tcDrawEvent() {
