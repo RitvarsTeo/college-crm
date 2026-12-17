@@ -21,9 +21,12 @@ import { localDate, localDateTime, todayStart } from './bizday.js';
 import { REAL_PEOPLE } from './realpeople.js';
 import { SIS_DRAFT_SQL } from './lifecycle.js';
 import { IN_TOUCH_STEPS } from './intake.js';
+import { phoneWatch, adminAddresses } from './phonewatch.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const FILE_CFG = (JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8')).notify) || {};
+const FULL_CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
+const FILE_CFG = FULL_CFG.notify || {};
+const CONFIG_ADMINS = FULL_CFG.admins || [];
 
 export const EVENTS = ['message', 'overdue', 'sisNew', 'withdrew'];
 export const FROM = 'edu@novikontas.org';
@@ -228,7 +231,40 @@ async function stillTrue(db, row) {
     const t = await db.prepare('SELECT done_at FROM tasks WHERE id = ?').get(Number(row.ref));
     return Boolean(t && !t.done_at);
   }
+  if (row.event === 'phoneSilent') {   // the pushes came back before it went: no email
+    const n = await db.prepare("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'").get();
+    return !(n && n.t && n.t > String(row.ref));
+  }
   return true;
+}
+
+// (5) THE PHONE IS SILENT (his pick 17.12.2026, src/phonewatch.js): no pushed call event for 2 hours of working time = one
+// email to the admins (not the Admissions list), once per silence (the key is the last event's time), the same day only
+// (maxAgeHours makes a late one stale). notify.on false = none.
+export async function queuePhoneSilent(db, { now = new Date(), cfg, env = process.env } = {}) {
+  const s = settings(cfg);
+  if (!s.on) return false;
+  const w = await phoneWatch(db, { now });
+  if (!w.push.silent) return false;
+  // the admins: config accounts, and the active sign-in users whose first name is an admin's (an admin with no config
+  // account still gets it)
+  const admins = new Set((CONFIG_ADMINS || []).map((a) => String(a).toLowerCase()));
+  const users = (await db.prepare("SELECT email, display_name FROM crm_users WHERE active = 1").all())
+    .filter((u) => u.email && admins.has(String(u.display_name || '').trim().split(/\s+/)[0].toLowerCase())).map((u) => String(u.email).toLowerCase());
+  const to = [...new Set([...adminAddresses(), ...users])].join(', ');
+  if (!to) return false;
+  const since = shortTime(w.push.lastAt, now);
+  const line = `Intake has had no call event from the phone system since ${since} (${Math.floor(w.push.workMinutes / 60)} h of working time). Calls since then are not in Intake. The phone system's own call list is ${w.pull.down ? 'not readable either' : 'readable'}.`;
+  const href = (appOrigin(env) || DEFAULT_ORIGIN) + '/#/calls';
+  const html = '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px">'
+    + '<p style="margin:0 0 18px">' + esc(line) + '</p>'
+    + '<a href="' + esc(href) + '" style="display:inline-block;background:#0a2463;color:#ffffff;text-decoration:none;'
+    + 'padding:10px 18px;border-radius:6px;font-weight:600">Open Calls in Intake</a></div>';
+  const r = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
+    VALUES (?,?,?,?,?,?,?,?,?,'queued',0) ON CONFLICT (dedupe_key) DO NOTHING`)
+    .run('phoneSilent:' + w.push.lastAt, 'phoneSilent', null, w.push.lastAt, to, 'Intake · No calls coming in from the phone system',
+      html, line + '\n\nOpen Calls in Intake: ' + href, now.toISOString());
+  return Number(r.changes) > 0;
 }
 
 async function saveRun(db, now, out) {
@@ -279,6 +315,7 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
 /** One scheduled run (api/cron/gmail-poll.js, after the mail and replies are read): find (1) and (2), then send. */
 export async function notifyTick(db, opts = {}) {
   const found = { message: await detectWaiting(db, opts), overdue: await detectOverdue(db, opts) };
+  try { found.phoneSilent = await queuePhoneSilent(db, opts); } catch { found.phoneSilent = false; console.error('[notify] phone watch failed'); }
   return { found, ...(await drain(db, opts)) };
 }
 

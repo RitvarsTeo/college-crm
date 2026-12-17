@@ -33,7 +33,7 @@ import { logEvent, AUTOMATIC } from './history.js';
 import { closeSteps } from './mailauto.js';
 import crypto from 'node:crypto';
 import { BadInbound } from './inbound.js';
-import { storeCall, closePbxOutageByPush } from './sync.js';
+import { storeCall } from './sync.js';
 import { QUEUES, PBX_ZONE } from '../lib/pbx.js';
 import { fromRigaStamp } from '../lib/riga.js';
 import { knock } from './webpush.js';
@@ -203,8 +203,8 @@ async function receiveOne(db, raw, { mode, now, later }) {
     return { ok: true, duplicate: true, event: ev.event, callId: ev.callId };
   }
   const work = async () => {
-    // the first event TeleGroup pushes ends an open PBX outage (src/sync.js closePbxOutageByPush)
-    const outage = ev.tg && mode === 'live' ? await closePbxOutageByPush(db, ev.at, at) : null;
+    // a push never ends the pull's own outage (his pick 17.12.2026, src/sync.js closePbxOutageByPush)
+    const outage = null;
     // knock on the browsers that should hear about it (src/webpush.js); never fails the store
     const pushed = await knock(db, { event: ev.event, operator: ev.operator, queue: ev.queue, callerNum: ev.callerNum });
     const call = ev.event === 'ended' ? await settleCall(db, ev, mode, at) : null;

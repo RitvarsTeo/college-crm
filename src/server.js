@@ -84,6 +84,7 @@ import * as staffMail from './staffmail.js';
 import * as mailAuto from './mailauto.js';
 import * as npReasons from './npreasons.js';
 import { followUpDraft } from './followupdraft.js';
+import { phoneWatch } from './phonewatch.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
@@ -1696,6 +1697,11 @@ const handleRequest = async (req, res) => {
     }
     // TELEPHONE CALLS (20.11.2026, src/callmetrics.js): the five figures, their per-day series and the calls behind them.
     // Signed in like every route here; read only; never a caller's number.
+    // THE PHONE WATCH (his pick 17.12.2026, src/phonewatch.js): pushed events silent for 2 working hours, and the pull's
+    // own down state. Signed in, read only, two small reads; never a number or an error with a token.
+    if (req.method === 'GET' && p === '/api/calls/watch') {
+      return json(res, 200, await phoneWatch(db));
+    }
     if (req.method === 'GET' && p === '/api/calls/metrics') {
       return json(res, 200, await callMetrics(db, { menu: Object.values(INTAKE_CONFIG.phoneMenu || {}), statsFrom: INTAKE_CONFIG.callStatsFrom || null }));
     }

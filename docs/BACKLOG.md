@@ -25,6 +25,8 @@ this is a local prototype" stood here until 30.09.2026, from the weeks before th
 | HIS PICK F3: a duplicate warning, never an automatic merge: the card names another card with the same email or phone (stage, link); adding past the warning is written in History | BUILT |
 | HIS PICK F7: quiet after our reply: on the due date of the Follow up, a ready follow-up in the edu@ reply box; staff press Send, which closes that Follow up | BUILT |
 | Every automatic close is one History line by Intake with Undo | BUILT |
+| HIS PICK 17.12 phone alarm: no pushed call event for 2 hours of working time (Mon-Fri 08-17 Riga, Latvian public holidays aside) = a warning on Home and Calls and one email to the admins the same day, once per silence | BUILT |
+| HIS PICK 17.12 the pull (the safety net) keeps its own down state, shown on Calls; a pushed event never ends it (replaces patch 162). When the pull works again it reads back to where it last worked (up to 60 days, so from 13.11), calls it finds there go to History only | BUILT |
 | HIS PICK F6 "read their mail + phone": the student office mailbox and phone close the current students' steps by themselves. First: which mailbox and line the Student Coordinator uses and what access is needed from whom | SAID |
 
 ## 16.12.2026 - Grand Opening: last round of the lists (HIS PICK)

@@ -127,7 +127,8 @@ export const LATE_HOURS = 48;
 // lasted OUTAGE_MIN_MINUTES or more - a short blip is no outage. A call from inside that window is HISTORY ONLY (the
 // owner's pick 16.11.2026): a known person gets it on their history but no Call back step; an unknown number is
 // stored and set aside with OUTAGE_WHY, never an Inbox card. Everything outside the window is handled as always.
-export const OUTAGE_MAX_DAYS = 14;
+// 60 (17.12.2026, was 14): the pull has been down since 13.11; when it works again it re-reads from there
+export const OUTAGE_MAX_DAYS = 60;
 export const OUTAGE_MIN_MINUTES = 60;
 export const OUTAGE_WHY = 'Phone call from the time the PBX could not be read, loaded later (history only)';
 const PBX_DOWN = 'pbx_down_since';
@@ -148,26 +149,14 @@ const PBX_FIELDS = 'pbx_fields';
 // identity.js makes, because one number is written three ways by three systems.
 // phoneThread lives in src/phonefilter.js (14.10.2026), shared with the call pop-up
 
-// THE OUTAGE ENDS WITH THE FIRST PUSHED EVENT (23.11.2026, patch 162). Since TeleGroup pushes its call events (patch
-// 161) the pull may never succeed again, and only a successful pull closed pbx_down_since. So the first call event
-// TeleGroup pushes closes it the same way: the outage window is from where the last good pull ended to that event, and a
-// call from inside it (TeleGroup's one-off export, 13.11 -> go-live) is HISTORY ONLY (the owner's pick 16.11.2026).
-// A pull failing again later notes pbx_down_since again from the same last good pull; the window already written for
-// that start keeps its first end, so it never grows over the calls that arrived live.
-export async function closePbxOutageByPush(db, eventAt, at = new Date().toISOString()) {
-  const down = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_DOWN);
-  const downMs = down && down.value ? Date.parse(down.value) : NaN;
-  if (!Number.isFinite(downMs)) return null;
-  const endMs = Date.parse(eventAt);
-  const old = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_OUTAGE);
-  const [oldFrom] = old && old.value ? String(old.value).split('|').map((x) => Date.parse(x)) : [NaN];
-  let window = null;
-  if (Number.isFinite(endMs) && oldFrom !== downMs && endMs - downMs >= OUTAGE_MIN_MINUTES * 60000) {
-    window = `${new Date(downMs).toISOString()}|${new Date(endMs).toISOString()}`;
-    await saveState(db, PBX_OUTAGE, window, { minutes: Math.round((endMs - downMs) / 60000), endedAt: at, endedBy: 'pushed call event' }, at);
-  }
-  await db.prepare('DELETE FROM sync_state WHERE name = ?').run(PBX_DOWN);
-  return { closed: true, window };
+// A PUSH NEVER ENDS THE PULL'S OUTAGE (his pick 17.12.2026; replaces patch 162 of 23.11.2026). Patch 162 let the first
+// pushed call event close pbx_down_since and write the outage window "ended by pushed call event", although the pull itself
+// never worked again: the safety net looked mended while it was not, and every push wiped its down state again. Now the
+// pull's down state is its own (src/phonewatch.js shows it), it ends only when a pull works, and that pull reaches back to
+// where the last good one ended (OUTAGE_MAX_DAYS), so the calls the pushes missed come in (history only, as before).
+// Kept as a named no-op so the phone event path reads the same.
+export async function closePbxOutageByPush() {
+  return null;
 }
 
 // Exported for the pushed call events (src/phoneevent.js): one function stores a call, whichever

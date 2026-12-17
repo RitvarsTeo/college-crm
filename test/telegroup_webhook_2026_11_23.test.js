@@ -162,21 +162,12 @@ test('the route: the right token from an address that is not TeleGroup\'s is ref
   assert.equal(r.body.error, 'not from the phone system');
 });
 
-test('the outage ends with the first pushed event: 13.11 -> that event is the history-only window; a later pull failure never widens it', async () => {
-  const { closePbxOutageByPush } = await import('../src/sync.js');
+// his pick 17.12.2026 replaces patch 162: a push never ends the pull's own outage (the safety net shows as down until a pull works)
+test('a pushed event never ends the pull\'s outage or writes an outage window: the pull\'s down state stays its own', async () => {
   const db = await openDb(':memory:');
   const st = (n) => db.prepare('SELECT value FROM sync_state WHERE name = ?').get(n);
   await db.prepare(`INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_down_since', '2026-11-13T07:46:41.573Z', '2026-11-13T08:00:00Z')`).run();
-  await receivePhoneEvent(db, ANSWERED[0], { mode: 'test', now: NOW });
-  assert.ok(await st('pbx_down_since'), 'a simulated event closes nothing');
-  await receivePhoneEvent(db, ANSWERED[0], { mode: 'live', now: NOW });   // a repeat: stored once already, closes nothing either
-  assert.ok(await st('pbx_down_since'));
-  await receivePhoneEvent(db, ANSWERED[3], { mode: 'live', now: NOW });   // answered: a new event
-  assert.equal(await st('pbx_down_since'), undefined, 'closed');
-  assert.equal((await st('pbx_outage')).value, '2026-11-13T07:46:41.573Z|2026-11-23T08:17:19.000Z');
-  // the pull fails again and notes the same last good pull; the next push keeps the first end
-  await db.prepare(`INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_down_since', '2026-11-13T07:46:41.573Z', '2026-11-24T08:00:00Z')`).run();
-  await closePbxOutageByPush(db, '2026-11-24T09:00:00Z');
-  assert.equal((await st('pbx_outage')).value, '2026-11-13T07:46:41.573Z|2026-11-23T08:17:19.000Z', 'never widened over live calls');
-  assert.equal(await st('pbx_down_since'), undefined);
+  for (const e of ANSWERED) await receivePhoneEvent(db, e, { mode: 'live', now: NOW });
+  assert.equal((await st('pbx_down_since')).value, '2026-11-13T07:46:41.573Z', 'still down');
+  assert.equal(await st('pbx_outage'), undefined, 'no window "ended by pushed call event"');
 });
