@@ -65,3 +65,17 @@ test('the route logs every refusal without the token; admins read the counts on 
   assert.match(SERVER, /if \(p === '\/api\/admin\/phone-events\/ignored'\) \{\n\s+if \(!\(await adminOf\(req\)\)\) return refuseNotAdmin\(res\);/);
   assert.match(APP, /cPhoneIgnoredMount\(\);/);
 });
+
+test('a set-aside event says whether its operator answers college calls (yes/no, never the name)', async () => {
+  const db = await openDb(':memory:');
+  await db.prepare(`INSERT INTO pbx_calls (uniqueid, called_at, queue, caller_num, picked_up, operator_name, inserted_at) VALUES ('u1','2026-12-16T08:00:00Z','1001*Q-ADMISSION','+371000',1,'Agent One','2026-12-16T08:00:00Z')`).run();
+  const ring = (name) => ({ type: 'dial_ringing', uniqueid: 'n.' + name, caller_sip: '', caller_num: '+37061234567', destination_name: name, destination_num: '201', date: '2026-12-17 09:59:00' });
+  const lines = await capture(async () => {
+    await receivePhoneEvent(db, ring('Agent One'), { mode: 'live', now: NOW });
+    await receivePhoneEvent(db, ring('Someone Else'), { mode: 'live', now: NOW });
+  });
+  const got = lines.filter((l) => l.includes('phone_event_ignored')).map((l) => JSON.parse(l));
+  assert.deepEqual(got.map((l) => l.collegeAgent), [true, false]);
+  assert.ok(!lines.join('\n').includes('Agent One') && !lines.join('\n').includes('Someone Else'), 'never the name');
+  assert.deepEqual(await counts(db), { 'no college queue for this call | (no queue) | dial_ringing | college operator': 1, 'no college queue for this call | (no queue) | dial_ringing | other operator': 1 });
+});

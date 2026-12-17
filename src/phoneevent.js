@@ -154,8 +154,10 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
     const why = r.ignored ? String(r.ignored).replace(/"[^"]*"/g, '""') : 'duplicate';
     const line = { phone_event_ignored: why, type: str(raw && raw.type) && String(raw.type).slice(0, 40), queue: str(raw && raw.queue) && String(raw.queue).slice(0, 60),
       outgoing: Boolean(raw && str(raw.caller_sip)), keys: raw && typeof raw === 'object' ? Object.keys(raw).slice(0, 30).map((k) => String(k).slice(0, 40)) : [] };
+    // whether the operator it rings has ever answered a college-queue call (yes/no; never the name) - is a new queue ours?
+    line.collegeAgent = await collegeAgent(db, raw).catch(() => null);
     console.log(JSON.stringify(line));
-    const count = () => countIgnored(db, { why, queue: line.queue, type: line.type, at: now.toISOString() }).catch(() => {});
+    const count = () => countIgnored(db, { why, queue: line.queue, type: line.type, college: line.collegeAgent, at: now.toISOString() }).catch(() => {});
     if (typeof later === 'function') later(count()); else await count();
   }
   return r;
@@ -166,13 +168,19 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
 // the fields - never a number, a name or the token), and a count per day in sync_state phone_event_ignored
 // ({ day, counts: { "reason | queue | type": n } }), which admins see on Calls. A new day starts the counts again.
 export const IGNORED_STATE = 'phone_event_ignored';
-export async function countIgnored(db, { why, queue, type, at }) {
+async function collegeAgent(db, raw) {
+  const name = raw && typeof raw === 'object' ? str(raw.destination_name) : null;
+  if (!name) return null;
+  const hit = await db.prepare(`SELECT 1 AS y FROM pbx_calls WHERE operator_name = ? AND queue IN (${QUEUES.map(() => '?').join(',')}) LIMIT 1`).get(name, ...QUEUES);
+  return Boolean(hit);
+}
+export async function countIgnored(db, { why, queue, type, college = null, at }) {
   const day = at.slice(0, 10);
   const row = await db.prepare('SELECT value, detail FROM sync_state WHERE name = ?').get(IGNORED_STATE);
   let d = {};
   try { d = row && row.value === day ? JSON.parse(row.detail || '{}') : {}; } catch { d = {}; }
   const counts = d.counts || {};
-  const key = [why, queue || '(no queue)', type || '(no type)'].join(' | ');
+  const key = [why, queue || '(no queue)', type || '(no type)'].join(' | ') + (college === true ? ' | college operator' : college === false ? ' | other operator' : '');
   counts[key] = (counts[key] || 0) + 1;
   await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?, ?, ?, ?)
     ON CONFLICT (name) DO UPDATE SET value = excluded.value, ran_at = excluded.ran_at, detail = excluded.detail`)
