@@ -1447,6 +1447,33 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   error TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_runs_kind ON agent_runs (kind, id);
+-- THE AGENT'S REPLY DRAFTS (Agent step 3, 17.12.2026; src/agent.js): every draft and handover kept, what it cited from the
+-- SIS knowledge, and at Send who sent it and whether they changed it. dedupe_key = person + the message it answers, so an
+-- enquiry is drafted once. status: ready | handover | sent | cleared | superseded.
+CREATE TABLE IF NOT EXISTS agent_drafts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id TEXT NOT NULL,
+  dedupe_key TEXT,
+  created_at TEXT NOT NULL,
+  made_by TEXT,                     -- auto = by itself; else who pressed Draft a reply
+  status TEXT NOT NULL,
+  lang TEXT,
+  text TEXT,
+  cited_ids TEXT,                   -- JSON: SIS knowledge ids it answered from (only real ones are kept)
+  could_answer INTEGER,
+  needs_human INTEGER,
+  reason TEXT,                      -- a handover's reason for staff
+  model TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  cache_read_tokens INTEGER,
+  error TEXT,
+  sent_at TEXT,
+  sent_by TEXT,
+  edited INTEGER
+);
+CREATE INDEX IF NOT EXISTS agent_drafts_person ON agent_drafts (person_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_drafts_dedupe ON agent_drafts (dedupe_key);
 `;
 
 // A test opens this in memory. The server opens a file, because a prototype that

@@ -101,5 +101,5 @@ test('audit B traffic: once a day in the existing lead-answers cron, never in th
   assert.equal(vercel.crons.find((c) => c.path === '/api/cron/lead-answers').schedule, '45 5 * * *', 'once a day');
   // patch 222 added no cron; the one added since is the Agent's weekly analyst (15.12.2026, api/cron/agent-weekly.js)
   // and the 5-minute SIS poll (Agent step 2, 17.12.2026, api/cron/sis-poll.js)
-  assert.deepEqual(vercel.crons.map((c) => c.path).filter((p) => p !== '/api/cron/agent-weekly' && p !== '/api/cron/sis-poll').length, 8, 'no new cron for this');
+  assert.deepEqual(vercel.crons.map((c) => c.path).filter((p) => p !== '/api/cron/agent-weekly' && p !== '/api/cron/sis-poll' && p !== '/api/cron/agent-drafts').length, 8, 'no new cron for this');
 });

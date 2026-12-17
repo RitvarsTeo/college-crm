@@ -1418,5 +1418,7 @@
       "what": "Declined, and often only for now: somebody who cannot yet, for example still at secondary school. The contact is kept.",
       "dormant": false
     }
-  ]
+  ],
+  "_agent": "The Agent (src/agent.js): the Claude model id for reply drafts lives here, not in code (Agent step 3, 17.12.2026). autoDrafts: drafts made by themselves for new real Academy enquiries (his pick D3); perRun caps one run of the agent-drafts cron.",
+  "agent": { "model": "claude-opus-5-5", "autoDrafts": true, "perRun": 5, "lookbackHours": 48 }
 }

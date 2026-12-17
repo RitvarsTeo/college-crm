@@ -222,16 +222,59 @@ export async function latestRun(db) {
 }
 
 // ------------------------------------------------------------------ reply drafts --
-export const DRAFT_SYSTEM = `You draft email replies for the Admissions team of Novikontas Academy, a maritime college in Riga.
-A person in Admissions reads your draft, edits it and sends it from edu@novikontas.org.
+// AGENT STEP 3 (his GO 17.12.2026; the SIS team's intake-agent.md and the build brief). A draft answers ONLY from the SIS
+// knowledge feed (sis_knowledge, src/knowledge.js) and the applicant's own SIS row; no college fact is written here or in
+// the prompt. The knowledge goes in the system prompt behind a cache breakpoint (it is the same for every draft until the
+// SIS changes it); the person and their conversation come after it. The answer is structured: the text, the knowledge ids
+// it used, whether it could answer, whether a person must take it, the language. A cited id that is not in the synced
+// feed does not count; none real = could not answer. Could not answer, needs a person, a refusal or an API error = a
+// HANDOVER: staff see why and write it themselves; nothing from the Agent ever reaches the applicant, and staff press Send.
+// Every draft and handover is kept (agent_drafts): what it cited, and at Send who sent it.
+export const DRAFT_SYSTEM = `You draft email replies for the Admissions team of Novikontas Academy. A person in Admissions
+reads your draft, may edit it, and sends it from the Admissions mailbox. You never send anything yourself.
 
 Rules:
-- Reply in the language the person wrote their latest message in.
-- Short and plain: a few sentences. Answer what they asked.
-- Use only facts from the conversation and the programme list given. Never promise a place, a price or a date that is not
-  in them. If you do not know something, say Admissions will check and come back.
-- Write as the Admissions team. Sign off as "Novikontas Academy Admissions".
-- Output only the email text: no subject line, no notes to the staff member.`;
+- Answer ONLY from the SIS knowledge items given below and the applicant's own record (their status and documents).
+  Never use outside knowledge about the college, fees, dates, programmes or rules. If the items do not cover what they
+  asked, set couldAnswer to false and leave text empty.
+- Put the id of every knowledge item you used in knowledgeIds. Use only ids that appear below.
+- Reply in the language the person wrote their latest message in (lang: en, lv, ru or other).
+- Short and plain: a few sentences. Answer what they asked. Never promise a place, an exception, a price or a date that
+  is not in the items.
+- About documents, name them by their label and say whether each is still needed. Never mention anything medical beyond
+  whether the medical certificate is still needed or received.
+- needsHuman is true when they ask for a person, sound upset or are complaining, or ask for a decision (admission, an
+  exception, a payment arrangement, a complaint). Then leave text empty and say why in reason.
+- reason: one short sentence for the staff member when couldAnswer is false or needsHuman is true; else empty.
+- Write as the Admissions team; sign off as "Novikontas Academy Admissions". No subject line, no notes to staff in text.`;
+export const DRAFT_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['text', 'knowledgeIds', 'couldAnswer', 'needsHuman', 'lang', 'reason'],
+  properties: {
+    text: { type: 'string' },
+    knowledgeIds: { type: 'array', items: { type: 'string' } },
+    couldAnswer: { type: 'boolean' },
+    needsHuman: { type: 'boolean' },
+    lang: { type: 'string', enum: ['en', 'lv', 'ru', 'other'] },
+    reason: { type: 'string' },
+  },
+};
+// the model id lives in configuration (config/prototype.json agent.model); the constant is only the fallback
+export const DRAFT_MODEL = () => (CFG.agent && CFG.agent.model) || MODEL;
+
+// THE KNOWLEDGE BLOCK, read once per SIS version: a draft reads one tiny sync_state row, and the items only when the SIS
+// version moved since this copy of the app last read them (Supabase egress).
+let KB = { version: undefined, text: '', ids: new Set(), titles: new Map() };
+export function resetKnowledgeCache() { KB = { version: undefined, text: '', ids: new Set(), titles: new Map() }; }
+export async function knowledgeBlock(db) {
+  const st = await db.prepare("SELECT value FROM sync_state WHERE name = 'sis_knowledge'").get();
+  const version = st ? String(st.value || '') : null;
+  if (KB.version === version && version !== null) return KB;
+  const rows = await db.prepare('SELECT id, topic, title_en, title_lv, text_en, text_lv FROM sis_knowledge ORDER BY id').all();
+  const items = rows.map((r) => ({ id: r.id, topic: r.topic, title: { en: r.title_en, lv: r.title_lv }, text: { en: r.text_en, lv: r.text_lv } }));
+  KB = { version, text: JSON.stringify(items), ids: new Set(rows.map((r) => r.id)),
+    titles: new Map(rows.map((r) => [r.id, r.title_en || r.title_lv || r.id])) };
+  return KB;
+}
 const MAX_ITEMS = 20, MAX_CHARS = 3000;
 const cut = (s) => { const t = String(s || '').trim(); return t.length > MAX_CHARS ? t.slice(0, MAX_CHARS) + ' [...]' : t; };
 
@@ -246,30 +289,116 @@ export async function conversationOf(db, personId) {
   return items.slice(-MAX_ITEMS);
 }
 
-/** A reply draft for one person. 409 unless both gates are on. { status: 200, draft } puts text in the reply box, nothing more. */
-export async function draftReply(db, personId, { env = process.env, client = null, makeClient = defaultMake, timeout = TIMEOUT_MS } = {}) {
+/** The applicant's own record for the prompt: stage, SIS status and documents (label + state). No numbers, no notes. */
+async function applicantFacts(db, p) {
+  const sis = await db.prepare('SELECT status, documents, documents_changed_at, changed_at FROM sis_applicants WHERE person_id = ? ORDER BY changed_at DESC').all(p.id).catch(() => []);
+  let documents = null;
+  for (const r of sis) {
+    if (!r.documents) continue;
+    try { const d = JSON.parse(r.documents); if (Array.isArray(d)) { documents = d.map((x) => ({ label: x.label, state: x.state })); break; } } catch { /* next */ }
+  }
+  return { firstName: String(p.name || '').split(/\s+/)[0] || null, intakeStage: p.status,
+    sisStatus: sis.length ? sis[0].status : null, documents };
+}
+
+async function storeDraft(db, d) {
+  // a newer draft or handover replaces the open one for the same person
+  await db.prepare("UPDATE agent_drafts SET status = 'superseded' WHERE person_id = ? AND status IN ('ready', 'handover')").run(d.personId);
+  const r = await db.prepare(`INSERT INTO agent_drafts (person_id, dedupe_key, created_at, made_by, status, lang, text, cited_ids, could_answer,
+    needs_human, reason, model, input_tokens, output_tokens, cache_read_tokens, error) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    d.personId, d.dedupeKey || null, d.createdAt, d.madeBy || 'auto', d.status, d.lang || null, d.text || null,
+    JSON.stringify(d.citedIds || []), d.couldAnswer ? 1 : 0, d.needsHuman ? 1 : 0, d.reason || null, d.model || null,
+    d.inputTokens ?? null, d.outputTokens ?? null, d.cacheReadTokens ?? null, d.error || null);
+  return Number(r.lastInsertRowid);
+}
+
+const HANDOVER = {
+  noKnowledge: 'The SIS knowledge is not in Intake yet.',
+  notCovered: 'The SIS knowledge does not cover what they asked.',
+  noSource: 'The draft named no real SIS knowledge item, so it was not kept.',
+  refused: 'The Agent could not draft this one.',
+  failed: 'The Agent was not reachable; please answer this one yourself.',
+};
+
+/**
+ * A reply draft for one person, kept in agent_drafts. 409 unless both gates are on. { status: 200, draft } where draft is
+ * { id, status: 'ready' | 'handover', text, lang, cites, reason }. A handover is still 200: it is an answer for staff.
+ */
+export async function draftReply(db, personId, { env = process.env, client = null, makeClient = defaultMake, timeout = TIMEOUT_MS,
+  by = null, dedupeKey = null, now = new Date() } = {}) {
   const st = agentState(env);
   if (!st.connected) return { status: 409, error: NOT_CONNECTED };
   if (!st.personal) return { status: 409, error: NO_PERSONAL };
-  const p = await db.prepare('SELECT id, name, programme, status FROM people WHERE id = ?').get(String(personId || ''));
+  const p = await db.prepare('SELECT id, name, status FROM people WHERE id = ?').get(String(personId || ''));
   if (!p) return { status: 404, error: 'not found' };
   const convo = await conversationOf(db, p.id);
   if (!convo.some((x) => x.from === 'Them')) return { status: 400, error: 'There is nothing from them to answer yet.' };
-  const facts = { name: p.name, programmeAskedAbout: p.programme || null, stage: p.status, programmes: CFG.programmes || [] };
+  const base = { personId: p.id, dedupeKey, createdAt: now.toISOString(), madeBy: by || 'auto', model: DRAFT_MODEL() };
+  const handover = async (reason, extra = {}) => {
+    const d = { ...base, status: 'handover', reason, ...extra };
+    const id = await storeDraft(db, d);
+    return { status: 200, draft: { id, status: 'handover', reason, lang: d.lang || null, text: '', cites: [] } };
+  };
+  const kb = await knowledgeBlock(db);
+  if (!kb.ids.size) return handover(HANDOVER.noKnowledge);
+  const facts = await applicantFacts(db, p);
   const c = client || await clientFor(env, makeClient, { timeout });
   let resp;
   try {
     resp = await c.beta.messages.create({
-      model: MODEL, max_tokens: MAX_TOKENS, betas: BETAS, fallbacks: 'default',
+      model: DRAFT_MODEL(), max_tokens: MAX_TOKENS, betas: BETAS, fallbacks: 'default',
       thinking: { type: 'adaptive' },
-      output_config: { effort: 'medium' },
-      system: DRAFT_SYSTEM,
-      messages: [{ role: 'user', content: `Facts (JSON):\n${JSON.stringify(facts)}\n\nConversation, oldest first (JSON):\n${JSON.stringify(convo, null, 1)}\n\nDraft the reply to their latest message.` }],
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: DRAFT_SCHEMA } },
+      system: [
+        { type: 'text', text: DRAFT_SYSTEM },
+        { type: 'text', text: `SIS knowledge items (JSON):\n${kb.text}`, cache_control: { type: 'ephemeral' } },
+      ],
+      messages: [{ role: 'user', content: `The applicant's record (JSON):\n${JSON.stringify(facts)}\n\nConversation, oldest first (JSON):\n${JSON.stringify(convo, null, 1)}\n\nDraft the reply to their latest message.` }],
     });
   } catch (e) {
-    return { status: 502, error: 'The Claude API call failed' + (e && e.status ? ` (${e.status})` : '') + '.' };
+    return handover(HANDOVER.failed, { error: 'The Claude API call failed' + (e && e.status ? ` (${e.status})` : '') + '.' });
   }
+  const usage = { model: resp.model || DRAFT_MODEL(), inputTokens: resp.usage ? resp.usage.input_tokens : null,
+    outputTokens: resp.usage ? resp.usage.output_tokens : null, cacheReadTokens: resp.usage ? resp.usage.cache_read_input_tokens ?? null : null };
   const read = readResponse(resp);
-  if (read.error) return { status: 502, error: read.error };
-  return { status: 200, draft: read.text, model: resp.model || MODEL };
+  if (read.error) return handover(HANDOVER.refused, { ...usage, error: read.error });
+  let out;
+  try { out = JSON.parse(read.text); } catch { return handover(HANDOVER.refused, { ...usage, error: 'The answer was not the JSON asked for.' }); }
+  const cited = [...new Set((Array.isArray(out.knowledgeIds) ? out.knowledgeIds : []).map(String))].filter((id) => kb.ids.has(id));
+  const lang = ['en', 'lv', 'ru', 'other'].includes(out.lang) ? out.lang : null;
+  const text = String(out.text || '').trim();
+  const common = { ...usage, lang, citedIds: cited, couldAnswer: Boolean(out.couldAnswer), needsHuman: Boolean(out.needsHuman) };
+  if (out.needsHuman) return handover(String(out.reason || '').trim() || 'They need a person for this one.', common);
+  if (!out.couldAnswer || !text) return handover(String(out.reason || '').trim() || HANDOVER.notCovered, common);
+  if (!cited.length) return handover(HANDOVER.noSource, { ...common, couldAnswer: false });
+  const id = await storeDraft(db, { ...base, ...common, status: 'ready', text });
+  return { status: 200, draft: { id, status: 'ready', text, lang, cites: cited.map((k) => ({ id: k, title: kb.titles.get(k) })), reason: null } };
+}
+
+/** The open draft or handover for the person page, or null. */
+export async function openDraft(db, personId) {
+  const r = await db.prepare(`SELECT id, created_at, status, lang, text, cited_ids, reason FROM agent_drafts
+    WHERE person_id = ? AND status IN ('ready', 'handover') ORDER BY id DESC LIMIT 1`).get(String(personId || ''));
+  if (!r) return null;
+  let ids = []; try { ids = JSON.parse(r.cited_ids || '[]'); } catch { ids = []; }
+  const kb = await knowledgeBlock(db);
+  return { id: r.id, createdAt: r.created_at, status: r.status, lang: r.lang, text: r.text || '', reason: r.reason,
+    cites: ids.map((k) => ({ id: k, title: kb.titles.get(k) || k })) };
+}
+
+/** Staff pressed Send: the draft is kept as sent, with who sent it and whether they changed it; any other open one closes. */
+export async function markDraftSent(db, personId, { draftId = null, by = null, text = '', at = new Date().toISOString() } = {}) {
+  if (draftId) {
+    const d = await db.prepare("SELECT id, text FROM agent_drafts WHERE id = ? AND person_id = ? AND status = 'ready'").get(Number(draftId), String(personId));
+    if (d) await db.prepare("UPDATE agent_drafts SET status = 'sent', sent_at = ?, sent_by = ?, edited = ? WHERE id = ?")
+      .run(at, by, String(d.text || '').trim() === String(text || '').trim() ? 0 : 1, d.id);
+  }
+  await db.prepare("UPDATE agent_drafts SET status = 'superseded' WHERE person_id = ? AND status IN ('ready', 'handover')").run(String(personId));
+}
+
+/** Clear: the open draft or handover is put away (kept, status cleared). */
+export async function clearDraft(db, personId, { by = null, at = new Date().toISOString() } = {}) {
+  const r = await db.prepare("UPDATE agent_drafts SET status = 'cleared', sent_at = ?, sent_by = ? WHERE person_id = ? AND status IN ('ready', 'handover')")
+    .run(at, by, String(personId));
+  return Number(r.changes || 0);
 }

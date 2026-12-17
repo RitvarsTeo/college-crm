@@ -1033,6 +1033,8 @@ async function personRow(id, viewer) {
   try { p.surveys = await surveys.surveysFor(db, id); } catch { p.surveys = []; }   // their survey invites and answers
   // the Agent's two gates, from the environment only (no network): the Draft a reply button shows only with both on
   { const a = agent.agentState(); p.agent = { connected: a.connected, drafts: a.personal }; }
+  // the Agent's open draft or handover (Agent step 3, 17.12.2026): shown only while drafts are on
+  try { p.agentDraft = p.agent.drafts ? await agent.openDraft(db, id) : null; } catch { p.agentDraft = null; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -2640,6 +2642,9 @@ const handleRequest = async (req, res) => {
       const b = await body(req, 64 * 1024);
       const r = await eduSend.sendFromEdu(db, id, { text: typeof b.text === 'string' ? b.text : '', by: await actorOf(req, b) });
       if (r.status !== 200) return json(res, r.status, { error: r.error });
+      // the Agent's draft, if this send came from one: kept as sent, with who sent it and whether they changed it
+      try { await agent.markDraftSent(db, id, { draftId: Number.isInteger(Number(b.draftId)) && b.draftId !== null ? Number(b.draftId) : null, by: await actorOf(req, b), text: b.text }); }
+      catch { /* a database without the drafts table yet */ }
       return json(res, 200, { ok: true, reply: r.reply, closedAnswer: r.closedAnswer, person: await personRow(id, await actorOf(req, b)) });
     }
     // THE AGENT (phase 1, HIS PICK 15.12.2026, src/agent.js). Fails closed: without ANTHROPIC_API_KEY every route answers 409
@@ -2662,10 +2667,17 @@ const handleRequest = async (req, res) => {
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/draft$/.test(p)) {
       let id = '';
       try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
-      await body(req);
-      const r = await agent.draftReply(db, id);
+      const b = await body(req);
+      const r = await agent.draftReply(db, id, { by: await actorOf(req, b) });
       if (r.status !== 200) return json(res, r.status, { error: r.error });
       return json(res, 200, { draft: r.draft });
+    }
+    // Clear on the draft strip: the open draft or handover is put away (kept, status cleared), never deleted
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/draft\/clear$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req);
+      return json(res, 200, { ok: true, cleared: await agent.clearDraft(db, id, { by: await actorOf(req, b) }) });
     }
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/undo-auto$/.test(p)) {
       const b = await body(req);

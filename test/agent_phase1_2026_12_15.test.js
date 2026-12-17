@@ -94,12 +94,16 @@ test('KEY WITHOUT THE GATE: the analyst sends only anonymised aggregates (no nam
   assert.equal(f.calls.length, n);
 });
 
-test('KEY AND THE GATE: a draft request carries the conversation; the draft is text for the box, nothing is sent or stored', async () => {
+test('KEY AND THE GATE: a draft request carries the conversation; the draft waits for staff, nothing is sent', async () => {
   const db = await seeded();
-  const f = fakeFactory(textAnswer('Labdien! Paldies par jautājumu.'));
+  await db.prepare(`INSERT INTO sis_knowledge (id, source, topic, title_en, text_en, version, synced_at) VALUES ('k1', 'article', 'scholarships', 'Scholarships', 'About scholarships', '1', ?)`).run(new Date().toISOString());
+  await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('sis_knowledge', 'v1', ?)").run(new Date().toISOString());
+  const f = fakeFactory(textAnswer(JSON.stringify({ text: 'Labdien! Paldies par jautājumu.', knowledgeIds: ['k1'], couldAnswer: true, needsHuman: false, lang: 'lv', reason: '' })));
   const before = (await db.prepare('SELECT COUNT(*) n FROM mail_sent').get()).n;
   const r = await draftReply(db, 'p1', { env: GATE, makeClient: f.make });
-  assert.deepEqual(r, { status: 200, draft: 'Labdien! Paldies par jautājumu.', model: MODEL });
+  assert.equal(r.status, 200);
+  assert.equal(r.draft.status, 'ready');
+  assert.equal(r.draft.text, 'Labdien! Paldies par jautājumu.');
   const q = f.calls[0];
   assert.ok(JSON.stringify(q.messages).includes(SECRET.message), 'the message is in the request');
   assert.equal(q.output_config.effort, 'medium');
@@ -107,17 +111,18 @@ test('KEY AND THE GATE: a draft request carries the conversation; the draft is t
   assert.equal(q.fallbacks, 'default');
   assert.deepEqual(q.betas, ['server-side-fallback-2026-07-01']);
   assert.equal(q.max_tokens, 16000);
-  assert.match(q.system, /language the person wrote/);
-  assert.match(q.system, /Never promise a place, a price or a date/);
-  assert.match(q.system, /Admissions team/);
+  assert.match(q.system[0].text, /language the person wrote/);
+  assert.match(q.system[0].text, /Never promise a place/);
+  assert.match(q.system[0].text, /Admissions team/);
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM mail_sent').get()).n, before, 'a draft sends nothing');
-  assert.equal((await db.prepare('SELECT COUNT(*) n FROM agent_runs').get()).n, 0, 'and keeps nothing');
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM agent_runs').get()).n, 0, 'no analyst run');
 });
 
 test('stop_reason is read before the content: a refusal or a cut-off answer is an error, never a draft or a result', async () => {
   const db = await seeded();
   const refused = fakeFactory(textAnswer('partial', { stop_reason: 'refusal', stop_details: { category: null } }));
-  assert.equal((await draftReply(db, 'p1', { env: GATE, makeClient: refused.make })).status, 502);
+  // a refused draft is a handover for staff (Agent step 3, 17.12.2026), never text for the applicant
+  { const d = await draftReply(db, 'p1', { env: GATE, makeClient: refused.make }); assert.equal(d.status, 200); assert.equal(d.draft.status, 'handover'); assert.equal(d.draft.text, ''); }
   const cut = fakeFactory(textAnswer('{"waitLongest":', { stop_reason: 'max_tokens' }));
   const r = await runAnalyst(db, { env: KEY, makeClient: cut.make });
   assert.equal(r.status, 502);
@@ -187,6 +192,7 @@ test('time: an effort-high run fits the function (300 s on the Pro plan), and ev
   const { TIMEOUT_MS, FUNCTION_SECONDS } = AGENT_CONSTS(SRC);
   assert.equal(v.functions['api/index.js'].maxDuration, FUNCTION_SECONDS, 'Run now and the draft run inside the app function');
   assert.equal(v.functions['api/cron/agent-weekly.js'].maxDuration, FUNCTION_SECONDS, 'the weekly analyst');
+  assert.equal(v.functions['api/cron/agent-drafts.js'].maxDuration, FUNCTION_SECONDS, 'the drafts by themselves');
   assert.ok(FUNCTION_SECONDS <= 800, 'the Pro plan ceiling');
   assert.ok(TIMEOUT_MS <= (FUNCTION_SECONDS - 20) * 1000, 'the call gives up before the function is stopped');
   assert.match(SRC, /maxRetries: 0/, 'no retry that would run past the end');
@@ -197,7 +203,8 @@ test('time: an effort-high run fits the function (300 s on the Pro plan), and ev
   for (const f of fs.readdirSync(path.join(ROOT, 'api', 'cron')).filter((n) => n.endsWith('.js'))) {
     const hits = keys.filter((k) => re(k).test('api/cron/' + f));
     assert.equal(hits.length, 1, `${f}: ${hits.join(', ')}`);
-    if (f !== 'agent-weekly.js') assert.equal(v.functions[hits[0]].maxDuration, 60, f);
+    // the reply drafts by themselves (Agent step 3, 17.12.2026) call the API like the weekly analyst: the same 300 s
+    if (f !== 'agent-weekly.js' && f !== 'agent-drafts.js') assert.equal(v.functions[hits[0]].maxDuration, 60, f);
   }
   for (const k of keys) assert.ok(fs.readdirSync(path.join(ROOT, 'api', 'cron')).some((f) => re(k).test('api/cron/' + f)) || k === 'api/index.js', `${k} matches a file`);
 });
