@@ -251,7 +251,8 @@ export async function queuePhoneSilent(db, { now = new Date(), cfg, env = proces
   const admins = new Set((CONFIG_ADMINS || []).map((a) => String(a).toLowerCase()));
   const users = (await db.prepare("SELECT email, display_name FROM crm_users WHERE active = 1").all())
     .filter((u) => u.email && admins.has(String(u.display_name || '').trim().split(/\s+/)[0].toLowerCase())).map((u) => String(u.email).toLowerCase());
-  const to = [...new Set([...adminAddresses(), ...users])].join(', ');
+  // HIS RULE 17.12.2026: this alarm goes to Ritvars only, never Aigars or Marina (the bar on Home and Calls stays for admins)
+  const to = [...new Set([...adminAddresses(), ...users])].filter((a) => /^ritvars\./.test(a)).join(', ');
   if (!to) return false;
   const since = shortTime(w.push.lastAt, now);
   const line = `Intake has had no call event from the phone system since ${since} (${Math.floor(w.push.workMinutes / 60)} h of working time). Calls since then are not in Intake. The phone system's own call list is ${w.pull.down ? 'not readable either' : 'readable'}.`;
