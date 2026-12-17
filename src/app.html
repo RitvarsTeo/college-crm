@@ -2484,10 +2484,16 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-fsec dt{color:var(--t4)} html.ui-c .c-fsec dd{color:var(--c-sis);font-weight:600}
   html.ui-c .c-fsec dl{display:block;padding:0}
   html.ui-c .c-fitem{display:grid;grid-template-columns:110px minmax(0,1fr);gap:0 14px;padding:3px 0}
-  @media (max-width:760px){
-    html.ui-c .c-pstages{padding:12px 12px 34px;overflow:visible} html.ui-c .c-step{min-width:0}
+  /* narrower than a wide screen: only the current step keeps its name, so the steps never scroll sideways */
+  @media (max-width:1180px){
+    html.ui-c .c-pstages{padding:12px 14px 34px;overflow:visible} html.ui-c .c-step{min-width:0}
     html.ui-c .c-step .c-step-lbl{display:none} html.ui-c .c-step.now .c-step-lbl{display:block;position:absolute;top:36px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
     html.ui-c .c-step-line{min-width:8px;margin-bottom:0} html.ui-c .c-step-end{margin-left:8px;padding-left:8px}
+    html.ui-c .c-fsec dl{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    html.ui-c .c-fitem{display:block;min-width:0;padding:4px 0} html.ui-c .c-fitem.wide{grid-column:1 / -1}
+    html.ui-c .c-fitem dt{font-size:11.5px} html.ui-c .c-fitem dd{margin-top:1px}
+  }
+  @media (max-width:760px){
     html.ui-c .c-fsec{padding:0 16px 4px} html.ui-c .c-fsec h4{margin:0 -16px 4px}
     html.ui-c .c-fsec dl{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
     html.ui-c .c-fitem{display:block;min-width:0;padding:4px 0} html.ui-c .c-fitem.wide{grid-column:1 / -1}
