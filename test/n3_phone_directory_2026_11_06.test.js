@@ -75,7 +75,7 @@ test('nothing reads the directory out: one module owns it, no list, search or ex
   const server = read('src', 'server.js');
   assert.equal((server.match(/n3-directory/g) || []).length, 1, 'one route');
   const app = read('src', 'app.html');
-  for (const where of ['cp-n3', 'ib-n3', "row('Known in N3'"]) assert.ok(app.includes(where), where);
+  for (const where of ['cp-n3', 'ib-n3', "cell('Known in N3'"]) assert.ok(app.includes(where), where);
   assert.match(app, /lines\.push\('Known in N3: '/, 'the in-page notification text');
 });
 

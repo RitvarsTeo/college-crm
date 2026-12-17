@@ -2463,6 +2463,36 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-auto{border:1px solid var(--rule);border-radius:4px;padding:0 4px;font-size:11px}
   html.ui-c .c-facts dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;padding:12px 16px;font-size:13.5px}
   html.ui-c .c-facts dt{color:var(--t3)} html.ui-c .c-facts dd{margin:0;overflow-wrap:anywhere}
+  /* his pick 17.12.2026: the person card head chips, the stage steps, Details in headed sections */
+  html.ui-c .c-pchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  html.ui-c .c-pchip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+  html.ui-c .c-pchip small{font-weight:400;color:var(--t2)}
+  html.ui-c .c-pchip-stage{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  html.ui-c .c-pchip-sis{border-color:var(--c-sis)} html.ui-c .c-pchip-sis i{width:8px;height:8px;border-radius:50%;background:var(--c-sis)}
+  html.ui-c .c-pchip-wait{background:var(--c-sunk)}
+  html.ui-c .c-pnocontact{margin:6px 0 0;font-size:13px}
+  html.ui-c .c-pstages{display:flex;align-items:center;padding:16px 18px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2);overflow-x:auto}
+  html.ui-c .c-step{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:84px;text-align:center;font-size:12.5px;color:var(--t2);position:relative}
+  html.ui-c .c-step-dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:2px solid var(--rule);background:var(--surface);color:var(--t3)}
+  html.ui-c .c-step.done{color:var(--ink)} html.ui-c .c-step.done .c-step-dot{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  html.ui-c .c-step.now{color:var(--ink);font-weight:700} html.ui-c .c-step.now .c-step-dot{background:var(--c-sis);border-color:var(--c-sis);color:#fff;box-shadow:0 0 0 4px color-mix(in srgb, var(--c-sis) 22%, transparent)}
+  html.ui-c .c-step-line{flex:1;min-width:18px;height:2px;background:var(--rule);margin-bottom:22px} html.ui-c .c-step-line.on{background:var(--ink)}
+  html.ui-c .c-step-end{margin-left:18px;padding-left:18px;border-left:1px dashed var(--rule)} html.ui-c .c-step-end .c-step-dot{border-style:dashed}
+  /* his pick 17.12.2026 B: a grey band behind each section heading, labels light grey, values bold in data blue */
+  html.ui-c .c-fsec{padding:0 16px 6px;border-top:1px solid var(--rule2)} html.ui-c .c-facts h3 + .c-fsec{border-top:0}
+  html.ui-c .c-fsec h4{margin:0 -16px 6px;padding:7px 16px;background:var(--c-sunk);font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+  html.ui-c .c-fsec dt{color:var(--t4)} html.ui-c .c-fsec dd{color:var(--c-sis);font-weight:600}
+  html.ui-c .c-fsec dl{display:block;padding:0}
+  html.ui-c .c-fitem{display:grid;grid-template-columns:110px minmax(0,1fr);gap:0 14px;padding:3px 0}
+  @media (max-width:760px){
+    html.ui-c .c-pstages{padding:12px 12px 34px;overflow:visible} html.ui-c .c-step{min-width:0}
+    html.ui-c .c-step .c-step-lbl{display:none} html.ui-c .c-step.now .c-step-lbl{display:block;position:absolute;top:36px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+    html.ui-c .c-step-line{min-width:8px;margin-bottom:0} html.ui-c .c-step-end{margin-left:8px;padding-left:8px}
+    html.ui-c .c-fsec{padding:0 16px 4px} html.ui-c .c-fsec h4{margin:0 -16px 4px}
+    html.ui-c .c-fsec dl{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+    html.ui-c .c-fitem{display:block;min-width:0;padding:4px 0} html.ui-c .c-fitem.wide{grid-column:1 / -1}
+    html.ui-c .c-fitem dt{font-size:11.5px} html.ui-c .c-fitem dd{margin-top:1px;font-size:14.5px}
+  }
   html.ui-c .c-facts .c-notes{margin:0 16px 14px;padding-top:10px}
   html.ui-c .c-facts .c-notes.c-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;margin-bottom:4px}
   html.ui-c .c-more{border:0;background:none;color:var(--pet);font:inherit;font-size:12.5px;cursor:pointer;padding:0 16px 12px;text-decoration:underline}
@@ -7350,6 +7380,27 @@ async function cSendReply(pid) {
 }
 // AGENT PHASE 0 (15.12.2026, src/waiting.js): who an open person waits on now, one plain line. The final look comes later.
 const C_WAIT_LABEL = { us: 'Waiting on us', student: 'Waiting on the student', sis: 'Waiting on the SIS' };
+// THE PERSON CARD HEAD (his pick 17.12.2026, after the SIS applicant screen on the phone): chips under the name in place of
+// the small stage line (stage, SIS status where linked, who has the next move, programme), and the stage path as steps.
+function cPersonChips(p, contact) {
+  const w = p.waiting && p.waiting.waitingOn;
+  return `<div class="c-pchips"><span class="c-pchip c-pchip-stage">${esc(cStage(p.status))}</span>${p.sis && p.sis.label ? `<span class="c-pchip c-pchip-sis" title="From the SIS"><i></i>SIS: ${esc(p.sis.label)}</span>` : ''}${w && C_WAIT_LABEL[w] ? `<span class="c-pchip c-pchip-wait">${esc(C_WAIT_LABEL[w])}</span>` : ''}<span class="c-pchip">${esc(p.programme || 'programme not said')}${p.study_form ? ` <small>· ${esc(p.study_form)}</small>` : ''}</span></div>${contact ? '' : '<p class="c-gap c-pnocontact">no email or phone recorded</p>'}`;
+}
+// The existing stages only, in their own order; the closed stage is the end state at the side, never a step on the path.
+function cStageSteps(p) {
+  const roles = CFG.stageRoles || {};
+  const path = (CFG.stages || []).filter((s) => s.id !== roles.closed);
+  if (!path.length) return '';
+  const at = path.findIndex((s) => s.id === p.status), closed = p.status === roles.closed;
+  const last = path.length - 1;
+  const steps = path.map((s, i) => {
+    const done = at >= 0 && (i < at || (i === at && i === last));
+    const now = !done && i === at;
+    return `${i ? `<div class="c-step-line${at >= 0 && i <= at ? ' on' : ''}"></div>` : ''}<div class="c-step${done ? ' done' : now ? ' now' : ''}"${now ? ' aria-current="step"' : ''}><div class="c-step-dot">${done ? '✓' : i + 1}</div><span class="c-step-lbl">${esc(s.label || s.id)}</span></div>`;
+  }).join('');
+  const end = roles.closed ? `<div class="c-step c-step-end${closed ? ' now' : ''}"${closed ? ' aria-current="step"' : ''}><div class="c-step-dot">✕</div><span class="c-step-lbl">${esc(cStage(roles.closed))}</span></div>` : '';
+  return `<div class="c-pstages" role="list" aria-label="Stage">${steps}${end}</div>`;
+}
 function cWaitLine(p) {
   const w = p && p.waiting && p.waiting.waitingOn;
   return w && C_WAIT_LABEL[w] ? `<p class="c-hint c-wait">${esc(C_WAIT_LABEL[w])}</p>` : '';
@@ -7458,10 +7509,10 @@ async function viewPersonC(id) {
         <div class="c-still"><b>Still open</b><div class="c-next-row"><span>${esc(cTask(t.label))}</span><span class="c-when ${cWhenClass(t.due_at)}">${cWhenText(t.due_at)}</span></div>
         <div class="c-row-acts"><button class="btn sm" onclick="openComplete(${Number(t.id)}, ${esc(JSON.stringify(t.label))}, true, ${esc(JSON.stringify(String(p.id ?? '')))})">Done</button><button class="btn sm ghost" onclick="openReschedule(${Number(t.id)})">Move the date</button></div></div>` : ''}</div>`;
   $('#view').innerHTML = `<p class="c-crumb"><a href="#/people">People</a></p>
-    <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1><p>${esc(cStage(p.status))} · ${esc(p.programme || 'programme not said')}${p.study_form ? ' · ' + esc(p.study_form) : ''} · ${contact || '<span class="c-gap">no email or phone recorded</span>'}</p></div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
+    <div class="c-head"><div><h1 class="c-pname">${esc(p.name)}</h1>${cPersonChips(p, contact)}</div><div class="act"><button class="btn ghost" onclick="openSisMerge(${esc(JSON.stringify(String(p.id ?? '')))})">Same person as...</button></div></div>
     <div class="c-pgrid">
       <div class="c-pmain">
-        ${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
+        ${cStageSteps(p)}${cLifeLine(p)}${next}${tl.length ? '' : cWaitLine(p)}${cSurveyLine(p)}${cAgentHolds(p) && open && (t || cSisHolds(p)) ? `<div class="c-next c-agent-line">${cAgentChip(p)} ${cAgentHeld(p)}<div class="c-row-acts">${cAgentUndoBtn(p)}</div></div>` : ''}
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${cHistLatest(C_ONE_NEWEST_FIRST ? tl[0] : tl[tl.length - 1], p)}
@@ -7519,19 +7570,19 @@ function cPersonFacts(p) {
   const row = (k, v, gap) => `<dt>${k}</dt><dd>${v ? v : `<span class="c-gap">${gap || 'not recorded'}</span>`}</dd>`;
   if (C_PERSON_EDIT) return cPersonForm(p);
   const stages = CFG.stages || [];
-  return `<div class="c-sheet c-facts"><h3>Details<span class="c-h3acts"><button class="btn sm ghost" onclick="C_PERSON_EDIT=true;viewPersonC(${esc(JSON.stringify(String(p.id ?? '')))})">Edit</button></span></h3><dl>
-      ${row('Email', esc(p.email || ''))}${row('Phone', esc(p.phone || ''))}${(p.knownInN3 || []).length ? row('Known in N3', esc(p.knownInN3.join(', '))) : ''}
-      ${row('Programme', p.programme ? esc(p.programme) + (known.has(p.programme) ? '' : ' <span class="c-tag">not in list</span>') : '', 'not said')}
-      ${row('Study form', esc(p.study_form || ''))}${row('Education', esc(p.education || ''))}${row('Nationality', esc(p.nationality || ''))}
-      ${row('EU', cEuChip(p))}
-      ${row('Came from', came ? esc(came) + (cameWhy ? ` <small class="c-gap-soft">${esc(cameWhy)}</small>` : '') + (p.source_campaign ? ' / ' + esc(p.source_campaign) : '') : '')}
-      ${p.source_detail ? row('How', esc(p.source_detail)) : ''}
-      ${row('First contact', p.created_at ? fmtDate(p.created_at) : '')}
-      ${row('Last contact', p.last_contact_at ? fmtDate(p.last_contact_at) : '')}
-      ${row('Owner', esc(p.owner || ''), 'none')}
-      ${p.contract_at ? row('Contract', fmtDate(p.contract_at)) : ''}
-      ${p.admitted_at ? row('Admitted', fmtDate(p.admitted_at) + (p.student_no ? ' · ' + esc(p.student_no) : '')) : ''}
-    </dl>
+  // his pick 17.12.2026: headed sections, label above value on the phone, two short values to a row (his word: "a lil shorter")
+  const cell = (k, v, gap, wide) => `<div class="c-fitem${wide ? ' wide' : ''}">${row(k, v, gap)}</div>`;
+  const sec = (title, cells) => (cells.join('') ? `<div class="c-fsec"><h4>${title}</h4><dl>${cells.join('')}</dl></div>` : '');
+  return `<div class="c-sheet c-facts"><h3>Details<span class="c-h3acts"><button class="btn sm ghost" onclick="C_PERSON_EDIT=true;viewPersonC(${esc(JSON.stringify(String(p.id ?? '')))})">Edit</button></span></h3>
+    ${sec('Contact', [cell('Email', esc(p.email || ''), '', true), cell('Phone', esc(p.phone || '')), (p.knownInN3 || []).length ? cell('Known in N3', esc(p.knownInN3.join(', '))) : ''])}
+    ${sec('Study', [cell('Programme', p.programme ? esc(p.programme) + (known.has(p.programme) ? '' : ' <span class="c-tag">not in list</span>') : '', 'not said'),
+      cell('Study form', esc(p.study_form || '')), cell('Education', esc(p.education || ''))])}
+    ${sec('Where they come from', [cell('Nationality', esc(p.nationality || '')),
+      cell('Came from', came ? esc(came) + (cameWhy ? ` <small class="c-gap-soft">${esc(cameWhy)}</small>` : '') + (p.source_campaign ? ' / ' + esc(p.source_campaign) : '') : ''),
+      p.source_detail ? cell('How', esc(p.source_detail)) : '', cell('EU', cEuChip(p), '', true)])}
+    ${sec('Dates and owner', [cell('First contact', p.created_at ? fmtDate(p.created_at) : ''), cell('Last contact', p.last_contact_at ? fmtDate(p.last_contact_at) : ''),
+      cell('Owner', esc(p.owner || ''), 'none'), p.contract_at ? cell('Contract', fmtDate(p.contract_at)) : '',
+      p.admitted_at ? cell('Admitted', fmtDate(p.admitted_at) + (p.student_no ? ' · ' + esc(p.student_no) : '')) : ''])}
     ${p.notes ? `<div class="c-notes${p.notes.length > 240 ? ' c-clamp' : ''}">${esc(p.notes)}</div>${p.notes.length > 240 ? `<button class="c-more" onclick="const n=this.previousElementSibling;n.classList.toggle('c-clamp');this.textContent=n.classList.contains('c-clamp')?'Show all ${p.notes.length} characters':'Show less'">Show all ${p.notes.length} characters</button>` : ''}` : ''}</div>
     <div class="c-sheet c-facts"><h3>Stage</h3><div class="c-pad">
       <select id="cStage" aria-label="Stage" onchange="changeStatus(${esc(JSON.stringify(String(p.id ?? '')))}, this.value)">${stages.map((s) => `<option value="${esc(s.id)}" ${s.id === p.status ? 'selected' : ''}>${esc(s.label || s.id)}</option>`).join('')}</select>

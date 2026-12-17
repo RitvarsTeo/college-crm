@@ -201,7 +201,7 @@ test('the card: "EU · from the phone code +371", the other sources in plain wor
   assert.doesNotMatch(block, /—/, 'no em dash');
   assert.match(block, /Change<\/button>/);
   assert.match(block, /<option value="eu">EU<\/option><option value="non-eu">Non-EU<\/option><option value="unknown">Not known<\/option>/);
-  assert.match(APP, /\$\{row\('EU', cEuChip\(p\)\)\}/, 'the chip sits in Details');
+  assert.match(APP, /cell\('EU', cEuChip\(p\), '', true\)/, 'the chip sits in Details (full width, his pick 17.12)');
   assert.match(fnBody('function cEuChip(p) {'), /esc\(cEuWords\(p\.euSide\)\)/, 'escaped');
 });
 
