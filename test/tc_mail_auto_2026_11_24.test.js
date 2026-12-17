@@ -152,14 +152,18 @@ test('Q2 "A": they write back -> a History line "They wrote back and asked about
   await processTcMail(db, { at: T(2) });
   await recordTcMail(db, [m('f3', 'tF', 'in', 'kristaps@balticexample.lv', T(3), 'Re: GWO', 'Thank you. What is the price for 6?', 'Kristaps Paraugs')]);
   await processTcMail(db, { at: T(4) });
-  const last = await db.prepare(`SELECT body FROM tc_activities WHERE company_id = 9 ORDER BY occurred_at DESC, id DESC`).get();
+  const last = await db.prepare(`SELECT body FROM tc_activities WHERE company_id = 9 AND kind = 'email' ORDER BY occurred_at DESC, id DESC`).get();
   assert.match(last.body, /^They wrote back and asked about the price: Thank you\./);
+  // 17.12.2026 (his picks): their unanswered mail turns Intake's follow-up into "Answer them"
+  assert.equal((await db.prepare(`SELECT label FROM tc_tasks WHERE company_id = 9 AND done_at IS NULL`).get()).label, 'Answer them');
   assert.equal((await mailCards(db)).cards.length, 1, 'their new email waits');
   await recordTcMail(db, [m('f4', 'tF', 'out', TC_MAILBOX, T(5), 'Re: GWO', 'The price is in the offer.', 'Training Centre')]);
   await processTcMail(db, { at: T(6) });
   assert.equal((await mailCards(db)).cards.length, 0, 'answered again: handled again');
   assert.equal(Number((await db.prepare(`SELECT COUNT(*) n FROM tc_activities WHERE company_id = 9 AND kind = 'email'`).get()).n), 4, 'each message once');
-  assert.equal(Number((await db.prepare(`SELECT COUNT(*) n FROM tc_tasks WHERE company_id = 9`).get()).n), 1, 'one Follow up, not two');
+  // our next reply closes "Answer them" by itself (17.12.2026) and a fresh Follow up waits 7 days after it: one open, never two
+  assert.equal(Number((await db.prepare(`SELECT COUNT(*) n FROM tc_tasks WHERE company_id = 9 AND done_at IS NULL`).get()).n), 1, 'one open follow-up, not two');
+  assert.match((await db.prepare(`SELECT outcome FROM tc_tasks WHERE company_id = 9 AND done_at IS NOT NULL`).get()).outcome, /^Answer them closed by itself: training@ wrote/);
 });
 
 test('Undo: the card waits again; nothing is deleted: the Follow up is closed "Undo", what Intake made is archived, a line says who; never processed again by itself', async () => {
