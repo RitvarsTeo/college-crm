@@ -158,6 +158,9 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
     line.collegeAgent = await collegeAgent(db, raw).catch(() => null);
     // the internal extension it rings (destination_sip, e.g. 1001*202), only in that shape, never an outside number; and
     // on a hangup, whether talk / hold / duration figures are there (yes/no) - to see where college calls go since 17.12
+    // a short tag of the call id (a hash, not the id) so one call's events can be read together in the log
+    const uid = str(raw && (raw.uniqueid ?? raw.call_id));
+    line.call = uid ? crypto.createHash('sha256').update(uid).digest('hex').slice(0, 8) : null;
     const sip = str(raw && raw.destination_sip);
     line.destination_sip = sip && /^\d{1,6}\*\d{1,8}$/.test(sip) ? sip : (sip ? '(other shape)' : null);
     if (raw && String(raw.type || '').toLowerCase() === 'status_hangup') {

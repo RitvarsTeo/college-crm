@@ -91,6 +91,9 @@ test('the log line names the internal extension it rings (destination_sip only, 
   assert.equal(got[0].destination_sip, '1001*202');
   assert.equal(got[1].destination_sip, '(other shape)', 'an outside number is never written');
   assert.deepEqual(got[1].has, { talktime: true, holdtime: false, duration: false });
+  assert.match(got[0].call, /^[0-9a-f]{8}$/);
+  assert.equal(got[0].call, got[1].call, 'one call, one tag');
+  assert.ok(!lines.join('\n').includes('d.1"'), 'the call id itself is not written');
   const all = lines.join('\n');
   assert.ok(!all.includes('69965728') && !all.includes('61234567') && !all.includes('Agent One'));
 });
