@@ -22,7 +22,7 @@ HIS WORD 17.12.2026: "release all when calls fix is ready". One train on product
 |---|---|
 | Phone events: every set-aside, repeated or refused push logged and counted, admins see today's counts on Calls | LIVE (dce971b) |
 | Set-aside events say whether their operator answers college calls (yes/no) | BUILT |
-| Queue fix: calls since 17.12 06:47 UTC come through 1001*Q-NOVIKONTAS, not the three menu queues; map it once the operator counts confirm it carries Academy calls | SAID |
+| Calls fix: since 17.12 06:47 UTC college calls name no college queue. A call that rings a college extension (directly or through the main line Q-NOVIKONTAS) is an Academy call on that line's button (202 Admission = 1, 206 Student communication = 2, 203 and the shared mobile = 3, config phoneRouting); another division's call never is | BUILT |
 | Phone watch alarm and the pull's own down state | BUILT |
 | Overdue fixes F1-F5, F7 | BUILT |
 | Agent step 4 document reminders + his icon picks | BUILT |

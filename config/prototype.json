@@ -1124,6 +1124,11 @@
   "nameAliases": { "Tetiana": ["Tetjana"], "Marina": [] },
   "callStatsFrom": "2026-10-05",
   "_callButtons": "The owner 07.12.2026 (pick 6A): who each phone button is meant for, shown as Meant for next to Answered by on the Calls page (src/contactstats.js). The queue comes from phoneMenu by the same button number. nameAliases: names the phone system sends that are the same person (first name, any case). callStatsFrom: the first day of real calls (05.10.2026, MASTER 07.12.2026); the Calls table starts there.",
+  "phoneRouting": {
+    "_why": "17.12.2026: from 06:47 UTC college calls stopped naming a college queue (Q-ADMISSION / Q-COORDINATORS / Q-OTHER). A call that rings a college extension directly, or comes through a main-line queue and then rings one, is an Academy call on the button of the line that extension is (202 Admission = 1, 206 Student communication = 2, 203 and the shared mobile = 3). A call that names another division's queue is never Academy, even when it rings a shared extension. src/phoneevent.js.",
+    "mainLineQueues": ["1001*Q-NOVIKONTAS"],
+    "extensionButton": { "202": "1", "206": "2", "203": "3", "23111114": "3" }
+  },
   "phoneMenu": {
     "1": {
       "role": "Admissions",

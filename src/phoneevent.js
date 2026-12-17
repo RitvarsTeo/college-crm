@@ -32,6 +32,9 @@ import { onePersonFor } from './identity.js';
 import { logEvent, AUTOMATIC } from './history.js';
 import { closeSteps } from './mailauto.js';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BadInbound } from './inbound.js';
 import { storeCall } from './sync.js';
 import { QUEUES, PBX_ZONE } from '../lib/pbx.js';
@@ -39,6 +42,10 @@ import { fromRigaStamp } from '../lib/riga.js';
 import { knock } from './webpush.js';
 
 export const PHONE_EVENT_SECRET_ENV = 'PHONE_EVENT_SECRET';
+// DIRECT CALLS (17.12.2026, config phoneRouting): calls that ring a college extension with no college queue
+const ROUTING_CFG = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'config', 'prototype.json'), 'utf8'));
+const ROUTING = ROUTING_CFG.phoneRouting || {};
+const MENU_QUEUE = Object.fromEntries(Object.entries(ROUTING_CFG.phoneMenu || {}).filter(([, m]) => m && m.queue).map(([b, m]) => [b, m.queue]));
 export const EVENTS = ['ringing', 'answered', 'ended'];
 // the one address TeleGroup sends from (their spec, section 2)
 export const TELEGROUP_IPS = Object.freeze(['193.110.8.106']);
@@ -179,6 +186,20 @@ export async function receivePhoneEvent(db, raw, { mode = 'test', now = new Date
 // the fields - never a number, a name or the token), and a count per day in sync_state phone_event_ignored
 // ({ day, counts: { "reason | queue | type": n } }), which admins see on Calls. A new day starts the counts again.
 export const IGNORED_STATE = 'phone_event_ignored';
+async function rememberRoute(db, callId, queue, at) {
+  await db.prepare(`INSERT INTO call_routes (call_id, queue, at) VALUES (?, ?, ?) ON CONFLICT (call_id) DO NOTHING`).run(callId, queue, at);
+}
+// The college button for a queue-less event: the extension it rings must be one of the college lines (config
+// phoneRouting.extensionButton), and the call must not have come through a queue other than a main line.
+export async function directQueue(db, ev) {
+  const ext = ev.extension ? String(ev.extension).trim() : '';
+  const button = ext ? (ROUTING.extensionButton || {})[ext] : null;
+  const queue = button ? MENU_QUEUE[button] : null;
+  if (!queue) return { why: 'no college queue for this call' };
+  const route = await db.prepare('SELECT queue FROM call_routes WHERE call_id = ?').get(ev.callId);
+  if (route && !(ROUTING.mainLineQueues || []).includes(route.queue)) return { why: "another division's call on a college extension" };
+  return { queue };
+}
 async function collegeAgent(db, raw) {
   const name = raw && typeof raw === 'object' ? str(raw.destination_name) : null;
   if (!name) return null;
@@ -203,14 +224,24 @@ async function receiveOne(db, raw, { mode, now, later }) {
   if (ev.ignore) return { ok: true, ignored: ev.ignore };
   if (ev.outgoing) return outgoingCall(db, ev, { at: now.toISOString() });
   // only the three college queues are ours
-  if (ev.queue && !QUEUES.includes(ev.queue)) return { ok: true, ignored: 'not a college queue', event: ev.event };
+  if (ev.queue && !QUEUES.includes(ev.queue)) {
+    // remember which queue this call came through (src/db.js call_routes), so its later events can tell a main-line call
+    // from another division's
+    if (ev.tg) await rememberRoute(db, ev.callId, ev.queue, now.toISOString()).catch(() => {});
+    return { ok: true, ignored: 'not a college queue', event: ev.event };
+  }
   if (ev.tg && !ev.queue) {
-    // TeleGroup names the queue only on join_queue and missed: an event without one belongs to us only when this call
-    // already entered a college queue
+    // TeleGroup names the queue only on join_queue and missed: an event without one belongs to us when this call already
+    // entered a college queue, or (17.12.2026) when it rings a college extension and did not come through another
+    // division's queue - then it is on the button of that extension's line (config phoneRouting)
     const known = await db.prepare(`SELECT queue FROM call_events WHERE call_id = ? AND queue IN (${QUEUES.map(() => '?').join(',')}) ORDER BY id LIMIT 1`)
       .get(ev.callId, ...QUEUES);
-    if (!known) return { ok: true, ignored: 'no college queue for this call', event: ev.event };
-    ev.queue = known.queue;
+    if (known) ev.queue = known.queue;
+    else {
+      const direct = await directQueue(db, ev);
+      if (!direct.queue) return { ok: true, ignored: direct.why, event: ev.event };
+      ev.queue = direct.queue;
+    }
   }
   const at = now.toISOString();
   const source = mode === 'live' ? 'provider' : 'simulated';

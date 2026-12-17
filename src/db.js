@@ -1140,6 +1140,13 @@ CREATE TABLE IF NOT EXISTS tc_mail_auto (
 -- PHONE EXTENSIONS (patch 184, his words 24.11.2026 "cant we just match the buttons of phone to the names?"): since 23.11.2026
 -- TeleGroup names the answering line (202 "Admission", 206 "Student communication"), not the person. One row per extension: who
 -- answers it (NULL = several people or not known yet: the line name is shown). Every change is a line in pbx_extension_history.
+-- CALL ROUTES (17.12.2026): the queue a phone event named that is not a college queue, per call, so a later event of that
+-- call that rings a college extension can tell a main-line call (ours) from another division's call (never ours).
+CREATE TABLE IF NOT EXISTS call_routes (
+  call_id TEXT PRIMARY KEY,
+  queue TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pbx_extensions (
   extension TEXT PRIMARY KEY,
   person_name TEXT,
