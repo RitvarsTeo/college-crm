@@ -172,3 +172,33 @@ test('a stored row without documents gets them on the next read, and a document 
   const c = await syncSis(db, { env: ENV, light: true, fetchImpl: page([applicant({ documents: moved, documentsChangedAt: '2026-12-17T09:30:00Z' })]) });
   assert.equal(c.stored, 0, 'nothing moved: not stored again');
 });
+
+test('the one-time fill: a full read with no bookmark gives stored rows their checklist; the bookmark never moves back; a second press stores nothing', async () => {
+  const db = await openDb(':memory:');
+  await db.prepare("INSERT INTO channel_mode (channel, mode, changed_at) VALUES ('sis', 'live', '2026-12-17T00:00:00Z')").run();
+  await syncSis(db, { env: ENV, fetchImpl: page([applicant()]) });
+  await db.prepare("UPDATE sync_state SET value = '2026-12-18T00:00:00.000Z' WHERE name = 'sis'").run();
+  const urls = [];
+  const docs = [{ kind: 'photo', label: 'Photo', state: 'missing' }];
+  const fetchImpl = async (url) => { urls.push(String(url)); return { ok: true, status: 200, json: async () => ({ applicants: [applicant({ documents: docs, documentsChangedAt: '2026-12-16T09:00:00Z' })], nextCursor: null }) }; };
+  const a = await syncSis(db, { env: ENV, full: true, fetchImpl });
+  assert.doesNotMatch(urls[0], /since=/, 'no bookmark on a full read');
+  assert.equal(a.stored, 1);
+  assert.match((await db.prepare("SELECT documents FROM sis_applicants WHERE reference = 'ref-1'").get()).documents, /Photo/);
+  assert.equal((await db.prepare("SELECT value FROM sync_state WHERE name = 'sis'").get()).value, '2026-12-18T00:00:00.000Z', 'the bookmark did not move back');
+  const b = await syncSis(db, { env: ENV, full: true, fetchImpl });
+  assert.equal(b.stored, 0, 'idempotent');
+});
+
+test('the fill route: admins only; {"full": true} without a token says so and crashes nothing', async (t) => {
+  const { child, port } = await startServer({ SIS_API_TOKEN: '' });
+  t.after(() => child.kill());
+  const url = `http://127.0.0.1:${port}/api/admin/sis/sync`;
+  const opts = (who) => ({ method: 'POST', headers: { 'x-acting-as': who, 'content-type': 'application/json', origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ full: true }) });
+  assert.equal((await fetch(url, opts('Ieva'))).status, 403);
+  const r = await fetch(url, opts('Ritvars'));
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  // a fresh copy has the SIS channel off: nothing runs, nothing breaks
+  assert.ok(j.ok === false || j.ran === false, JSON.stringify(j));
+});

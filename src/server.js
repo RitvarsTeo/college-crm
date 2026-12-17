@@ -25,7 +25,7 @@ import { readScreenshot, readKind, readBody, readPath, saveFeedback, listFeedbac
 import { findMatches as matchPeople, duplicateCheck, onePersonFor } from './identity.js';
 import { lifecycleOf, sisProgress, sisProgressByPerson, SIS_HOLDS_SQL, SIS_DRAFT_SQL, SIS_DRAFT_REACH_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { firstLook } from './sisfirstlook.js';
-import { knowledgeLook, knowledgeHeld, sisDocumentsOf } from './knowledge.js';
+import { knowledgeLook, knowledgeHeld, sisDocumentsOf, syncKnowledge } from './knowledge.js';
 import { redactSis, fetchWebStats, WEB_RANGES } from '../lib/sis.js';
 import { applicationFunnel } from './applications.js';
 import { sisLiveCheck } from './sischeck.js';
@@ -1750,8 +1750,25 @@ const handleRequest = async (req, res) => {
 
     // THE SIS, ON DEMAND (01.10.2026). The same syncSis the 05:00 UTC cron runs, for an admin who
     // wants a run now (Vercel's plan allows only a daily schedule). Answers counts, never a person.
+    // {"full": true} (his word 17.12.2026 "Release + fill"): ONE read of every applicant with no bookmark, so every stored row
+    // gets its document checklist, then the first SIS knowledge sync. Idempotent: a second press stores nothing new. The
+    // bookmark after it is the newest changedAt read, exactly as a normal run leaves it.
     if (req.method === 'POST' && p === '/api/admin/sis/sync') {
       if (!(await adminOf(req))) return refuseNotAdmin(res);
+      const b = await body(req).catch(() => ({}));
+      if (b && b.full === true) {
+        try {
+          const run = await syncSis(db, { full: true });
+          let knowledge;
+          try { knowledge = await syncKnowledge(db); } catch (err) {
+            knowledge = { ok: false, error: redactSis(err && err.message ? err.message : 'knowledge sync failed', process.env.SIS_API_TOKEN) };
+          }
+          return json(res, 200, { ...run, knowledge });
+        } catch (err) {
+          return json(res, 200, { ok: false, ran: true, channel: 'sis', status: err && err.status || null,
+            error: redactSis(err && err.message ? err.message : 'the SIS run failed', process.env.SIS_API_TOKEN) });
+        }
+      }
       try { return json(res, 200, await syncSis(db)); } catch (err) {
         return json(res, 200, { ok: false, ran: true, channel: 'sis', status: err && err.status || null,
           error: redactSis(err && err.message ? err.message : 'the SIS run failed', process.env.SIS_API_TOKEN) });

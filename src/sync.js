@@ -1257,13 +1257,16 @@ export async function sisCatchUp(db, at, stats = {}) {
 // minutes). light: true = only what changed since the bookmark is stored and placed; the catch-ups that read every
 // unlinked SIS person, the closed-stage and answered-question checks and the purge stay in the daily full run (05:00 UTC),
 // so 288 runs a day cost one bookmark read and the changed rows, nothing more (the Supabase egress quota).
-export async function syncSis(db, { now = new Date(), env = process.env, fetchImpl = fetch, light = false } = {}) {
+// full: true = the one-time fill (17.12.2026): every applicant read with no bookmark, so every stored row gets its document
+// checklist; the bookmark never moves back (the newer of the old one and the newest read).
+export async function syncSis(db, { now = new Date(), env = process.env, fetchImpl = fetch, light = false, full = false } = {}) {
   const at = now.toISOString();
   const mode = await channelMode(db, 'sis', env);
   if (mode === 'off') return { ok: true, ran: false, channel: 'sis', why: 'the SIS channel is off' };
 
   const state = await db.prepare("SELECT value FROM sync_state WHERE name = 'sis'").get();
-  const since = state && state.value ? state.value : null;
+  const bookmark = state && state.value ? state.value : null;
+  const since = full ? null : bookmark;
   const got = await fetchChanged({ since, env, fetchImpl });
   // undated: SIS records held with no usable admission date, so no person was made (06.10.2026)
   const stats = { fetched: got.applicants.length, stored: 0, unusable: 0, linked: 0, moved: 0, inbox: 0,
@@ -1294,7 +1297,7 @@ export async function syncSis(db, { now = new Date(), env = process.env, fetchIm
 
   // Only a complete run moves the bookmark; an incomplete one asks again next time. A light run that found nothing
   // writes nothing (the bookmark is unchanged).
-  const value = got.complete ? newest : since;
+  const value = full ? (got.complete && newest && (!bookmark || newest > bookmark) ? newest : bookmark) : got.complete ? newest : since;
   if (!light || got.applicants.length) await saveState(db, 'sis', value, stats, at);
   const purged = light ? 0 : await purgeOld(db, 'sis_applicants', 'changed_at', now);
   return { ok: true, ran: true, channel: 'sis', mode, light, since, next: value, complete: got.complete, ...stats, purged };
