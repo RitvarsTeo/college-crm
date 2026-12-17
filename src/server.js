@@ -1735,8 +1735,9 @@ const handleRequest = async (req, res) => {
 
     // THE SIS KNOWLEDGE FEED, LOOKED AT (Agent step 1, 17.12.2026): one read-only GET to the SIS with the token, answered
     // as counts, topics, sources, languages and the version, plus what Intake holds now. Never a title, a text or the token.
-    if (req.method === 'GET' && p === '/api/admin/sis/knowledge-look') {
+    if (p === '/api/admin/sis/knowledge-look') {
       if (!(await adminOf(req))) return refuseNotAdmin(res);
+      if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
       let held = null;
       try { held = await knowledgeHeld(db); } catch { held = null; }
       try { return json(res, 200, { ok: true, ...(await knowledgeLook()), held }); } catch (err) {

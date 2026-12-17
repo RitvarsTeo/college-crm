@@ -27,6 +27,7 @@ const GO = 'the Grand Opening lists (fixed size, ~2,300 guests) on admin and own
 // ------------------------------------------------------------------------------------------------- (A) the allow-lists
 // key = file|tables|first columns (test/egress_scan.js). n = how many such reads are allowed.
 const WHOLE = {
+  'src/knowledge.js|sis_knowledge|id, version': [1, 'the daily knowledge sync, ids and versions only, read only when the top version moved; a few hundred rows'],
   'src/applications.js|sis_applicants|reference, application_id, programme_cod': [1, 'the SIS application funnel (admin report, by hand); ~650 rows'],
   'src/areas.js|crm_user_areas|user_id, area': [1, SMALL],
   'src/areas.js|crm_users|id, email, display_name, role, active, l': [1, SMALL],
@@ -124,6 +125,7 @@ const FREQUENT_CRONS = {
   '/api/cron/gmail-poll': 'every 10 minutes 08-17: mail since the bookmark',
   '/api/cron/tc-mail-catchup': 'every 10 minutes out of hours, only while training@ catches up',
   '/api/cron/go-reminders': 'every 10 minutes 08-17: the two GO reminders, sent once each',
+  '/api/cron/sis-poll': 'every 5 minutes (Agent step 2, his pick 17.12.2026): the light SIS run; reads one bookmark row, writes only changed applicants, nothing on an empty minute',
 };
 // Timers in the page that repeat: file|callee -> why. A repeating API call under 30 s is a poll that multiplies by open screens.
 const TIMERS = {
