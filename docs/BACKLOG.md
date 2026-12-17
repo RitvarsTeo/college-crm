@@ -14,6 +14,19 @@ Nothing is deleted here. A line changes status, it does not disappear.
 The CRM has been live since 27.09.2026, so `LIVE` means what it says. The words "nothing is LIVE:
 this is a local prototype" stood here until 30.09.2026, from the weeks before the first deployment.
 
+## 17.12.2026 - One release: the calls fix with everything waiting (HIS WORD)
+
+HIS WORD 17.12.2026: "release all when calls fix is ready". One train on production: the calls fix (set-aside reasons logged and counted, then the queue fix once the reasons show which queue the calls now come through, plus the phone watch alarm), the overdue fixes F1-F5 and F7, and Agent step 4 document reminders with his icon picks. The Training Centre follow-ups go on top of it.
+
+| Item | Status |
+|---|---|
+| Phone events: every set-aside, repeated or refused push logged and counted, admins see today's counts on Calls | LIVE (dce971b) |
+| Set-aside events say whether their operator answers college calls (yes/no) | BUILT |
+| Queue fix: calls since 17.12 06:47 UTC come through 1001*Q-NOVIKONTAS, not the three menu queues; map it once the operator counts confirm it carries Academy calls | SAID |
+| Phone watch alarm and the pull's own down state | BUILT |
+| Overdue fixes F1-F5, F7 | BUILT |
+| Agent step 4 document reminders + his icon picks | BUILT |
+
 ## 17.12.2026 - Overdue steps close from real events (HIS PICKS F1-F7 after the overdue audit)
 
 | Item | Status |
