@@ -42,6 +42,21 @@ HIS WORD 17.12.2026: "release all when calls fix is ready". One train on product
 | HIS PICK 17.12 the pull (the safety net) keeps its own down state, shown on Calls; a pushed event never ends it (replaces patch 162). When the pull works again it reads back to where it last worked (up to 60 days, so from 13.11), calls it finds there go to History only | BUILT |
 | HIS PICK F6 "read their mail + phone": the student office mailbox and phone close the current students' steps by themselves. First: which mailbox and line the Student Coordinator uses and what access is needed from whom | SAID |
 
+## 17.12.2026 - Training Centre follow-ups are real (HIS RULE + HIS PICKS)
+
+HIS RULE 17.12: "overdue in Intake must be real overdue"; when the correspondence shows it is done, it closes by itself. The check
+(read only, 17.12): all 141 overdue Training Centre items were Intake's own training@ follow-ups; 77 had a later mail from training@ or
+a logged contact (done but never closed), 5 had only the company's reply, 59 had nothing since; 77 were made already past due by the
+read-back of old mail.
+
+| What | Status |
+|---|---|
+| HIS PICK 17.12: a training@ mail to the company, or their reply, after a follow-up was made decides it: our mail closes it by itself with a History line naming the mail | BUILT (branch tc/followups-real-2026-12-17) |
+| HIS PICK 17.12: the read-back of old mail never makes a follow-up that is already past due | BUILT |
+| HIS PICK 17.12: they wrote and nobody answered -> the follow-up becomes "Answer them", a real job (due one working day after their mail, the Inbox's own rule), not overdue; the same rule going forward | BUILT |
+| HIS PICK 17.12: a one-off pass closes the 77 with the same History line, after a backup of only the touched rows (tc_task_backups): admin GET /api/admin/tc-followups = the plan + hash, POST { hash } = exactly that plan; the 5 become "Answer them" due the day of the pass | BUILT - MASTER runs it after the release |
+| Training Centre phone calls into Intake: how TC numbers could reach Intake (read only, report) | SAID |
+
 ## 16.12.2026 - Grand Opening: last round of the lists (HIS PICK)
 
 | What | Status |

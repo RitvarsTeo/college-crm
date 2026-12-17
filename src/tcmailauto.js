@@ -23,6 +23,8 @@ import { PRIVATE, SYSTEM_SENDER, cleanReply, words, dm } from './mailauto.js';
 import { emailShown } from './emailtext.js';
 import { deadlinesFor } from './intake.js';
 import * as tc from './tc.js';
+import crypto from 'node:crypto';
+import { localDate } from './bizday.js';
 
 export const BY = 'Intake';
 export const FOLLOW_UP = 'Follow up';
@@ -136,7 +138,7 @@ const lineFor = (m, name, earlierOut) => m.direction === 'out'
   : earlierOut ? `They wrote back${topicOf(emailShown(m.body || '')) ? ' and asked about ' + topicOf(emailShown(m.body || '')) : ''}: ${shown(m)}`   // what they newly wrote, not the old subject
     : `Email from ${name}${m.subject ? ': ' + clip(m.subject, 200) + '.' : ':'} ${shown(m)}`;
 
-async function writeCompanyLines(db, auto, msgs, name, wrote) {
+async function writeCompanyLines(db, auto, msgs, name, wrote, at = nowIso()) {
   let out = msgs.some((m) => m.direction === 'out' && auto.logged_to && String(m.at) <= String(auto.logged_to));
   for (const m of msgs) {
     if (auto.logged_to && String(m.at) <= String(auto.logged_to)) { if (m.direction === 'out') out = true; continue; }
@@ -144,15 +146,104 @@ async function writeCompanyLines(db, auto, msgs, name, wrote) {
       .run(auto.company_id, auto.contact_id || null, 'email', m.at, topicOf([m.subject, m.body].join(' ')), lineFor(m, name, out), BY, 'automatic');
     wrote.activities.push(Number(r.lastInsertRowid));
     if (m.direction === 'out') out = true;
+    await followUpMeets(db, auto.company_id, m, at);   // HIS PICKS 17.12.2026: the mail decides the open follow-up
   }
   const last = msgs[msgs.length - 1];
   if (last) await db.prepare('UPDATE tc_companies SET last_contact_at = ? WHERE id = ? AND (last_contact_at IS NULL OR last_contact_at < ?)').run(last.at, auto.company_id, last.at);
 }
+// A FOLLOW-UP IS REAL (HIS RULE + PICKS 17.12.2026: "overdue in Intake must be real overdue"; 77 of 141 open follow-ups had a
+// later mail with the company, none closed). A follow-up Intake made is decided by the next mail with that company, on any thread:
+//   - training@ writes to them after it was made -> it closes by itself, with a History line naming that mail;
+//   - they write to us after it was made and nobody answered yet -> it becomes "Answer them", due one working day after their mail
+//     (the Inbox's own lateness rule), a real job, not a stale follow-up.
+// Only Intake's own follow-ups: a contact a person planned (My week) is theirs to log.
+export const ANSWER_THEM = 'Answer them';
+const OURS = [FOLLOW_UP, ANSWER_THEM];
+const subjectOf = (m) => (m.subject ? ` "${clip(m.subject, 120)}"` : '');
+export async function followUpMeets(db, companyId, m, at = nowIso()) {
+  if (!companyId || !m || !m.at) return null;
+  const t = await db.prepare(`SELECT id, label, created_at FROM tc_tasks WHERE company_id = ? AND done_at IS NULL AND created_by = ?
+    AND label IN (?, ?) ORDER BY id DESC LIMIT 1`).get(companyId, BY, ...OURS);
+  if (!t || String(m.at) <= String(t.created_at)) return null;
+  if (m.direction === 'out') {
+    const note = `${t.label} closed by itself: training@ wrote to them on ${dm(m.at)}${subjectOf(m)}`;
+    await db.prepare('UPDATE tc_tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(at, note, t.id);
+    await db.prepare(`INSERT INTO tc_activities (company_id, kind, occurred_at, body, actor, origin) VALUES (?,?,?,?,?,?)`)
+      .run(companyId, 'note', at, note, BY, 'automatic');
+    return { closed: Number(t.id) };
+  }
+  if (t.label === FOLLOW_UP) {
+    const due = day(lateAt(m.at));
+    await db.prepare('UPDATE tc_tasks SET label = ?, due_at = ? WHERE id = ? AND done_at IS NULL').run(ANSWER_THEM, due, t.id);
+    await db.prepare(`INSERT INTO tc_activities (company_id, kind, occurred_at, body, actor, origin) VALUES (?,?,?,?,?,?)`)
+      .run(companyId, 'note', at, `Follow up became "Answer them": they wrote on ${dm(m.at)}${subjectOf(m)} and nobody has answered yet`, BY, 'automatic');
+    return { answer: Number(t.id) };
+  }
+  return null;
+}
+
+// THE ONE-OFF PASS (HIS PICK 17.12.2026: "One-off pass closing the 77 B, with the same History line, after a backup of only the
+// touched rows"). An admin sees the plan first (GET, read only, with its hash); POST with that hash writes it: the touched task rows are
+// copied into tc_task_backups first, then each open Intake follow-up that a later mail or a logged contact shows done is closed with a
+// History line, and each where only they wrote since becomes "Answer them" due today. Nothing else changes.
+const CONTACT_KINDS = ['call', 'email', 'physical_meeting', 'digital_meeting', 'contact'];
+export async function reconcilePlan(db) {
+  const open = await db.prepare(`SELECT t.id, t.company_id, t.label, t.due_at, t.created_at, c.name AS company FROM tc_tasks t
+    JOIN tc_companies c ON c.id = t.company_id WHERE t.done_at IS NULL AND t.created_by = ? AND t.label IN (?, ?) AND c.archived_at IS NULL
+    ORDER BY t.id`).all(BY, ...OURS);
+  const close = [], answer = [];
+  let stays = 0;
+  for (const t of open) {
+    const mail = await db.prepare(`SELECT m.direction, m.at, m.subject FROM tc_mail m JOIN tc_mail_auto a ON a.thread_id = m.thread_id
+      WHERE a.company_id = ? AND a.undone_at IS NULL AND m.at > ? ORDER BY m.at LIMIT 200`).all(t.company_id, t.created_at);
+    const out = mail.find((m) => m.direction === 'out');
+    const logged = await db.prepare(`SELECT kind, occurred_at, actor FROM tc_activities WHERE company_id = ? AND origin = 'manual'
+      AND kind IN (${CONTACT_KINDS.map(() => '?').join(',')}) AND occurred_at > ? ORDER BY occurred_at LIMIT 1`).get(t.company_id, ...CONTACT_KINDS, t.created_at);
+    const base = { id: Number(t.id), companyId: Number(t.company_id), company: t.company, label: t.label, due: t.due_at, created: String(t.created_at).slice(0, 10) };
+    if (out || logged) {
+      const byMail = out && (!logged || String(out.at) <= String(logged.occurred_at));
+      const note = byMail ? `${t.label} closed by itself: training@ wrote to them on ${dm(out.at)}${subjectOf(out)}`
+        : `${t.label} closed by itself: ${logged.actor || 'a colleague'} logged a ${String(logged.kind).replace('_', ' ')} on ${dm(logged.occurred_at)}`;
+      close.push({ ...base, note });
+    } else if (mail.some((m) => m.direction === 'in') && t.label === FOLLOW_UP) {
+      const lastIn = mail.filter((m) => m.direction === 'in').pop();
+      answer.push({ ...base, note: `Follow up became "Answer them": they wrote on ${dm(lastIn.at)}${subjectOf(lastIn)} and nobody has answered yet` });
+    } else stays++;
+  }
+  const hash = crypto.createHash('sha256').update(JSON.stringify({ close: close.map((r) => [r.id, r.note]), answer: answer.map((r) => [r.id, r.note]) })).digest('hex').slice(0, 12);
+  return { open: open.length, close, answer, stays, hash };
+}
+export async function reconcileApply(db, { hash, by, at = nowIso(), today = localDate(new Date(at)) } = {}) {
+  if (!by) throw new tc.TcInputError('Who is running this?');
+  const plan = await reconcilePlan(db);
+  if (!hash || hash !== plan.hash) throw new tc.TcInputError(`The plan changed since it was shown (now ${plan.hash}); nothing was written.`);
+  const ids = [...plan.close, ...plan.answer].map((r) => r.id);
+  if (!ids.length) return { closed: 0, answer: 0, backup: null, hash };
+  return db.transaction(async (tx) => {
+    const rows = await tx.prepare(`SELECT * FROM tc_tasks WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    const b = await tx.prepare('INSERT INTO tc_task_backups (at, by_name, why, rows) VALUES (?,?,?,?)')
+      .run(at, by, `before the follow-up pass ${hash}: ${plan.close.length} closed, ${plan.answer.length} to Answer them`, JSON.stringify(rows));
+    let closed = 0, answered = 0;
+    for (const r of plan.close) {
+      closed += Number((await tx.prepare('UPDATE tc_tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(at, r.note, r.id)).changes || 0);
+      await tx.prepare('INSERT INTO tc_activities (company_id, kind, occurred_at, body, actor, origin) VALUES (?,?,?,?,?,?)').run(r.companyId, 'note', at, r.note, BY, 'automatic');
+    }
+    for (const r of plan.answer) {
+      answered += Number((await tx.prepare('UPDATE tc_tasks SET label = ?, due_at = ? WHERE id = ? AND done_at IS NULL').run(ANSWER_THEM, today, r.id)).changes || 0);
+      await tx.prepare('INSERT INTO tc_activities (company_id, kind, occurred_at, body, actor, origin) VALUES (?,?,?,?,?,?)').run(r.companyId, 'note', at, r.note, BY, 'automatic');
+    }
+    if (closed !== plan.close.length || answered !== plan.answer.length) throw new Error(`changed ${closed}/${plan.close.length} and ${answered}/${plan.answer.length}; rolled back`);
+    return { closed, answer: answered, backup: Number(b.lastInsertRowid), hash };
+  });
+}
+
 /** pick 4: nothing planned -> "Follow up" 7 days after our last reply (a company task) */
 async function followUp(db, auto, lastOut, wrote, at) {
   if (!lastOut) return;
   const due = day(plusDays(lastOut.at, SILENCE_DAYS));
   if (auto.segment !== 'b2b') return;   // a private person: nothing to plan in Intake (N3 holds private clients)
+  // HIS PICK 17.12.2026: never a follow-up that is already past due on the day it is made (the read-back of old mail made 77 such)
+  if (due < day(at)) return;
   const open = await db.prepare('SELECT id FROM tc_tasks WHERE company_id = ? AND done_at IS NULL').get(auto.company_id);
   if (open) return;
   const c = await db.prepare('SELECT pic_name FROM tc_companies WHERE id = ?').get(auto.company_id);
@@ -182,7 +273,7 @@ async function processThread(db, thread, msgs, at) {
       if (had) auto.contact_id = Number(had.id);
       else { auto.contact_id = (await tc.addContact(db, auto.company_id, { name: lastIn.from_name || '', email: low(lastIn.from_addr) }, BY)).id; made.contact = true; }
     }
-    await writeCompanyLines(db, auto, msgs, name, wrote);
+    await writeCompanyLines(db, auto, msgs, name, wrote, at);
   }
   // a private person (b2c): nothing is created; the card is handled and keeps the whole conversation (src/tcmail.js mailCards)
   await followUp(db, auto, [...msgs].reverse().find((m) => m.direction === 'out'), wrote, at);
@@ -201,7 +292,7 @@ async function carryOn(db, auto, msgs, at) {
   const lastIn = [...msgs].reverse().find((m) => m.direction === 'in');
   const name = (lastIn && (lastIn.from_name || lastIn.from_addr)) || '';
   const before = { activities: wrote.activities.length, history: wrote.history.length };
-  if (auto.segment === 'b2b') await writeCompanyLines(db, auto, msgs, name, wrote);
+  if (auto.segment === 'b2b') await writeCompanyLines(db, auto, msgs, name, wrote, at);
   const lastOut = [...msgs].reverse().find((m) => m.direction === 'out');
   if (lastOut && lastIn && String(lastOut.at) > String(lastIn.at)) {
     await followUp(db, auto, lastOut, wrote, at);

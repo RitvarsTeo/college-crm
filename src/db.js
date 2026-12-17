@@ -683,6 +683,16 @@ CREATE TABLE IF NOT EXISTS tc_tasks (
 );
 CREATE INDEX IF NOT EXISTS tc_tasks_open ON tc_tasks (due_at) WHERE done_at IS NULL;
 CREATE INDEX IF NOT EXISTS tc_tasks_company ON tc_tasks (company_id);
+-- THE FOLLOW-UP PASS'S BACKUP (HIS PICK 17.12.2026, "after a backup of only the touched rows"): the tc_tasks rows exactly as they
+-- were before an admin's one-off pass changed them (src/tcmailauto.js reconcileApply). One row per pass, rows as JSON. Never read
+-- by the app; kept to put a row back by hand.
+CREATE TABLE IF NOT EXISTS tc_task_backups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  by_name TEXT NOT NULL,
+  why TEXT,
+  rows TEXT NOT NULL
+);
 
 -- SEASON (the owner's pick C, 20.10.2026; src/tcseason.js): exhibitions and the year-end calendars & gifts, and the
 -- companies on each one's list with how far they got. Seeded ONCE from the Excel tabs held in tc_companies.extra (an

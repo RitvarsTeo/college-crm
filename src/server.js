@@ -1629,6 +1629,18 @@ const handleRequest = async (req, res) => {
       } catch (e) { return json(res, 400, { error: e.message }); }
     }
 
+    // ------------------------------------------- the Training Centre follow-up pass (HIS PICK 17.12.2026) --
+    // Admins only. GET: the plan, read only (which open Intake follow-ups close, which become "Answer them", and the plan's hash).
+    // POST { hash }: writes exactly that plan after copying the touched task rows into tc_task_backups (src/tcmailauto.js).
+    if (p === '/api/admin/tc-followups' && (req.method === 'GET' || req.method === 'POST')) {
+      const me = await adminOf(req);
+      if (!me) return json(res, 403, { error: 'The follow-up pass is for admins only.' });
+      if (req.method === 'GET') return json(res, 200, await tcMailAuto.reconcilePlan(db));
+      const b = await body(req, 4 * 1024);
+      try { return json(res, 200, { ok: true, ...(await tcMailAuto.reconcileApply(db, { hash: b.hash, by: me.name || me.email || 'admin' })) }); }
+      catch (e) { return json(res, 400, { error: e.message }); }
+    }
+
     // ------------------------------------------- phone extensions -> people (patch 184) --
     // Admins only. GET: every extension TeleGroup has sent (line name, calls, who answers it, its history) and the colleagues'
     // names to pick from. POST { extension, person }: who answers it ('' = several people / not known: the line name shows).
