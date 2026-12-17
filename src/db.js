@@ -683,6 +683,19 @@ CREATE TABLE IF NOT EXISTS tc_tasks (
 );
 CREATE INDEX IF NOT EXISTS tc_tasks_open ON tc_tasks (due_at) WHERE done_at IS NULL;
 CREATE INDEX IF NOT EXISTS tc_tasks_company ON tc_tasks (company_id);
+-- CLIENT WORK (17.12.2026, src/tcclientwork.js): one row per send-out letter that went to a company. Written only by the send,
+-- which is wired later and only on the owner's word; until then the table stays empty and every company reads To send.
+CREATE TABLE IF NOT EXISTS tc_sendout_letters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  segment TEXT NOT NULL,
+  company_id INTEGER NOT NULL,
+  contact_id INTEGER,
+  letter INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  by_name TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tc_sendout_letters_seg ON tc_sendout_letters (segment, company_id);
+
 -- THE FOLLOW-UP PASS'S BACKUP (HIS PICK 17.12.2026, "after a backup of only the touched rows"): the tc_tasks rows exactly as they
 -- were before an admin's one-off pass changed them (src/tcmailauto.js reconcileApply). One row per pass, rows as JSON. Never read
 -- by the app; kept to put a row back by hand.

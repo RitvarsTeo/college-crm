@@ -3834,6 +3834,22 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c #view .kwm{position:absolute;left:0;right:0;top:68px;display:flex;justify-content:space-between}
   html.ui-c #view .kwm span{display:block;width:0;margin:0;text-align:center;font-size:10px;color:var(--t3);text-transform:none;letter-spacing:0;white-space:nowrap}
   html.ui-c[data-theme="dark"] #view .kwave .kwn, html.ui-c[data-theme="dark"] #view .kconv-n a{color:#fff}
+.tc-work-h{font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:6px 0 12px}
+.tc-work-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:18px}
+.tc-work-card{display:block;padding:18px 20px;color:inherit;text-decoration:none}
+.tc-work-card.on{outline:2px solid var(--kit-mark)}
+.tc-work-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.tc-work-top b{font-size:17px}
+.tc-work-n{font-size:26px;font-weight:700}
+.tc-work-card small{display:block;color:var(--t3)}
+.tc-work-steps{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.tc-work-chip{background:rgba(41,168,223,.16);color:inherit;border-radius:999px;padding:3px 10px;font-weight:600;font-size:13px;white-space:nowrap;justify-self:start}
+.tc-work-row{display:grid;grid-template-columns:2fr 1.6fr 1fr 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line,rgba(0,0,0,.08))}
+.tc-work-row a{color:inherit;text-decoration:none}.tc-work-row small{display:block;color:var(--t3)}
+.tc-work-more{margin-top:12px}
+dialog.tc-work-letter{border:0;border-radius:14px;padding:18px 22px;max-width:620px;width:calc(100vw - 32px);background:var(--surface);color:var(--ink)}
+dialog.tc-work-letter::backdrop{background:rgba(10,36,99,.28)}
+.tc-work-letter .c-dialog-acts{display:flex;justify-content:flex-end;margin-top:12px}.tc-work-letter mark{background:rgba(255,196,0,.35);color:inherit}
+@media (max-width:760px){.tc-work-row{grid-template-columns:1fr auto}.tc-work-row>span{display:none}}
 </style>
 </head>
 <body>
@@ -12880,9 +12896,10 @@ function tcPageTabs(place) {
   // his words 23.11.2026 (patch 164): "grand opening should be the first tab!" and "my grand opening list needs to be the default page
   // that opens when clicked grand opening!" (an account without a list gets the overview)
   const plan = [...(T_GO_ON ? [[T_GO_MINE ? '#/tc/mylist' : '#/tc/go', 'go', 'Grand Opening']] : []), week ? ['#/tc/week', 'week', 'My week'] : ['#/tc/next', 'next', 'Next contacts'], ...(season ? [['#/tc/season', 'season', 'Season']] : [])];
+  // Client work (his pick 17.12.2026 "Inside Clients"): the Training Centre's B2B send-outs, not in Energy
   const clients = [['#/tc/companies', 'companies', 'Companies'], ['#/tc/book', 'book', 'Client book'],
-];
-  const group = ['week', 'season', 'go', 'next', 'mylist', 'calendars'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book'].includes(place) ? clients : null;
+    ...(T_DIV ? [] : [['#/tc/work', 'work', 'Client work']])];
+  const group = ['week', 'season', 'go', 'next', 'mylist', 'calendars'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book', 'work'].includes(place) ? clients : null;
   const on = ['clients', 'prospects'].includes(place) ? 'companies' : ['mylist', 'calendars'].includes(place) ? 'go' : place;
   // a div, not a nav: the page's own nav rule is the side menu's
   T_TABS = group && group.length > 1 ? `<div class="c-seg tc-pagetabs" role="navigation" aria-label="${group === plan ? 'Plan' : 'Clients'}">${group.map(([h, id, label]) =>
@@ -12905,7 +12922,7 @@ if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' &
 }
 function tcMore(open) { const m = $('#tMore'); if (m) m.hidden = !open; }
 // which menu item a page belongs to (the compact menu, the owner's pick B, 28.10.2026)
-const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards', 'calendars'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'families', 'import'];
+const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards', 'calendars'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'work', 'families', 'import'];
 function tcMark(place) {
   const item = TC_PLAN.includes(place) ? 'plan' : TC_CLIENTS.includes(place) ? 'companies' : place;
   document.querySelectorAll('.tcnav a').forEach((a) => a.classList.toggle('on', a.dataset.c === 'tc-' + item));
@@ -12940,6 +12957,7 @@ async function tcRoute(hash) {
     else if (place === 'company') await viewTcCompany(Number(arg));
     else if (place === 'next') await viewTcNext();
     else if (place === 'book') await viewTcBook();
+    else if (place === 'work' && !T_DIV) await viewTcWork(arg);   // Client work, his pick 17.12.2026
     else if (place === 'week' && typeof viewTcWeek === 'function') await viewTcWeek(arg);       // lane TC-WEEK 3
     else if (place === 'season' && typeof viewTcSeason === 'function') await viewTcSeason(arg); // lane TC-WEEK 3
     else if (place === 'help') viewTcHelp();
@@ -13279,6 +13297,42 @@ function tctMotion(root) {
   if (reduce) { els.forEach(fire); return; }
   if (!T_TCT_IO) T_TCT_IO = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { fire(e.target); T_TCT_IO.unobserve(e.target); } }), { rootMargin: '0px 0px -15% 0px' });
   els.forEach((el) => T_TCT_IO.observe(el));
+}
+// CLIENT WORK (his picks 17.12.2026: "Inside Clients", layout A, "only b2b cliens for tc outreach"; src/tcclientwork.js). Two
+// send-out cards with the step counts, the chosen card's companies below, each with its letter as a preview. Nothing sends here.
+let T_WORK = { seg: 'winback', shown: 50 };
+async function viewTcWork(arg) {
+  if (arg === 'winback' || arg === 'new') T_WORK = { seg: arg, shown: 50 };
+  const W = await api('/api/tc/client-work?seg=' + encodeURIComponent(T_WORK.seg) + '&size=' + T_WORK.shown);
+  const name = Object.fromEntries(W.steps);
+  const card = (c) => `<a class="c-sheet tc-work-card${c.key === W.seg ? ' on' : ''}" href="#/tc/work/${esc(c.key)}">
+      <span class="tc-work-top"><b>${esc(c.label)}</b><span class="tc-work-n">${tcN(c.total)}</span></span><small>${esc(c.rule)}</small>
+      <span class="tc-work-steps">${W.steps.map(([k, l]) => `<span class="tc-work-chip">${esc(l)} ${tcN(c.steps[k] || 0)}</span>`).join('')}</span></a>`;
+  const cur = W.cards.find((c) => c.key === W.seg) || W.cards[0];
+  const row = (r) => `<div class="tc-work-row"><a href="#/tc/company/${Number(r.id)}"><b>${esc(r.name)}</b><small>${esc(r.country || 'country not recorded')}</small></a>
+      <span>${esc(r.person)}<small>${esc(r.position)}</small></span>
+      <span class="tc-work-chip">${r.last ? `${Number(r.last)} · ${tcN(r.trained)} trained` : 'not trained yet'}</span>
+      <span>${esc(name[r.step] || '')}</span>
+      <button class="btn sm ghost" onclick="tcWorkLetter(${esc(JSON.stringify(W.seg))}, ${Number(r.id)})">Letter</button></div>`;
+  $('#view').innerHTML = `<div class="kpage kb tc-work">
+    <p class="c-crumb">${tcDivName()} · Client work</p>
+    <h2 class="tc-work-h">Send-outs</h2>
+    <div class="tc-work-cards">${W.cards.map(card).join('')}</div>
+    <section class="c-sheet tc-mine-card"><div class="tcgo-bh"><h2>${esc(cur.label)} · ${tcN(W.total)}</h2></div>
+      ${W.rows.map(row).join('') || '<div class="c-empty">No company in this group.</div>'}
+      ${W.total > W.rows.length ? `<button class="btn ghost tc-work-more" onclick="T_WORK.shown += 50; viewTcWork()">Show 50 more of ${tcN(W.total - W.rows.length)}</button>` : ''}
+    </section></div>`;
+}
+async function tcWorkLetter(seg, id) {
+  const L = await api('/api/tc/client-work/letter?seg=' + encodeURIComponent(seg) + '&id=' + Number(id));
+  const d = document.createElement('dialog');
+  d.className = 'tc-work-letter';
+  d.innerHTML = `<h3>${esc(L.company.name)}</h3><p class="c-crumb">To ${esc(L.to.name || 'the contact')}${L.to.position ? ' · ' + esc(L.to.position) : ''}</p>
+    <p><b>Subject:</b> ${esc(L.subject)}</p>${L.body.map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(/\[([^\]]+)\]/g, '<mark>[$1]</mark>')}</p>`).join('')}
+    <div class="c-dialog-acts"><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>`;
+  d.addEventListener('close', () => d.remove());
+  document.body.appendChild(d);
+  d.showModal();
 }
 async function viewTcBook() {
   const qs = new URLSearchParams();

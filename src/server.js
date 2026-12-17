@@ -98,6 +98,7 @@ import * as tcclienthub from './tcclienthub.js';
 import * as tcreview from './tcreview.js';
 import * as tcgo from './tcgo.js';
 import * as tcmylist from './tcmylist.js';
+import * as tcclientwork from './tcclientwork.js';
 import * as tccal from './tccal.js';
 import * as tcdoor from './tcdoor.js';
 import * as tccodes from './tccodes.js';
@@ -4522,6 +4523,15 @@ const handleRequest = async (req, res) => {
     if (p === '/api/tc/go/gift' && req.method === 'POST') {
       try { const b = await body(req); return json(res, 200, await tcgo.setGift(db, String(b.key || ''), String(b.kind || ''), await actorOf(req, b))); }
       catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }
+    }
+    // CLIENT WORK (his picks 17.12.2026 "Inside Clients", layout A, "only b2b"; src/tcclientwork.js): the two send-out groups with
+    // their step counts, the chosen group's companies, and one company's letter as a preview. GET only: nothing is sent from here.
+    if (p === '/api/tc/client-work' && req.method === 'GET') {
+      return json(res, 200, await tcclientwork.clientWork(db, { seg: url.searchParams.get('seg') || 'winback', size: Number(url.searchParams.get('size') || 50) }));
+    }
+    if (p === '/api/tc/client-work/letter' && req.method === 'GET') {
+      const L = await tcclientwork.letterFor(db, { seg: url.searchParams.get('seg'), id: Number(url.searchParams.get('id')) });
+      return json(res, L.error ? 404 : 200, L);
     }
     // MY CLIENTS ON TC HOME (his word 17.12.2026, src/tcmylist.js myClients): the companies on the signed-in owner's own Grand
     // Opening list; an account with no list gets none (an admin too: Home shows each manager their own)
