@@ -51,10 +51,10 @@ read-back of old mail.
 
 | What | Status |
 |---|---|
-| HIS PICK 17.12: a training@ mail to the company, or their reply, after a follow-up was made decides it: our mail closes it by itself with a History line naming the mail | BUILT (branch tc/followups-real-2026-12-17) |
-| HIS PICK 17.12: the read-back of old mail never makes a follow-up that is already past due | BUILT |
-| HIS PICK 17.12: they wrote and nobody answered -> the follow-up becomes "Answer them", a real job (due one working day after their mail, the Inbox's own rule), not overdue; the same rule going forward | BUILT |
-| HIS PICK 17.12: a one-off pass closes the 77 with the same History line, after a backup of only the touched rows (tc_task_backups): admin GET /api/admin/tc-followups = the plan + hash, POST { hash } = exactly that plan; the 5 become "Answer them" due the day of the pass | BUILT - MASTER runs it after the release |
+| HIS PICK 17.12: a training@ mail to the company, or their reply, after a follow-up was made decides it: our mail closes it by itself with a History line naming the mail | LIVE (release 262) |
+| HIS PICK 17.12: the read-back of old mail never makes a follow-up that is already past due | LIVE (release 262) |
+| HIS PICK 17.12: they wrote and nobody answered -> the follow-up becomes "Answer them", a real job (due one working day after their mail, the Inbox's own rule), not overdue; the same rule going forward | LIVE (release 262) |
+| HIS PICK 17.12: a one-off pass closes the 77 with the same History line, after a backup of only the touched rows (tc_task_backups): admin GET /api/admin/tc-followups = the plan + hash, POST { hash } = exactly that plan; the 5 become "Answer them" due the day of the pass | LIVE (release 262): run 17.12 by MASTER, plan 157 open -> 82 closed (each with its training@ mail line), 5 Answer them, 70 stay; touched rows backed up first; 75 open after |
 | Training Centre phone calls into Intake: how TC numbers could reach Intake (read only, report) | SAID |
 
 ## 17.12.2026 - Training Centre: client work first (HIS ASK), the Academy look on every division (HIS PICK), real overdue (HIS RULE)
