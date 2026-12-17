@@ -88,6 +88,7 @@ import { phoneWatch } from './phonewatch.js';
 import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS PICK 07.12.2026)
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
+import * as reminders from './reminders.js';   // document reminders, Agent step 4 (17.12.2026)
 import * as agent from './agent.js';           // Agent phase 1: the weekly analyst and reply drafts, Claude API (15.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
@@ -1051,6 +1052,8 @@ async function personRow(id, viewer) {
       .filter((m) => m.matchedOn.includes('email') || m.matchedOn.includes('phone'))
       .slice(0, 3).map((m) => ({ id: m.id, name: m.name, status: m.status, matchedOn: m.matchedOn.filter((x) => x !== 'name') }));
   } catch { p.lookAlikes = []; }
+  // the document reminder (Agent step 4, 17.12.2026): ready / all 3 sent / none, from the SIS checklist and what was sent
+  try { p.reminder = await reminders.reminderFor(db, p); } catch { p.reminder = null; }
   p.viewer = viewer || null;
   p.viewerIsAdmin = isAdmin(viewer);
   p.knownInN3 = await n3Names(db, p.phone);   // "Known in N3: <name>" (06.11.2026); the number is never sent
@@ -2704,6 +2707,8 @@ const handleRequest = async (req, res) => {
       // the Agent's draft, if this send came from one: kept as sent, with who sent it and whether they changed it
       try { await agent.markDraftSent(db, id, { draftId: Number.isInteger(Number(b.draftId)) && b.draftId !== null ? Number(b.draftId) : null, by: await actorOf(req, b), text: b.text }); }
       catch { /* a database without the drafts table yet */ }
+      // a document reminder, if this send came from Put in the reply box: kept (documents, who, when) only once it went
+      if (Array.isArray(b.reminderKinds)) { try { await reminders.recordSent(db, id, b.reminderKinds, { by: await actorOf(req, b) }); } catch { /* no table yet */ } }
       return json(res, 200, { ok: true, reply: r.reply, closedAnswer: r.closedAnswer, person: await personRow(id, await actorOf(req, b)) });
     }
     // THE AGENT (phase 1, HIS PICK 15.12.2026, src/agent.js). Fails closed: without ANTHROPIC_API_KEY every route answers 409
@@ -2730,6 +2735,26 @@ const handleRequest = async (req, res) => {
       const r = await agent.draftReply(db, id, { by: await actorOf(req, b) });
       if (r.status !== 200) return json(res, r.status, { error: r.error });
       return json(res, 200, { draft: r.draft });
+    }
+    // DOCUMENT REMINDERS (Agent step 4, HIS PICKS 17.12.2026, src/reminders.js), behind sign-in like the rest. Nothing is
+    // sent here: GET lists who has one ready (Due); fill re-reads the SIS once and returns the text for the edu@ box; Not
+    // now snoozes 3 days. The reminder is recorded by the edu@ send above, with reminderKinds.
+    if (req.method === 'GET' && p === '/api/reminders') {
+      try { return json(res, 200, { ready: await reminders.readyReminders(db) }); } catch { return json(res, 200, { ready: [] }); }
+    }
+    if (req.method === 'POST' && /^\/api\/people\/[^/]+\/reminder\/(fill|snooze)$/.test(p)) {
+      let id = '';
+      try { id = decodeURIComponent(p.split('/')[3]); } catch { return json(res, 400, { error: 'not a person' }); }
+      const b = await body(req);
+      const person = await db.prepare('SELECT id, name, email, status FROM people WHERE id = ?').get(id);
+      if (!person) return json(res, 404, { error: 'not a person' });
+      if (p.endsWith('/snooze')) return json(res, 200, { ok: true, until: await reminders.snooze(db, id, { by: await actorOf(req, b) }) });
+      // the SIS re-read first, so a document that came in since the last run is not asked for (one light run, errors ignored)
+      try { if (process.env.SIS_API_TOKEN) await syncSis(db, { light: true }); } catch { /* the stored row stands */ }
+      const r = await reminders.reminderFor(db, person);
+      if (!r || r.state !== 'ready') return json(res, 409, { error: 'No reminder is due for this person now.' });
+      const t = await reminders.reminderText(db, person, r.docs);
+      return json(res, 200, { text: t.text, kinds: r.docs.map((d) => d.kind), docs: r.docs, nth: r.nth, cites: t.cites });
     }
     // Clear on the draft strip: the open draft or handover is put away (kept, status cleared), never deleted
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/draft\/clear$/.test(p)) {

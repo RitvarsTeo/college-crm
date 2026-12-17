@@ -2392,6 +2392,8 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-when.over,html.ui-c .c-late,html.ui-c .c-now b.c-late{background:var(--j-alarm);color:var(--j-on-alarm);font-weight:700;
     border-radius:5px;padding:1px 7px;white-space:nowrap;display:inline-block;line-height:1.5;width:max-content}
   html.ui-c h3 b.c-count{border-radius:99px;padding:0 7px;letter-spacing:0;font-weight:700}
+  html.ui-c h3 b.c-count.remind{background:var(--c-sis);color:#fff}   /* Reminder ready (Agent step 4, 17.12.2026): data blue */
+  html.ui-c .t-remind-docs{display:block;margin:2px 0 0;color:var(--t2)}
   html.ui-c h3 b.c-count.draft{background:var(--btn-bg);color:var(--btn-ink)}   /* Draft in the SIS (26.10.2026): navy, calm */
   html.ui-c .p-chip.t-draft i{background:var(--st-due)}
   html.ui-c .c-st-draft .c-st-w{color:var(--st-track)}
@@ -2489,6 +2491,12 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-alike{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:10px 16px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2);border-left:3px solid var(--c-sis);font-size:13px;color:var(--t2)} html.ui-c .c-alike b{color:var(--ink);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase} html.ui-c .c-alike a{color:var(--c-sis);font-weight:700} html.ui-c .c-alike small{flex-basis:100%;color:var(--t3)}
   html.ui-c .c-pdocs{padding:12px 16px;margin-bottom:16px;border-radius:14px;background:var(--surface);border:1px solid var(--rule2)}
   html.ui-c .c-pdocs-h{font-size:13px;color:var(--t2);margin-bottom:8px} html.ui-c .c-pdocs-h b{color:var(--ink);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;margin-right:6px} html.ui-c .c-pdocs-h span{color:var(--c-sis);font-weight:700}
+  html.ui-c .c-pdocs.has-remind{border-radius:14px 14px 0 0;margin-bottom:0}
+  html.ui-c .c-remind{margin:0 0 16px;padding:12px 16px;border-radius:0 0 14px 14px;background:var(--c-sunk);border:1px solid var(--rule2);border-top:0;font-size:13px}
+  html.ui-c .c-remind-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap} html.ui-c .c-remind-h b{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+  html.ui-c .c-remind-n{color:var(--c-sis);font-weight:700} html.ui-c .c-remind-h small{color:var(--t3)} html.ui-c .c-remind-acts{margin-left:auto;display:flex;gap:6px}
+  html.ui-c .c-remind-docs{margin-top:6px;color:var(--t2)} html.ui-c .c-remind-docs span{font-weight:600;color:var(--ink)} html.ui-c .c-remind-err:empty{display:none} html.ui-c .c-remind-err{margin-top:6px;color:var(--bad)}
+  html.ui-c .c-remind-dots{display:inline-flex;gap:4px} html.ui-c .c-remind-dots i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--c-sis)} html.ui-c .c-remind-dots i.on{background:var(--c-sis)}
   html.ui-c .c-pdocs-list{display:flex;flex-wrap:wrap;gap:6px}
   html.ui-c .c-doc{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--rule);font-size:13px;color:var(--ink)} html.ui-c .c-doc small{color:var(--t3);font-size:11.5px}
   html.ui-c .c-doc i{font-style:normal;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700}
@@ -5097,7 +5105,8 @@ function cScenes(root) {
 // Four states, and every open person is in exactly one of them. No "Waiting on us":
 // a message is a New Lead, a promise is a Next Step. No row limit.
 async function viewTodayC() {
-  const [people, all] = await Promise.all([cPeopleRows(), api('/api/tasks?scope=open')]);
+  // the document reminders ready (Agent step 4, his pick 17.12.2026): their own column; a copy without them shows none
+  const [people, all, reminders] = await Promise.all([cPeopleRows(), api('/api/tasks?scope=open'), api('/api/reminders').then((r) => (r && r.ready) || []).catch(() => [])]);
   // a draft in the SIS (26.10.2026): its own band; its steps wait inside it, never in Overdue or Due today
   const open = people.filter((p) => !C_TERMINAL.includes(p.status));
   const drafts = open.filter(cIsDraft);
@@ -5140,7 +5149,7 @@ async function viewTodayC() {
   // NO STRIP ABOVE THE SECTIONS (the owner, 05.10.2026: "Nothing should be duplicated. Its confusing." - "you see in
   // needs you, we already have"): open / overdue / no next step / waiting in the Inbox are Home's Needs you, and each
   // of Home's figures opens its people here or in People. The sections keep their own counts in their headings.
-  C_TPD = { over, today, later, none, drafts, draftTasks, pTasks, pRow, byId, people, pct, open, done };
+  C_TPD = { over, today, later, none, drafts, draftTasks, pTasks, pRow, byId, people, pct, open, done, reminders };
   if (C_TODAY_AT) { C_TP.col = { cTodayOver: 'over', cTodayDue: 'today', cTodayNone: 'none' }[C_TODAY_AT] || null; C_TODAY_AT = ''; }
   return cTodayPool();
 }
@@ -5951,10 +5960,11 @@ function cTodayPool() {
     { id: 'today', label: 'Due today', rows: cByPerson(D.today).filter(okG), fn: D.pTasks, tone: 'today' },
     { id: 'later', label: 'Coming up', rows: cByPerson(D.later).filter(okG), fn: D.pTasks, tone: 'later' },
     { id: 'draft', label: 'Draft in the SIS', rows: (D.drafts || []).filter(okP), fn: null, tone: 'draft' },
+    { id: 'remind', label: 'Reminder ready', rows: (D.reminders || []).filter((r) => okP(D.byId.get(r.personId))), fn: null, tone: 'remind' },
     { id: 'none', label: 'No next step', rows: D.none.filter(okP), fn: D.pRow, tone: 'none' }];
   // NO CARD CHOSEN = what needs an action now: Overdue, Due today and No next step, lit together - the menu's count is
   // these people. Coming up is a click away. A card narrows to itself; a second click goes back to the three.
-  const NOW = ['over', 'today', 'none'];
+  const NOW = ['over', 'today', 'remind', 'none'];
   const shown = C_TP.col ? groups.filter((g) => g.id === C_TP.col) : groups.filter((g) => NOW.includes(g.id));
   const open = D.people.filter((p) => !C_TERMINAL.includes(p.status));
   const progs = [...new Set(open.map((p) => p.programme || cNotSaid))].sort();
@@ -6011,6 +6021,14 @@ function cTodayBoard(D, groups) {
       <span class="c-jnext">${C_JICON.next}<span>Waits for them to submit</span></span>
       ${ts.map((t) => `<span class="c-jnext">${cStepIcon(t.label)}<span>${esc(cTask(t.label))}</span>${D.done(t)}</span>`).join('')}
       <div class="t-foot"><div class="c-st c-st-draft"><span class="c-st-w">Draft since ${esc(cDraftSince(p) || 'the SIS')}</span>${tried ? `<span class="c-st-d">· ${esc(tried)}</span>` : ''}</div></div></div>`; };
+  // a reminder's card: who, which documents it asks for, the Nth of 3 and when the last went (Agent step 4)
+  const remindCard = (r) => { const p = D.byId.get(r.personId) || {};
+    return `<div class="c-jp row t-card c-rail c-rail-due t-remind" data-pid="${esc(r.personId)}" tabindex="0"
+      onclick="location.hash='#/person/'+encodeURIComponent(this.dataset.pid)" onkeydown="if(event.key==='Enter')location.hash='#/person/'+encodeURIComponent(this.dataset.pid)">
+      <b>${esc(p.name || r.name || '')}</b><small>${esc(p.programme || 'programme not said')} · ${esc(cStage(p.status))}</small>
+      <span class="c-jnext">${C_JICON.next}<span>Send the document reminder</span></span>
+      <small class="t-remind-docs">${(r.docs || []).map((d) => esc(d.label)).join(', ')}</small>
+      <div class="t-foot"><div class="c-st c-st-draft"><span class="c-st-w">${esc(cOrdinal(r.nth))} of 3</span>${r.lastSentAt ? `<span class="c-st-d">· last ${esc(fmtDate(r.lastSentAt))}</span>` : ''}</div></div></div>`; };
   const emptyFold = (g) => !folded(g) && !C_TP.col && cFoldEmpty('due', g.id, g.rows.length);
   const column = (g, i) => {
     if (emptyFold(g)) return cFoldStrip('due', g.id, i + 1, g.label, 0);
@@ -6023,7 +6041,7 @@ function cTodayBoard(D, groups) {
       : C_TP.more[g.id] && g.rows.length > C_TCOL_SHOW ? `<button type="button" class="c-jmore" onclick="event.stopPropagation();C_TP.more['${g.id}']=false;cTodayPool()">Show fewer</button>` : '';
     const fold = g.id === 'later' && !C_TP.col ? `<button type="button" class="t-foldx" onclick="C_TP.upOpen=false;cTodayPool()">Fold</button>` : '';
     return `<div class="c-col t-col" style="--jt:${((i + 1) / cols.length).toFixed(3)}"><h3><span class="c-jn">${i + 1}</span>${esc(g.label)}<b class="c-count ${g.tone}">${g.rows.length}</b>${fold || cFoldBack('due', g.id, g.rows.length)}</h3>
-      ${g.id === 'draft' ? `<div class="t-still">${shown.map(draftCard).join('') || '<div class="c-empty">Nobody here.</div>'}${more}</div>`
+      ${g.id === 'draft' || g.id === 'remind' ? `<div class="t-still">${shown.map(g.id === 'draft' ? draftCard : remindCard).join('') || '<div class="c-empty">Nobody here.</div>'}${more}</div>`
     : `<div class="c-drop t-drop" data-col="${g.id}">${shown.map((ts) => card(ts, g.id)).join('') || '<div class="c-empty">Nobody here.</div>'}${more}</div>`}</div>`;
   };
   const widths = cols.map((g) => (folded(g) || emptyFold(g) ? '92px' : 'minmax(0,1fr)')).join(' ');
@@ -7464,7 +7482,7 @@ async function cSendReply(pid) {
   if (!t || !b) return;
   if (!t.value.trim()) { if (err) err.textContent = 'Write the message first.'; return; }
   b.disabled = true; if (err) err.textContent = '';
-  try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value, draftId: t.dataset.draft || null, followUp: t.dataset.followup === '1' }); await viewPersonC(pid); }
+  try { await post(`/api/people/${encodeURIComponent(pid)}/email`, { text: t.value, draftId: t.dataset.draft || null, followUp: t.dataset.followup === '1', reminderKinds: t.dataset.remind ? JSON.parse(t.dataset.remind) : undefined }); await viewPersonC(pid); }
   catch (e) { b.disabled = false; if (err) err.textContent = e.message; }
 }
 // AGENT PHASE 0 (15.12.2026, src/waiting.js): who an open person waits on now, one plain line. The final look comes later.
@@ -7487,14 +7505,41 @@ function cLookAlike(p) {
   if (!l.length) return '';
   return `<div class="c-alike" role="note"><b>Same ${esc([...new Set(l.flatMap((m) => m.matchedOn))].join(' and '))} as</b> ${l.map((m) => `<a href="#/person/${encodeURIComponent(m.id)}">${esc(m.name)}</a> <span>${esc(m.status || '')}</span>`).join(' · ')}<small>Maybe the same person. Open it and decide.</small></div>`;
 }
+const cOrdinal = (n) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 function cSisDocs(p) {
   const d = p.sisDocuments;
   if (!d || !Array.isArray(d.items) || !d.items.length) return '';
   const inN = d.items.filter((x) => x.state === 'received' || x.state === 'accepted').length;
-  return `<div class="c-pdocs" role="group" aria-label="Documents from the SIS"><div class="c-pdocs-h"><b>Documents</b> <span>${inN} of ${d.items.length} in</span>${d.changedAt ? ` <small>· changed ${esc(fmtDate(d.changedAt))}</small>` : ''}</div><div class="c-pdocs-list">${d.items.map((x) => {
+  return `<div class="c-pdocs${p.reminder ? ' has-remind' : ''}" role="group" aria-label="Documents from the SIS"><div class="c-pdocs-h"><b>Documents</b> <span>${inN} of ${d.items.length} in</span>${d.changedAt ? ` <small>· changed ${esc(fmtDate(d.changedAt))}</small>` : ''}</div><div class="c-pdocs-list">${d.items.map((x) => {
     const [word, cls] = C_DOC_STATE[x.state] || [x.state, 'c-doc-missing'];
     return `<span class="c-doc ${cls}"><i aria-hidden="true">${x.state === 'accepted' ? '✓' : x.state === 'received' ? '●' : x.state === 'requested_again' ? '!' : ''}</i>${esc(x.label)} <small>${esc(word)}</small></span>`;
-  }).join('')}</div></div>`;
+  }).join('')}</div></div>${cRemindStrip(p)}`;
+}
+// DOCUMENT REMINDERS (Agent step 4, his picks 17.12.2026): joined under the Documents box. Ready = the Nth of 3, the dots,
+// when the last went, the documents it asks for, Put in the reply box (edu@ on) and Not now; after 3 = no more by
+// themselves. Nothing is sent from here: Put in the reply box fills the edu@ box and a person presses Send.
+function cRemindStrip(p) {
+  const r = p.reminder;
+  if (!r) return '';
+  const dots = `<span class="c-remind-dots" aria-hidden="true">${[1, 2, 3].map((i) => `<i${i <= (r.state === 'ready' ? r.nth : 3) ? ' class="on"' : ''}></i>`).join('')}</span>`;
+  const docs = (r.docs || []).map((d) => `<span>${esc(d.label)}</span>${d.state === 'requested_again' ? ' (asked again)' : ''}`).join(', ');
+  if (r.state === 'done') return `<div class="c-remind"><div class="c-remind-h"><b>Reminders</b><span class="c-remind-n">3 of 3 sent</span>${dots}<small>no more by themselves${r.lastSentAt ? ` · last ${esc(fmtDate(r.lastSentAt))}` : ''}</small></div><div class="c-remind-docs">Still not in: ${docs}. A person decides what happens next.</div></div>`;
+  const fill = p.eduSend && p.eduSend.on ? `<button class="btn sm" id="cRemindFill" onclick="cRemindFill(${esc(JSON.stringify(String(p.id ?? '')))})">Put in the reply box</button>` : '';
+  return `<div class="c-remind"><div class="c-remind-h"><b>Reminder ready</b><span class="c-remind-n">${esc(cOrdinal(r.nth))} of 3</span>${dots}<small>${r.lastSentAt ? `last sent ${esc(fmtDate(r.lastSentAt))} · ` : ''}every 3 days</small><span class="c-remind-acts">${fill}<button class="btn sm ghost" onclick="cRemindSnooze(${esc(JSON.stringify(String(p.id ?? '')))})">Not now</button></span></div><div class="c-remind-docs">Asks for: ${docs}</div><div class="c-remind-err" id="cRemindErr" role="alert"></div></div>`;
+}
+async function cRemindFill(pid) {
+  const err = $('#cRemindErr'); if (err) err.textContent = '';
+  try {
+    const r = await post(`/api/people/${encodeURIComponent(pid)}/reminder/fill`, {});
+    const t = $('#cReplyText');
+    if (!t) return;
+    t.value = r.text; t.dataset.remind = JSON.stringify(r.kinds || []); delete t.dataset.draft; t.rows = 9;
+    t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.focus();
+  } catch (e) { if (err) err.textContent = e.message; else alert(e.message); viewPersonC(pid); }
+}
+async function cRemindSnooze(pid) {
+  try { await post(`/api/people/${encodeURIComponent(pid)}/reminder/snooze`, {}); } catch (e) { alert(e.message); }
+  viewPersonC(pid);
 }
 function cStageSteps(p) {
   const roles = CFG.stageRoles || {};
