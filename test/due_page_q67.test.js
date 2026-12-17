@@ -75,7 +75,7 @@ test('RUN the Inbox: calendar weeks on one scale - Today, Earlier this week, Las
 
 test('the page is "Due" everywhere a user reads it: menu card, phone bar, classic shell, the shortcut and its list', () => {
   assert.match(APP, /<a href="#\/due" data-c="today" title="What is due: overdue, due today, coming up"><span>Due<\/span><span class="n" id="cnNext"><\/span><\/a>/, 'the left card');
-  assert.match(APP, /\$\{tab\('#\/due', 'today', C_ICON\.next, 'Due', 'ctNext'\)\}/, 'the phone bar');
+  assert.match(APP, /\$\{tab\('#\/due', 'today', C_ICON\.due, 'Due', 'ctNext'\)\}/, 'the phone bar');
   assert.match(APP, /<a class="item" href="#\/due" data-icon="today"><span>Due<\/span>/, 'the classic shell');
   assert.match(APP, /title: 'Due',/, 'the page title');
   assert.match(APP, /cPoolCards\('Due', 'Needs you',/, 'the band');

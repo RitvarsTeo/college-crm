@@ -4077,10 +4077,13 @@ const C_ICON = {
   adm: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 8l8-4 8 4-8 4-8-4z"/><path d="M5.5 9.8V13c0 1.2 2 2.5 4.5 2.5s4.5-1.3 4.5-2.5V9.8"/></svg>',
   ppl: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="7" r="2.8"/><path d="M2.5 16c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/><path d="M13 4.6a2.6 2.6 0 0 1 0 5"/><path d="M14.6 12.3c1.5.5 2.5 1.8 2.9 3.7"/></svg>',
   out: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M6.8 10.2l2.2 2.2 4.3-4.6"/></svg>',
-  // PROVISIONAL, not a locked design-system decision (01.10.2026): Reports had no icon in
-  // C_ICON. Drawn in the same stroke language as the locked five so the menu is not half
-  // iconed, and marked here so nobody mistakes it for an agreed glyph.
+  // Reports = bars, LOCKED (his icon pick 17.12.2026, _pictures/icons_2026-12-17)
   rep: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V8.5M7.7 16V4.8M12.3 16v-5.4M17 16V7"/></svg>',
+  // HIS ICON PICKS 17.12.2026 (_pictures/icons_2026-12-17/icons.html, copied exactly): Due = calendar with a tick, Plan = a week
+  // calendar, Calls = a phone handset. One function = one icon in every division.
+  due: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/><path d="M7.2 12.4l1.8 1.8 3.8-3.8"/></svg>',
+  plan: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12" rx="2"/><path d="M3 8.5h14M7 3v3M13 3v3"/><path d="M6 11.5h3M11 11.5h3M6 14h3"/></svg>',
+  calls: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5 4 4.3c-.6 4.8 3.3 10.6 8.7 12.2l1.9-1.6-2.4-3-2 .9c-1.4-.9-2.6-2.4-3.2-4l1.8-1.2z"/></svg>',
   set: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>',
   // PROVISIONAL (05.10.2026), for the phone tab bar only: Inbox, Today, More and Help had no icon. Drawn in
   // the same stroke language as the locked set; not an agreed glyph.
@@ -4300,11 +4303,11 @@ function installCTabs() {
   const tab = (href, t, icon, label, count) => `<a href="${href}" data-t="${t}">${icon}<span>${label}</span>${count ? `<span class="n" id="${count}"></span>` : ''}</a>`;
   const row = (href, icon, label) => `<a href="${href}" onclick="cMoreClose()">${icon}<span>${label}</span></a>`;
   document.body.insertAdjacentHTML('beforeend', `<div class="ctabs" role="navigation" aria-label="Phone menu">
-    ${tab('#/home', 'home', C_ICON.home, 'Home')}${tab('#/leads', 'leads', C_ICON.inbox, 'Inbox', 'ctLeads')}${tab('#/due', 'today', C_ICON.next, 'Due', 'ctNext')}${tab('#/journey', 'people', C_ICON.journey, 'Journey', 'ctJourney')}
+    ${tab('#/home', 'home', C_ICON.home, 'Home')}${tab('#/leads', 'leads', C_ICON.inbox, 'Inbox', 'ctLeads')}${tab('#/due', 'today', C_ICON.due, 'Due', 'ctNext')}${tab('#/journey', 'people', C_ICON.journey, 'Journey', 'ctJourney')}
     <button type="button" data-t="more" aria-haspopup="dialog" aria-expanded="false" onclick="cMoreOpen()">${C_ICON.more}<span>More</span></button></div>
   <div class="cmore" id="cMore" hidden><div class="cmore-back" onclick="cMoreClose()"></div>
     <div class="cmore-sheet" role="dialog" aria-modal="true" aria-label="More">
-      ${row('#/reports', C_ICON.rep, 'Reports')}${row('#/calls', C_ICON.rep, 'Calls')}${row('#/help', C_ICON.help, 'Help')}</div></div>`);
+      ${row('#/reports', C_ICON.rep, 'Reports')}${row('#/calls', C_ICON.calls, 'Calls')}${row('#/help', C_ICON.help, 'Help')}</div></div>`);
   // the counts are the left card's own: copied whenever it changes, so the two can never disagree. innerHTML, because
   // a count is "N new / total" (Q39)
   for (const [from, to] of [['#cnLeads', '#ctLeads'], ['#cnNext', '#ctNext'], ['#cnJourney', '#ctJourney']]) {
@@ -12689,7 +12692,10 @@ let C_AREA = '';
 // reused, never copied: T_DIV names the division and every list and figure asks the server for that division's companies
 // only (tc_company_areas). Its addresses are #/en/...; inside Energy a #/tc/... link stays in Energy (cAreaRoute).
 let T_DIV = '';
-const EN_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2.5 4.5 11.5h5l-1 6 6.5-9h-5l1-6z"/></svg>';
+// HIS ICON PICKS 17.12.2026 (_pictures/icons_2026-12-17/tc_options.html, copied exactly): the Start tiles are one building with a
+// mark: Training Centre = building + anchor (option A), Energy = building + lightning. Clients keeps the plain building (T_ICON.co).
+const EN_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 17h12"/><path d="M3.5 17V6.5l5-1.8V17"/><path d="M8.5 9h5V17"/><path d="M5.6 8.5v.1M5.6 11v.1M5.6 13.5v.1M10.8 12v.1M10.8 14.5v.1"/><path d="M17 3 14.2 7.6h2.4l-.6 3.4 2.8-4.6h-2.4z"/></svg>';
+const TC_TILE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 17h12"/><path d="M3.5 17V6.5l5-1.8V17"/><path d="M8.5 9h5V17"/><path d="M5.6 8.5v.1M5.6 11v.1M5.6 13.5v.1M10.8 12v.1M10.8 14.5v.1"/><circle cx="16" cy="3.6" r="1"/><path d="M16 4.6v5.6M14.4 6h3.2M13.6 8.6c.4 1.2 1.3 1.8 2.4 1.8s2-.6 2.4-1.8"/></svg>';
 const tcDivName = () => (T_DIV === 'ENERGY' ? 'Energy' : 'Training Centre');
 const tcIsArea = (a) => a === 'tc' || a === 'en';
 // An Energy address read as the Training Centre page it shows (#/en/book -> #/tc/book), for every check of "which page am I on"
@@ -12794,7 +12800,7 @@ async function viewStart() {
       <a class="kgo" href="${home}">${esc(open)} →</a></div>`;
   $('#view').innerHTML = `<div class="dl">${cStartBrand()}<div class="dl-tiles m-scene">
       ${mine.includes('academy') ? tile('#/home', C_ICON.adm, 'Academy', 'Open Academy') : ''}
-      ${mine.includes('tc') ? tile('#/tc', T_ICON.co, 'Training Centre', 'Open Training Centre') : ''}
+      ${mine.includes('tc') ? tile('#/tc', TC_TILE_ICON, 'Training Centre', 'Open Training Centre') : ''}
       ${mine.includes('tc') ? tile('#/en', EN_ICON, 'Energy', 'Open Energy') : ''}
     </div>
     <div class="dl-foot">${themeSwitchHtml()}<div class="c-foot" style="padding:0"><a href="#/help">Help center</a></div></div></div>`;
@@ -12846,7 +12852,7 @@ function tcInstallNav() {
   after.insertAdjacentHTML('afterend', `<div class="cnav tcnav" role="navigation" aria-label="Training Centre">
     <a href="#/tc" data-c="tc-home" title="The year in figures, and your week">${C_ICON.home}<span>Home</span></a>
     <a href="#/tc/inbox" data-c="tc-inbox" title="WhatsApp to the Training Centre, +371 6244 4609 and +371 6739 9999">${C_ICON.inbox || C_ICON.home}<span>Inbox</span><span class="pill" id="tcInboxN" hidden></span></a>
-    <a href="${week ? '#/tc/week' : '#/tc/next'}" data-c="tc-plan" title="My week, the Season and the Grand Opening">${C_ICON.next}<span>Plan</span></a>
+    <a href="${week ? '#/tc/week' : '#/tc/next'}" data-c="tc-plan" title="My week, the Season and the Grand Opening">${C_ICON.plan}<span>Plan</span></a>
     <a href="#/tc/companies" data-c="tc-companies" title="The companies and the Client book">${T_ICON.co}<span>Clients</span></a>
     <a href="#/tc/help" data-c="tc-help" class="c-navfoot">${C_ICON.help}<span>Help center</span></a></div>`);
   // From Client Hub (board 4 R2, as in the owner's picked picture): shown only while contacts wait to be placed;
@@ -12857,14 +12863,15 @@ function tcInstallNav() {
   const tab = (href, t, icon, label, count) => `<a href="${href}" data-t="${t}">${icon}<span>${label}</span>${count ? `<span class="n" id="${count}"></span>` : ''}</a>`;
   const more = (href, icon, label) => `<a href="${href}" onclick="tcMore(false)">${icon}<span>${label}</span></a>`;
   document.body.insertAdjacentHTML('beforeend', `<div class="ctabs tctabs" role="navigation" aria-label="Training Centre phone menu">
-    ${tab('#/tc', 'home', C_ICON.home, 'Home')}${tab(week ? '#/tc/week' : '#/tc/next', 'plan', C_ICON.next, 'Plan')}${tab('#/tc/companies', 'clients', T_ICON.co, 'Clients')}
+    ${tab('#/tc', 'home', C_ICON.home, 'Home')}${tab(week ? '#/tc/week' : '#/tc/next', 'plan', C_ICON.plan, 'Plan')}${tab('#/tc/companies', 'clients', T_ICON.co, 'Clients')}
     <button type="button" data-t="more" aria-haspopup="dialog" aria-expanded="false" onclick="tcMore(true)">${C_ICON.more}<span>More</span></button></div>
     <div class="cmore" id="tMore" hidden><div class="cmore-back" onclick="tcMore(false)"></div>
     <div class="cmore-sheet" role="dialog" aria-modal="true" aria-label="More">
       ${more('#/tc/inbox', C_ICON.inbox || C_ICON.home, 'Inbox')}${more('#/tc/door', TC_DOOR_ICON, 'Check-in at the door')}${more('#/tc/help', C_ICON.help, 'Help')}</div></div>`);
 }
 // the phone's door (patch 164, his pick B "in More"): a phone in a hand, at the entrance
-const TC_DOOR_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="2.5" width="10" height="15" rx="1.5"></rect><path d="M9 15h2"></path></svg>';
+// his icon pick 17.12.2026: check-in = an arrow into a door (was a phone shape)
+const TC_DOOR_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 3h4.5v14H11"/><path d="M3 10h8.5M8.5 7l3 3-3 3"/></svg>';
 // THE TABS (the owner's pick B, 28.10.2026): Plan = My week · Season · Grand Opening (once its figures are in), Clients =
 // Companies · Client book. One strip at the top of the page, put back whenever the page redraws itself.
 let T_TABS = '', T_GO_ON = false, T_GO_MINE = false;

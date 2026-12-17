@@ -35,9 +35,9 @@ test('Delegates by year: 2024 shows the management review, marked, the Excel fig
 test('the menu and the tabs: Home · Plan · Clients · Help center; Plan = My week · Season · Grand Opening, Clients = Companies · Client book', () => {
   const app = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
   const nav = app.slice(app.indexOf('function tcInstallNav('), app.indexOf('function tcMore(open)'));
-  assert.match(nav, /data-c="tc-plan"[^>]*>\$\{C_ICON\.next\}<span>Plan<\/span>/);
+  assert.match(nav, /data-c="tc-plan"[^>]*>\$\{C_ICON\.plan\}<span>Plan<\/span>/);
   assert.match(nav, /data-c="tc-companies"[^>]*>\$\{T_ICON\.co\}<span>Clients<\/span>/);
-  assert.match(nav, /tab\(week \? '#\/tc\/week' : '#\/tc\/next', 'plan', C_ICON\.next, 'Plan'\)\}\$\{tab\('#\/tc\/companies', 'clients', T_ICON\.co, 'Clients'\)\}/, 'the phone too');
+  assert.match(nav, /tab\(week \? '#\/tc\/week' : '#\/tc\/next', 'plan', C_ICON\.plan, 'Plan'\)\}\$\{tab\('#\/tc\/companies', 'clients', T_ICON\.co, 'Clients'\)\}/, 'the phone too');
   const tabs = app.slice(app.indexOf('function tcPageTabs('), app.indexOf('function tcTabsPut('));
   for (const t of ["'My week'", "'Season'", "'Grand Opening'", "'Companies'", "'Client book'"]) assert.ok(tabs.includes(t), t);
   assert.match(app, /new MutationObserver\(\(\) => tcTabsPut\(\)\)\.observe\(v, \{ childList: true \}\)/, 'the strip comes back when a page redraws');

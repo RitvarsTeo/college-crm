@@ -70,7 +70,7 @@ test('the router asks the door first, and an account without Academy never asks 
 test('the start page: two identical tiles with NO figures (owner 20.10: nothing that says someone is late), only the halves you open', () => {
   const v = fn('async function viewStart(');
   assert.match(v, /mine\.includes\('academy'\) \? tile\('#\/home', C_ICON\.adm, 'Academy', 'Open Academy'\)/);
-  assert.match(v, /mine\.includes\('tc'\) \? tile\('#\/tc', T_ICON\.co, 'Training Centre', 'Open Training Centre'\)/);
+  assert.match(v, /mine\.includes\('tc'\) \? tile\('#\/tc', TC_TILE_ICON, 'Training Centre', 'Open Training Centre'\)/);
   for (const word of ['Due today', 'New in the Inbox', 'Active leads', 'Due this week', 'Overdue contacts', 'Active clients', 'fig(', 'cHomeData', '/api/tc/home']) {
     assert.ok(!v.includes(word), `no figure on the door: ${word}`);
   }

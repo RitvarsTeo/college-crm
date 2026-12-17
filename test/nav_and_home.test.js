@@ -46,9 +46,9 @@ test('every menu item carries its locked icon', () => {
   for (const k of ['C_ICON.home', 'C_ICON.adm', 'C_ICON.rep', 'C_ICON.help']) {
     assert.ok(nav.includes('${' + k + '}'), k + ' is on its menu item');
   }
-  // the five locked ones are untouched; Reports is marked provisional where it is defined
-  assert.match(APP, /PROVISIONAL, not a locked design-system decision[\s\S]{0,320}rep: '<svg/,
-    'the Reports glyph says it is provisional');
+  // the five locked ones are untouched; Reports keeps its bars and is locked (his icon pick 17.12.2026: no more "PROVISIONAL")
+  assert.match(APP, /Reports = bars, LOCKED[^\n]*\n  rep: '<svg/, 'the Reports glyph is locked');
+  assert.ok(!APP.includes('PROVISIONAL, not a locked design-system decision'));
 });
 
 test('every old hash still resolves, and lands in the right place', () => {
