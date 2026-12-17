@@ -171,6 +171,17 @@ export async function myList(db, code, editor = '') {
     groups: list, version, draft };
 }
 
+/** MY CLIENTS ON TC HOME (his word 17.12.2026: "here should be the same clients from the sorting of grand opening, who got who.
+ *  THats it, those clients should appear for those managers."): the Intake companies on the signed-in owner's own Grand Opening
+ *  list, in the list's order (most people first). { total, rows: [{ id, name, country, people }] }; nobody's list = none. */
+export async function myClients(db, code, size = 6) {
+  if (!code || !S2().some((s) => s.code === code)) return { total: 0, rows: [] };
+  const L = await myList(db, code);
+  const all = L.groups.filter((g) => g.intake && g.key.startsWith('id:'))
+    .map((g) => ({ id: Number(g.key.slice(3)), name: g.name, country: g.country || '', people: g.people.length }));
+  return { total: all.length, rows: all.slice(0, Math.max(1, Math.min(50, Number(size) || 6))) };
+}
+
 // A NO IS A NO (HIS RULE 07.12.2026, "Tur kur ir nē, tur ir nē!", and his pick "the simplest way please" = picture A): a company
 // that another director marked No is no longer "still to decide" on this list. It shows as a No card ("✕ No · <that director>"),
 // counts under No, and Change opens it for this director's own choice. Display only: nothing is written, this list's own picks

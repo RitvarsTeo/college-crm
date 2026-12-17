@@ -13063,15 +13063,24 @@ function tcWeekRows(rows) {
 // with companies in its charge sees them first on TC Home - the next contact first, the last course, Plan - and All of mine.
 async function tcMyClients() {
   if (!TC_MY_CLIENTS_SHOWN) return;
-  let L; try { L = await api('/api/tc/companies?pic=me&size=6&sort=next&only=1' + (T_DIV ? '&div=' + encodeURIComponent(T_DIV) : '')); } catch (e) { return; }
+  // his word 17.12.2026: "the same clients from the sorting of grand opening, who got who ... those clients should appear for
+  // those managers" - the companies on the signed-in owner's own Grand Opening list (src/tcmylist.js myClients), its order
+  // Energy has no Grand Opening list: its Home keeps its own companies in charge (Energy only, like the list "All of mine" opens)
+  const go = !T_DIV;
+  let L; try { L = go ? await api('/api/tc/my-clients?size=6') : await api('/api/tc/companies?pic=me&size=6&sort=next&only=1' + (T_DIV ? '&div=' + encodeURIComponent(T_DIV) : '')); } catch (e) { return; }
   const k = document.querySelector('#view .khead');
   if (!L || !Number(L.total) || !k || document.querySelector('.tc-mine-card')) return;
-  const row = (c) => `<a class="tc-mrow" href="#/tc/company/${Number(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(tcPlace(c) || 'country not recorded')}</small></div>
+  const row = (c) => go ? `<a class="tc-mrow" href="#/tc/company/${Number(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(c.country || 'country not recorded')}</small></div>
+      <span><span class="tc-ychip">${esc(tcCount(c.people, 'person', 'people'))}</span></span><span></span>
+      <span><button type="button" class="btn sm ghost" onclick="event.preventDefault();event.stopPropagation();tcOpenPlan(${Number(c.id)}, ${esc(JSON.stringify(String(c.name ?? '')))})">Plan</button></span></a>`
+    : `<a class="tc-mrow" href="#/tc/company/${Number(c.id)}"><div><b>${esc(c.name)}</b><small>${esc(tcPlace(c) || 'country not recorded')}</small></div>
       <span>${c.lastYear ? `<span class="tc-ychip">${Number(c.lastYear)} · ${tcDelegates(c.lastYearN)}</span>` : ''}</span>
       <span>${c.next ? `<span class="c-when ${tcWhen(c.next.due)}">${esc(tcWhenText(c.next.due))}</span>` : ''}</span>
       <span>${c.next ? '' : `<button type="button" class="btn sm ghost" onclick="event.preventDefault();event.stopPropagation();tcOpenPlan(${Number(c.id)}, ${esc(JSON.stringify(String(c.name ?? '')))})">Plan</button>`}</span></a>`;
+  const all = go ? `<a class="kgo" href="#/tc/mylist">All ${tcN(L.total)} of mine →</a>`
+    : `<a class="kgo" href="#/tc/companies" onclick="T_F={ ...T_F_EMPTY(), pic: 'me' };T_KEEP=true;cGo('#/tc/companies');return false">All ${tcN(L.total)} of mine →</a>`;
   k.insertAdjacentHTML('afterend', `<section class="c-sheet tc-mine-card" aria-label="My clients"><div class="tcgo-bh"><h2>My clients · ${tcN(L.total)}</h2>
-      <a class="kgo" href="#/tc/companies" onclick="T_F={ ...T_F_EMPTY(), pic: 'me' };T_KEEP=true;cGo('#/tc/companies');return false">All ${tcN(L.total)} of mine →</a></div>
+      ${all}</div>
     ${L.rows.map(row).join('')}</section>`);
 }
 async function viewTcHome() {
@@ -14315,8 +14324,9 @@ function tcDrawNext() {
 // exhibition page are not drawn; the data stays as it is and true brings all of it back. Calendars & gifts stay.
 const TC_EXHIBITIONS_SHOWN = false;
 // his asks 17.12.2026 "hide this also" (on pictures of TC Home's My clients box and of Plan > Season): neither is drawn; the data
-// stays, an old Season link opens My week, and true brings each back. All of mine stays under Clients.
-const TC_SEASON_SHOWN = false, TC_MY_CLIENTS_SHOWN = false;
+// stays, an old Season link opens My week, and true brings each back. My clients came back the same day (his word 17.12.2026):
+// "here should be the same clients from the sorting of grand opening, who got who" - see tcMyClients.
+const TC_SEASON_SHOWN = false, TC_MY_CLIENTS_SHOWN = true;
 const TW_ICON = {
   call: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5 8 7.2 6.6 8.6c.9 1.9 2.4 3.4 4.3 4.3l1.4-1.4 3.7 1.8-.6 2.6c-.2.6-.7 1-1.3 1C8.4 16.9 3.1 11.6 3.1 5.9c0-.6.4-1.1 1-1.3z"/></svg>',
   email: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5"/><path d="m3.5 5.8 6.5 5 6.5-5"/></svg>',

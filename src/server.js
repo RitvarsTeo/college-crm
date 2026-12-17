@@ -4523,6 +4523,12 @@ const handleRequest = async (req, res) => {
       try { const b = await body(req); return json(res, 200, await tcgo.setGift(db, String(b.key || ''), String(b.kind || ''), await actorOf(req, b))); }
       catch (e) { if (e instanceof tc.TcInputError) return json(res, 400, { error: e.message }); throw e; }
     }
+    // MY CLIENTS ON TC HOME (his word 17.12.2026, src/tcmylist.js myClients): the companies on the signed-in owner's own Grand
+    // Opening list; an account with no list gets none (an admin too: Home shows each manager their own)
+    if (p === '/api/tc/my-clients' && req.method === 'GET') {
+      const me = await currentUser(req);
+      return json(res, 200, await tcmylist.myClients(db, tcmylist.ownCode(me), Number(url.searchParams.get('size') || 6)));
+    }
     // MY GRAND OPENING LIST (12.11.2026, src/tcmylist.js): the owner their own list only, an admin every list; nothing is sent
     if (p === '/api/tc/go/mylist' && req.method === 'GET') {
       const me = await currentUser(req), admin = Boolean(await adminOf(req));
