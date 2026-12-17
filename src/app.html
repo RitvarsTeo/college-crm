@@ -3273,9 +3273,14 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcb-facts dt{color:var(--t3)}.tcb-facts dd{margin:0;font-weight:600;color:var(--kit-mark);overflow-wrap:anywhere}
   .tcb-notes{font-size:13px;color:var(--t3);white-space:pre-wrap;margin:0 0 8px}
   .tcb-tile .kchart{max-width:none}
+  .tcb-minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+  .tcb-mini{padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font:inherit;text-align:left;color:var(--ink)}
+  .tcb-mini b{font-size:26px;color:var(--kit-mark);line-height:1.1}.tcb-mini span{font-size:13px;color:var(--t3)}.tcb-mini em{font-style:normal;font-size:12.5px;color:var(--kit-mark);font-weight:600;margin-top:4px}
+  .tcb-mini:hover{border-color:var(--kit-mark)}
   @media (max-width:760px){
     .tcb-hero{flex-wrap:wrap;padding:16px}.tcb-logo{width:46px;height:46px;font-size:17px}.tcb-acts{margin-left:0}
     .tcb-board{grid-template-columns:minmax(0,1fr)}.tcb-span2{grid-column:auto}
+    .tcb-minis{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   html.ui-c .tc-h4{margin:14px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--t2)}
   html.ui-c .tc-chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -14265,6 +14270,7 @@ function tcDrawCompany() {
     const body = P === 'log' ? `<div class="c-pgrid"><div class="c-pmain">${logBox}${logSheet}</div><aside class="c-pside">${info}</aside></div>`
       : P === 'people' ? `<div class="tcb-one">${contacts}</div>`
       : P === 'training' ? `<div class="c-pgrid"><div class="c-pmain">${perYear}${tcMrCard()}</div><aside class="c-pside">${courses}</aside></div>`
+      : P === 'go' ? `<div class="tcb-one">${tcRsvpLine()}${tcMkLine()}<p><a class="kgo" href="#/tc/go">The Grand Opening list →</a></p></div>`
       : P === 'family' ? `<div class="tcb-one">${tcFamCard() || '<div class="c-sheet"><div class="c-empty">No family.</div></div>'}</div>`
       : `<div class="tcb-one">${details}${info}${tcRsvpLine()}${tcMkLine()}</div>`;
     $('#view').innerHTML = `${hero}${back}${body}`;
@@ -14274,22 +14280,16 @@ function tcDrawCompany() {
   const msgRow = (e) => `<div class="tcb-msg"><span class="tcb-ic${fromUs(e) ? ' tcb-out' : ''}" aria-hidden="true">${e.kind === 'email' ? '✉' : e.kind === 'call' ? '☎' : '•'}</span><div>
       <b>${fromThem(e) ? 'From them' : fromUs(e) ? 'From us' : esc(tcKind(e.kind))}</b><small>${esc(cStamp(e.occurred_at))}${e.topics ? ' · ' + esc(e.topics) : ''}</small>
       <p>${esc(String(e.body || '').replace(/^(They wrote back|training@ replied|Email from [^:]{1,80}):\s*/, ''))}</p></div></div>`;
-  const named = c.contacts.filter((k) => k.name && String(k.name).trim() && !/^\(|mailbox/i.test(k.name));   // a person, not '(department mailbox)'
-  const people = (named.length ? named : c.contacts).slice(0, 4);
+  // NOT EVERYTHING AT ONCE (his words 17.12.2026 "Make the company look not show everything at once!", HIS PICK "A small tiles"):
+  // the latest communication and Trained, then one small tile per part; a tile opens that part's full sheet.
   const tile = (cls, h, more, inner) => `<section class="tcb-tile ${cls}"><h3>${h}${more || ''}</h3>${inner}</section>`;
   const latest = tile('tcb-span2', 'Latest communication', go('log', `All ${tcN(c.log.length)} →`), talk.slice(0, 4).map(msgRow).join('') || '<div class="c-empty">Nothing yet.</div>');
   const trained = tile('', 'Trained', go('training', 'Per year →'), `<p class="tcb-big"><b>${tcN(since)}</b> since 2020</p>${since ? tcYearChart(dys.filter((r) => r.year >= 2020), null, { small: true }) : ''}`);
-  const ppl = tile('', `Key people`, go('people', `All ${tcN(c.contacts.length)} →`), people.length ? `<div class="tcb-people">${people.map((k) => `<button type="button" class="tcb-p" onclick="tcContactOpen(${Number(k.id)})"><span class="tcb-av" aria-hidden="true">${esc(initials(k.name || k.email))}</span><span><b>${esc(k.name || k.email || k.phone || 'no name')}</b><small>${esc(k.position || 'Contact')}</small></span></button>`).join('')}</div>` : '<div class="c-empty">No contact yet.</div>');
-  const crs = tile('', 'Courses they take', go('training', `${tcN(codes.length)} →`), codes.length ? `<div class="tcb-codes">${codes.slice(0, 18).map((k) => `<span>${esc(k)}</span>`).join('')}${codes.length > 18 ? `<span>+${Number(codes.length - 18)}</span>` : ''}</div>` : '<div class="c-empty">No course recorded.</div>');
-  const rate = T_CO_MR && T_CO_MR.id === c.id && T_CO_MR.rating.length ? T_CO_MR.rating[0] : null;   // newest year first (src/tcmr.js)
-  const fact = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
-  const company = tile('', 'Company', `<button type="button" class="tcb-all" onclick="T_EDIT=true;tcPanel('details')">Edit</button>`,
-    `<dl class="tcb-facts">${fact('Country', esc(c.country))}${fact('City', esc(c.city))}${fact('Address', esc(c.address))}${fact('Website', link(c.website))}${fact('Last contact', c.lastContactAt ? esc(fmtDate(c.lastContactAt)) : '')}${rate ? fact('Rating', `${esc(String(rate.rating))} / 5 <small>(${Number(rate.year)})</small>`) : ''}</dl>
-    ${c.notes ? tcClamp(c.notes, 'tcb-notes') : ''}${go('details', 'All details →')}`);
-  const fam = F ? tile('tcb-span2', 'Family', go('family', `${tcN(F.members.length)} companies →`), `<div class="tcb-fam">${F.members.map((m) => m.id === c.id ? `<span>${esc(m.name)}</span>` : `<a href="#/tc/company/${Number(m.id)}">${esc(m.name)}</a>`).join('')}</div>`) : '';
-  const goTile = marks ? tile('', 'Grand Opening', `<a class="tcb-all" href="#/tc/go">The list →</a>`, `<p class="tcb-big"><b>${tcN(marks)}</b> on the list</p>`) : '';
-  const infoTile = c.infoToSend ? tile('', 'Information to send', `<button type="button" class="tcb-all" onclick="tcInfoSent()">Mark sent</button>`, `<div class="tcb-notes">${esc(c.infoToSend)}</div>`) : '';
-  $('#view').innerHTML = `${hero}<div class="tcb-board">${latest}${trained}${ppl}${crs}${company}${fam}${goTile}${infoTile}</div>`;
+  const mini = (panel, n, label) => `<button type="button" class="tcb-mini" onclick="tcPanel(${esc(JSON.stringify(String(panel ?? '')))})"><b>${n}</b><span>${esc(label)}</span><em>Open →</em></button>`;
+  const minis = [mini('people', tcN(c.contacts.length), 'Key people'), mini('training', tcN(codes.length), 'Courses they take'), mini('details', '✎', 'Company details'),
+    ...(F ? [mini('family', tcN(F.members.length), 'Family')] : []), ...(marks ? [mini('go', tcN(marks), 'Grand Opening')] : []),
+    ...(c.infoToSend ? [mini('details', '!', 'Information to send')] : [])].join('');
+  $('#view').innerHTML = `${hero}<div class="tcb-board">${latest}${trained}</div><div class="tcb-minis">${minis}</div>`;
   tctMotion($('#view'));
 }
 let T_CO_PANEL = null;   // the open part of the tile board, null = the board
