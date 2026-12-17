@@ -50,7 +50,7 @@ test('the page: the Companies box lists People under the companies; a person ope
   assert.match(app, /T_Q\.length >= 2 \? api\('\/api\/tc\/people\?q=' \+ encodeURIComponent\(T_Q\)\)/);
   assert.match(app, /\+ tcPeopleSheet\(\),/);
   assert.match(app, /href="#\/tc\/company\/\$\{Number\(k\.companyId\)\}" onclick="T_OPEN_CONTACT=\$\{Number\(k\.id\)\}"/);
-  assert.match(app, /if \(T_OPEN_CONTACT\) \{ const k = T_OPEN_CONTACT; T_OPEN_CONTACT = null; tcContactOpen\(k\); \}/);
+  assert.match(app, /if \(T_OPEN_CONTACT\) \{ const k = T_OPEN_CONTACT; T_OPEN_CONTACT = null; tcPerson\(k\); \}/);   // 17.12.2026: the contact page; Edit there opens the drawer
   const sheet = app.slice(app.indexOf('function tcPeopleSheet('), app.indexOf('function tcPeopleSheet(') + 1200);
   assert.doesNotMatch(sheet.replace(/esc\([^)]*\)/g, ''), /\$\{k\.(name|email|phone|position|company|pic)/, 'every value is escaped');
   const server = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');

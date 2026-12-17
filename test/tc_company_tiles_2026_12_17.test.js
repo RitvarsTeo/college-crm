@@ -57,3 +57,15 @@ test('the Latest communication count counts communications only (release 265 che
   assert.match(draw, /talk\.length \? go\('log', \`All \$\{tcN\(talk\.length\)\} →\`\) : c\.log\.length \? go\('log', 'Changes →'\) : ''/);
   assert.doesNotMatch(draw, /All \$\{tcN\(c\.log\.length\)\}/);
 });
+
+test('the contact page (his ask 17.12.2026 "everything Academy has"): Academy person card look, own history, Edit keeps the drawer', () => {
+  const page = fn('function tcPersonPage(');
+  for (const part of ['tcb-hero', 'c-pname', 'tcb-pills', 'c-hlatest', 'c-fsec', "'Contact'", "'Company'", "'Dates'", 'c-pgrid', 'tcb-phist', 'Show all'])
+    assert.ok(page.includes(part), part);
+  assert.match(page, /Number\(e\.contact_id\) === Number\(k\.id\)/, 'only this person\'s history');
+  assert.match(page, /tcContactOpen\(\$\{Number\(k\.id\)\}\)/, 'Edit opens the existing drawer');
+  assert.doesNotMatch(page, /\$\{k\.(name|email|phone|position|notes)\}/, 'every contact value escaped');
+  const draw = fn('function tcDrawCompany(');
+  assert.match(draw, /P === 'person'/);
+  assert.match(draw, /class="tc-kname" title="Open" onclick="tcPerson\(\$\{Number\(k\.id\)\}\)"/);
+});

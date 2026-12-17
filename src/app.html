@@ -3243,6 +3243,8 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcb-name{min-width:0}.tcb-name h1{margin:0 0 8px}
   .tcb-pills{display:flex;flex-wrap:wrap;gap:6px}
   .tcb-pill{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
+  .tcb-round{border-radius:50%}
+  .tcb-phist .c-evt-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .tcb-dark{background:var(--ink);color:var(--surface);border-color:var(--ink)}
   .tcb-wait{background:rgba(41,168,223,.14);border-color:transparent}
   .tcb-acts{margin-left:auto;display:flex;gap:8px;flex:none}
@@ -13839,7 +13841,7 @@ async function viewTcCompany(id) {
   if (!T_CO || T_CO.id !== id) { T_EDIT = false; T_LOG_ALL = false; T_CO_PANEL = null; T_CO_RSVP = null; T_CO_MK = null; T_CO_FAM = null; TC_KNOTE = ''; }
   T_CO = await api('/api/tc/companies/' + Number(id));
   tcDrawCompany();
-  if (T_OPEN_CONTACT) { const k = T_OPEN_CONTACT; T_OPEN_CONTACT = null; tcContactOpen(k); }
+  if (T_OPEN_CONTACT) { const k = T_OPEN_CONTACT; T_OPEN_CONTACT = null; tcPerson(k); }
   if (!T_CO_MR || T_CO_MR.id !== Number(id)) {
     try { const m = await api('/api/tc/trends?company=' + Number(id)); T_CO_MR = { id: Number(id), ...m }; } catch (e) { T_CO_MR = { id: Number(id), years: {}, rating: [] }; }
     if (T_CO && T_CO.id === Number(id) && (Object.keys(T_CO_MR.years).length || T_CO_MR.rating.length)) { tcDrawCompany(); }
@@ -14210,7 +14212,7 @@ function tcDrawCompany() {
       ${c.sourceRow ? row('From the Excel', 'row ' + Number(c.sourceRow)) : ''}</dl>
       ${c.notes ? tcClamp(c.notes, 'c-notes') : ''}</div>`;
   const contacts = `<div class="c-sheet c-facts"><h3>Contacts<b>${c.contacts.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="tcToggle('tcAddContact')">Add</button></span></h3>
-      ${c.contacts.map((k) => `<div class="tc-contact"><div><button type="button" class="tc-kname" title="Open to edit" onclick="tcContactOpen(${Number(k.id)})">${esc(k.name || k.email || k.phone || 'no name')}</button>${k.position ? ` <small>${esc(k.position)}</small>` : ''}
+      ${c.contacts.map((k) => `<div class="tc-contact"><div><button type="button" class="tc-kname" title="Open" onclick="tcPerson(${Number(k.id)})">${esc(k.name || k.email || k.phone || 'no name')}</button>${k.position ? ` <small>${esc(k.position)}</small>` : ''}
         <small>${[k.email ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '', k.phone ? cPhoneHtml(k.phone) : ''].filter(Boolean).join(' · ')}</small>${k.notes ? `<small class="c-gap-soft">${esc(k.notes)}</small>` : ''}</div></div>`).join('') || '<div class="c-empty">No contact yet.</div>'}
       <div id="tcAddContact" class="c-pad" hidden><div class="c-form c-form1">
         <div><label for="tckName">Name</label><input id="tckName"></div><div><label for="tckPos">Position</label><input id="tckPos"></div>
@@ -14265,6 +14267,7 @@ function tcDrawCompany() {
         ${c.areas.length ? `<span class="tcb-pill">${esc(c.areas.join(', '))}</span>` : ''}
         ${marks ? `<a class="tcb-pill" href="#/tc/go">Grand Opening · ${tcN(marks)}</a>` : ''}</div></div>
       <div class="tcb-acts"><button type="button" class="btn sm" onclick="tcPanel('log')">Log a communication</button><button type="button" class="btn sm ghost" onclick="tcArchive()">Archive</button></div></div>`;
+  if (P === 'person') { $('#view').innerHTML = crumb + tcPersonPage(c, initials); tctMotion($('#view')); return; }
   if (P) {
     const back = `<button type="button" class="tcb-back" onclick="tcPanel(null)">← ${esc(c.name)}</button>`;
     const body = P === 'log' ? `<div class="c-pgrid"><div class="c-pmain">${logBox}${logSheet}</div><aside class="c-pside">${info}</aside></div>`
@@ -14291,6 +14294,33 @@ function tcDrawCompany() {
     ...(c.infoToSend ? [mini('details', '!', 'Information to send')] : [])].join('');
   $('#view').innerHTML = `${hero}<div class="tcb-board">${latest}${trained}</div><div class="tcb-minis">${minis}</div>`;
   tctMotion($('#view'));
+}
+// THE CONTACT PAGE (his ask 17.12.2026 "TC/Energy get everything Academy has", the contact card): the Academy person card
+// look: a head with chips, that person's own history with the latest on top, Details in headed sections; Edit keeps the drawer.
+let T_CO_K = null;
+function tcPerson(id) { T_CO_K = Number(id); tcPanel('person'); }
+function tcPersonPage(c, initials) {
+  const k = c.contacts.find((x) => Number(x.id) === T_CO_K);
+  const back = `<button type="button" class="tcb-back" onclick="tcPanel(null)">← ${esc(c.name)}</button>`;
+  if (!k) return `${back}<div class="c-sheet"><div class="c-empty">This contact is no longer on the company.</div></div>`;
+  const nm = k.name || k.email || k.phone || 'no name';
+  const mine = c.log.filter((e) => Number(e.contact_id) === Number(k.id) && !e.field);
+  const last = mine[0];
+  const pill = (t, cls) => (t ? `<span class="tcb-pill${cls ? ' ' + cls : ''}">${t}</span>` : '');
+  const head = `<div class="tcb-hero"><div class="tcb-logo tcb-round" aria-hidden="true">${esc(initials(nm))}</div><div class="tcb-name"><h1 class="c-pname">${esc(nm)}</h1>
+      <div class="tcb-pills">${pill(esc(k.position || 'Contact'), 'tcb-dark')}${pill(`<a href="#" onclick="tcPanel(null);return false">${esc(c.name)}</a>`)}${last ? pill('Last contact ' + esc(fmtDate(last.occurred_at))) : ''}${mine.length ? pill(tcN(mine.length) + ' communications') : ''}</div></div>
+      <div class="tcb-acts"><button type="button" class="btn sm" onclick="tcPanel('log')">Log a communication</button><button type="button" class="btn sm ghost" onclick="tcContactOpen(${Number(k.id)})">Edit</button></div></div>`;
+  const cell = (t, v, wide) => `<div class="c-fitem${wide ? ' wide' : ''}"><dt>${t}</dt><dd>${v || '<span class="c-gap">not recorded</span>'}</dd></div>`;
+  const sec = (t, cells) => `<div class="c-fsec"><h4>${t}</h4><dl>${cells.join('')}</dl></div>`;
+  const facts = `<div class="c-sheet c-facts"><h3>Details<span class="c-h3acts"><button class="btn sm ghost" onclick="tcContactOpen(${Number(k.id)})">Edit</button></span></h3>
+      ${sec('Contact', [cell('Email', k.email ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '', true), cell('Phone', k.phone ? cPhoneHtml(k.phone) : '')])}
+      ${sec('Company', [cell('Company', esc(c.name), true), cell('Position', esc(k.position || ''))])}
+      ${sec('Dates', [cell('Added', k.created_at ? esc(fmtDate(k.created_at)) : ''), cell('Last contact', last ? esc(fmtDate(last.occurred_at)) : '')])}
+      ${k.notes ? tcClamp(k.notes, 'c-notes') : ''}</div>`;
+  const hist = `<div class="c-sheet"><h3>History<b>${tcN(mine.length)}</b></h3>
+      ${last ? `<div class="c-hlatest"><span>Latest</span><b>${esc(tcKind(last.kind))}${last.topics ? ' · ' + esc(last.topics) : ''}</b><span class="c-hago">${esc(fmtDate(last.occurred_at))}</span></div>` : ''}
+      <div class="tcb-phist">${(T_LOG_ALL ? mine : mine.slice(0, 10)).map(tcEv).join('') || '<div class="c-empty">Nothing with this person yet.</div>'}</div>${!T_LOG_ALL && mine.length > 10 ? `<button type="button" class="c-more" onclick="T_LOG_ALL=true;tcDrawCompany()">Show all ${Number(mine.length)}</button>` : ''}</div>`;
+  return `${back}${head}<div class="c-pgrid"><div class="c-pmain">${hist}</div><aside class="c-pside">${facts}</aside></div>`;
 }
 let T_CO_PANEL = null;   // the open part of the tile board, null = the board
 function tcPanel(p) { T_CO_PANEL = p; if (p !== 'details') T_EDIT = false; tcDrawCompany(); window.scrollTo(0, 0); }

@@ -42,7 +42,9 @@ test('refused: a wrong address, nothing left to reach them by, an archived conta
 
 test('the page: a contact name opens the drawer with its fields, Save and Archive; the row has no Archive button', () => {
   const app = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
-  assert.match(app, /<button type="button" class="tc-kname" title="Open to edit" onclick="tcContactOpen\(\$\{Number\(k\.id\)\}\)">/);
+  // 17.12.2026: the name opens the contact page (Academy look); its Edit opens this same drawer
+  assert.match(app, /<button type="button" class="tc-kname" title="Open" onclick="tcPerson\(\$\{Number\(k\.id\)\}\)">/);
+  assert.match(app, /onclick="tcContactOpen\(\$\{Number\(k\.id\)\}\)">Edit<\/button>/);
   assert.doesNotMatch(app, /title="Archive this contact" onclick="tcArchiveContact/, 'Archive moved into the drawer');
   const fn = app.slice(app.indexOf('function tcContactOpen('), app.indexOf('async function tcContactSave('));
   assert.match(fn, /class="tw-drawer tc-kdrawer" role="dialog" aria-modal="true" aria-label="Edit a contact"/);
