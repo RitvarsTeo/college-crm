@@ -113,7 +113,7 @@ test('Companies, the company page, Next contacts and People and access are built
   assert.match(list, /<summary class="btn ghost">Filters\$\{nf \? ` · \$\{nf\}` : ''\} ▾<\/summary>/);
   assert.match(list, /placeholder="Search company, city, country or person"/, "the box finds people too (the owner, 26.10.2026)");
   const page = fn('function tcDrawCompany(');
-  for (const part of ['c-pgrid', 'c-pmain', 'c-pside', 'Next communication', 'Log a communication', 'Contacts', 'Courses per year', 'Communications and changes']) {
+  for (const part of ['c-pgrid', 'c-pmain', 'c-pside', 'Log a communication', 'Contacts', 'Courses per year', 'Communications and changes']) {
     assert.ok(page.includes(part), part);
   }
   assert.ok(fn('function tcDrawNext(').includes('cPoolCards('), 'Next contacts is Due\'s card band');

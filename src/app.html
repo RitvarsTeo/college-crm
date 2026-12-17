@@ -3237,6 +3237,46 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c .tc-wb-planned{font-size:12.5px;color:var(--t2)}
   html.ui-c .tc-since{margin:0 0 4px;color:var(--t2)} html.ui-c .tc-since b{font-size:30px;color:var(--ink);font-weight:700;letter-spacing:-.02em}
   html.ui-c .tc-peryear .kchart{max-width:none}
+  /* THE COMPANY TILE BOARD (HIS PICK 17.12.2026 "B - Tile board") */
+  .tcb-hero{display:flex;gap:20px;align-items:center;padding:20px 24px;border-radius:16px;background:var(--surface);border:1px solid var(--line);margin:0 0 14px}
+  .tcb-logo{width:60px;height:60px;border-radius:16px;background:var(--kit-mark);color:#fff;display:grid;place-items:center;font-weight:700;font-size:22px;flex:none}
+  .tcb-name{min-width:0}.tcb-name h1{margin:0 0 8px}
+  .tcb-pills{display:flex;flex-wrap:wrap;gap:6px}
+  .tcb-pill{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
+  .tcb-dark{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+  .tcb-wait{background:rgba(41,168,223,.14);border-color:transparent}
+  .tcb-acts{margin-left:auto;display:flex;gap:8px;flex:none}
+  .tcb-back{background:none;border:0;padding:4px 0 12px;color:var(--kit-mark);font:inherit;font-weight:600;cursor:pointer}
+  .tcb-one{max-width:900px}
+  .tcb-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;margin-top:14px}
+  .tcb-span2{grid-column:span 2}
+  .tcb-tile{padding:18px 20px;border-radius:16px;background:var(--surface);border:1px solid var(--line);min-width:0}
+  .tcb-tile h3{margin:0 0 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .tcb-all{background:none;border:0;padding:0;font:inherit;font-size:13px;letter-spacing:0;text-transform:none;color:var(--kit-mark);font-weight:600;cursor:pointer;text-decoration:none}
+  .tcb-msg{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+  .tcb-msg:first-of-type{border-top:0;padding-top:0}
+  .tcb-msg>div{min-width:0}
+  .tcb-ic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:13px;flex:none;background:rgba(41,168,223,.15);color:var(--ink)}
+  .tcb-out{background:var(--ink);color:var(--surface)}
+  .tcb-msg b{font-size:14px}.tcb-msg small{color:var(--t3);margin-left:6px}
+  .tcb-msg p{margin:2px 0 0;font-size:13px;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tcb-big{margin:0 0 6px;color:var(--t3)}.tcb-big b{font-size:36px;color:var(--kit-mark);margin-right:4px}
+  .tcb-people{display:flex;flex-direction:column;gap:10px}
+  .tcb-p{display:flex;gap:10px;align-items:center;background:none;border:0;padding:0;font:inherit;text-align:left;cursor:pointer;color:var(--ink)}
+  .tcb-av{width:34px;height:34px;border-radius:50%;background:var(--kit-mark);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+  .tcb-p b{font-size:14px;display:block}.tcb-p small{font-size:12px;color:var(--t3)}
+  .tcb-codes,.tcb-fam{display:flex;flex-wrap:wrap;gap:6px}
+  .tcb-codes span{font-size:12px;padding:3px 9px;border-radius:7px;background:rgba(41,168,223,.12)}
+  .tcb-fam a,.tcb-fam span{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
+  .tcb-fam span{background:rgba(41,168,223,.12)}
+  .tcb-facts{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:14px;margin:0 0 10px}
+  .tcb-facts dt{color:var(--t3)}.tcb-facts dd{margin:0;font-weight:600;color:var(--kit-mark);overflow-wrap:anywhere}
+  .tcb-notes{font-size:13px;color:var(--t3);white-space:pre-wrap;margin:0 0 8px}
+  .tcb-tile .kchart{max-width:none}
+  @media (max-width:760px){
+    .tcb-hero{flex-wrap:wrap;padding:16px}.tcb-logo{width:46px;height:46px;font-size:17px}.tcb-acts{margin-left:0}
+    .tcb-board{grid-template-columns:minmax(0,1fr)}.tcb-span2{grid-column:auto}
+  }
   html.ui-c .tc-h4{margin:14px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--t2)}
   html.ui-c .tc-chips{display:flex;flex-wrap:wrap;gap:6px}
   html.ui-c .tc-chip{padding:3px 10px;border-radius:999px;background:var(--c-sunk);font-size:12.5px;font-weight:600}
@@ -13791,7 +13831,7 @@ const tcPicValue = (c) => (c.picAccount ? c.picAccount.value : c.pic || '');
 let T_CO = null; let T_EDIT = false; let T_LOG_ALL = false;
 const T_LOG_FIRST = 15;   // round 2, 20.10.2026: a long log shows its latest 15 and Show all, so a phone reaches the details
 async function viewTcCompany(id) {
-  if (!T_CO || T_CO.id !== id) { T_EDIT = false; T_LOG_ALL = false; T_CO_RSVP = null; T_CO_MK = null; T_CO_FAM = null; TC_KNOTE = ''; }
+  if (!T_CO || T_CO.id !== id) { T_EDIT = false; T_LOG_ALL = false; T_CO_PANEL = null; T_CO_RSVP = null; T_CO_MK = null; T_CO_FAM = null; TC_KNOTE = ''; }
   T_CO = await api('/api/tc/companies/' + Number(id));
   tcDrawCompany();
   if (T_OPEN_CONTACT) { const k = T_OPEN_CONTACT; T_OPEN_CONTACT = null; tcContactOpen(k); }
@@ -14145,10 +14185,8 @@ function tcEv(e) {
 function tcDrawCompany() {
   const c = T_CO, M = T_META;
   const today = cTodayIso();
-  const next = c.next
-    ? `<div class="c-next"><b>Next communication</b><div class="c-next-row">${c.next.label !== M.nextLabel ? `<span>${esc(c.next.label)}</span>` : ''}<span class="c-when ${tcWhen(c.next.due)}">${esc(tcWhenText(c.next.due))}</span>${c.next.owner ? `<span class="c-gap-soft">${esc(c.next.owner)}</span>` : ''}</div>
-        <div class="c-row-acts"><button class="btn sm" onclick="tcOpenDone(${Number(c.next.id)})">Done</button><button class="btn sm ghost" onclick="tcOpenNext()">Move the date</button></div></div>`
-    : `<div class="c-next none"><b>Next communication</b>None planned<div class="c-row-acts"><button class="btn sm" onclick="tcOpenNext()">Set a date</button></div></div>`;
+  // NO NEXT STEP BAR (HIS PICK 17.12.2026 "Remove it", "i dont see why we would need this"): follow-ups close by themselves
+  // from the mail (release 262); the card no longer shows or moves them.
   const kinds = M.activityKinds.filter((k) => k.id !== 'contact');
   const logBox = `<div class="c-sheet tc-logbox"><h3>Log a communication</h3><div class="c-pad"><div class="c-form c-form1">
       <div><label for="tcKind">What</label><select id="tcKind">${kinds.map((k) => `<option value="${esc(k.id)}">${esc(k.label)}</option>`).join('')}</select></div>
@@ -14196,17 +14234,66 @@ function tcDrawCompany() {
       ${codes.length ? `<h4 class="tc-h4">Courses they take</h4><div class="tc-chips">${codes.map((k) => `<span class="tc-chip">${esc(k)}</span>`).join('')}</div>` : ''}</div></div>`;
   const info = c.infoToSend ? `<div class="c-sheet c-facts tc-info"><h3>Information to send</h3><div class="c-pad">${tcClamp(c.infoToSend)}
       <div class="c-row-acts"><button class="btn sm ghost" onclick="tcInfoSent()">Mark sent</button></div></div></div>` : '';
-  $('#view').innerHTML = `<p class="c-crumb"><a href="#/tc/companies">Companies</a></p>
-    <div class="c-head"><div><h1 class="c-pname">${esc(c.name)}</h1><p>${c.areas.length ? esc(c.areas.join(', ')) + ' · ' : ''}${esc(tcPlace(c) || 'country not recorded')} · ${c.client ? `client, ${tcDelegates(c.delegates)}` : 'prospect'}</p>${tcRsvpLine()}${tcMkLine()}</div>
-      <div class="act"><button class="btn ghost" onclick="tcArchive()">Archive</button></div></div>
-    <div class="c-pgrid">
-      <div class="c-pmain">${perYear}${tcMrCard()}${tcFamCard()}${next}${logBox}
-        <div class="c-sheet"><h3>Communications and changes<b>${c.log.length}</b></h3>${(T_LOG_ALL ? c.log : c.log.slice(0, T_LOG_FIRST)).map(tcEv).join('') || '<div class="c-empty">Nothing yet.</div>'}
-          ${!T_LOG_ALL && c.log.length > T_LOG_FIRST ? `<button class="c-more tc-logmore" onclick="T_LOG_ALL=true;tcDrawCompany()">Show all ${Number(c.log.length)}</button>` : ''}</div></div>
-      <aside class="c-pside">${info}${details}${contacts}${courses}</aside>
-    </div>`;
+  const logSheet = `<div class="c-sheet"><h3>Communications and changes<b>${c.log.length}</b></h3>${(T_LOG_ALL ? c.log : c.log.slice(0, T_LOG_FIRST)).map(tcEv).join('') || '<div class="c-empty">Nothing yet.</div>'}
+          ${!T_LOG_ALL && c.log.length > T_LOG_FIRST ? `<button class="c-more tc-logmore" onclick="T_LOG_ALL=true;tcDrawCompany()">Show all ${Number(c.log.length)}</button>` : ''}</div>`;
+  // THE TILE BOARD (HIS PICK 17.12.2026 "B - Tile board", after "NOt all in one long list, thats whack. i need something
+  // modern!"): the header with its chips, the next step, then one tile per part on one screen. Each tile's "All →" opens that
+  // part's full sheet (T_CO_PANEL), the same sheets and forms as before, with a way back to the board.
+  const P = T_CO_PANEL;
+  const crumb = `<p class="c-crumb"><a href="#/tc/companies">Companies</a></p>`;
+  const go = (panel, label) => `<button type="button" class="tcb-all" onclick="tcPanel(${esc(JSON.stringify(String(panel ?? '')))})">${label}</button>`;
+  const lastYear = c.courses.filter((k) => k.attendees > 0).reduce((m, k) => Math.max(m, k.year), 0);
+  const talk = c.log.filter((e) => !e.field && !['edit', 'status', 'import', 'contact', 'task'].includes(e.kind));
+  const fromThem = (e) => e.kind === 'email' && /^(They wrote|Email from)/.test(e.body || '');
+  const fromUs = (e) => e.kind === 'email' && !fromThem(e);
+  const waiting = talk.length && fromThem(talk[0]);
+  const marks = (T_CO_MK && T_CO_MK.id === c.id ? T_CO_MK.rows.length : 0) + (T_CO_RSVP && T_CO_RSVP.id === c.id ? T_CO_RSVP.rows.length : 0);
+  const F = T_CO_FAM && T_CO_FAM.id === c.id ? T_CO_FAM.family : null;
+  const initials = (n) => String(n || '').replace(/[^\p{L} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '·';
+  const hero = `${crumb}<div class="tcb-hero"><div class="tcb-logo" aria-hidden="true">${esc(initials(c.name))}</div>
+      <div class="tcb-name"><h1 class="c-pname">${esc(c.name)}</h1><div class="tcb-pills">
+        <span class="tcb-pill tcb-dark">${c.client ? `Client · ${tcN(c.delegates)} trained` : 'Prospect'}</span>
+        ${lastYear ? `<span class="tcb-pill">Last course ${Number(lastYear)}</span>` : ''}
+        ${waiting ? '<span class="tcb-pill tcb-wait">Waiting on us</span>' : ''}
+        ${c.pic ? `<span class="tcb-pill">${esc(c.pic)}</span>` : ''}
+        <span class="tcb-pill">${esc(tcPlace(c) || 'country not recorded')}</span>
+        ${c.areas.length ? `<span class="tcb-pill">${esc(c.areas.join(', '))}</span>` : ''}
+        ${marks ? `<a class="tcb-pill" href="#/tc/go">Grand Opening · ${tcN(marks)}</a>` : ''}</div></div>
+      <div class="tcb-acts"><button type="button" class="btn sm" onclick="tcPanel('log')">Log a communication</button><button type="button" class="btn sm ghost" onclick="tcArchive()">Archive</button></div></div>`;
+  if (P) {
+    const back = `<button type="button" class="tcb-back" onclick="tcPanel(null)">← ${esc(c.name)}</button>`;
+    const body = P === 'log' ? `<div class="c-pgrid"><div class="c-pmain">${logBox}${logSheet}</div><aside class="c-pside">${info}</aside></div>`
+      : P === 'people' ? `<div class="tcb-one">${contacts}</div>`
+      : P === 'training' ? `<div class="c-pgrid"><div class="c-pmain">${perYear}${tcMrCard()}</div><aside class="c-pside">${courses}</aside></div>`
+      : P === 'family' ? `<div class="tcb-one">${tcFamCard() || '<div class="c-sheet"><div class="c-empty">No family.</div></div>'}</div>`
+      : `<div class="tcb-one">${details}${info}${tcRsvpLine()}${tcMkLine()}</div>`;
+    $('#view').innerHTML = `${hero}${back}${body}`;
+    tctMotion($('#view'));
+    return;
+  }
+  const msgRow = (e) => `<div class="tcb-msg"><span class="tcb-ic${fromUs(e) ? ' tcb-out' : ''}" aria-hidden="true">${e.kind === 'email' ? '✉' : e.kind === 'call' ? '☎' : '•'}</span><div>
+      <b>${fromThem(e) ? 'From them' : fromUs(e) ? 'From us' : esc(tcKind(e.kind))}</b><small>${esc(cStamp(e.occurred_at))}${e.topics ? ' · ' + esc(e.topics) : ''}</small>
+      <p>${esc(String(e.body || '').replace(/^(They wrote back|training@ replied|Email from [^:]{1,80}):\s*/, ''))}</p></div></div>`;
+  const named = c.contacts.filter((k) => k.name && String(k.name).trim() && !/^\(|mailbox/i.test(k.name));   // a person, not '(department mailbox)'
+  const people = (named.length ? named : c.contacts).slice(0, 4);
+  const tile = (cls, h, more, inner) => `<section class="tcb-tile ${cls}"><h3>${h}${more || ''}</h3>${inner}</section>`;
+  const latest = tile('tcb-span2', 'Latest communication', go('log', `All ${tcN(c.log.length)} →`), talk.slice(0, 4).map(msgRow).join('') || '<div class="c-empty">Nothing yet.</div>');
+  const trained = tile('', 'Trained', go('training', 'Per year →'), `<p class="tcb-big"><b>${tcN(since)}</b> since 2020</p>${since ? tcYearChart(dys.filter((r) => r.year >= 2020), null, { small: true }) : ''}`);
+  const ppl = tile('', `Key people`, go('people', `All ${tcN(c.contacts.length)} →`), people.length ? `<div class="tcb-people">${people.map((k) => `<button type="button" class="tcb-p" onclick="tcContactOpen(${Number(k.id)})"><span class="tcb-av" aria-hidden="true">${esc(initials(k.name || k.email))}</span><span><b>${esc(k.name || k.email || k.phone || 'no name')}</b><small>${esc(k.position || 'Contact')}</small></span></button>`).join('')}</div>` : '<div class="c-empty">No contact yet.</div>');
+  const crs = tile('', 'Courses they take', go('training', `${tcN(codes.length)} →`), codes.length ? `<div class="tcb-codes">${codes.slice(0, 18).map((k) => `<span>${esc(k)}</span>`).join('')}${codes.length > 18 ? `<span>+${Number(codes.length - 18)}</span>` : ''}</div>` : '<div class="c-empty">No course recorded.</div>');
+  const rate = T_CO_MR && T_CO_MR.id === c.id && T_CO_MR.rating.length ? T_CO_MR.rating[0] : null;   // newest year first (src/tcmr.js)
+  const fact = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
+  const company = tile('', 'Company', `<button type="button" class="tcb-all" onclick="T_EDIT=true;tcPanel('details')">Edit</button>`,
+    `<dl class="tcb-facts">${fact('Country', esc(c.country))}${fact('City', esc(c.city))}${fact('Address', esc(c.address))}${fact('Website', link(c.website))}${fact('Last contact', c.lastContactAt ? esc(fmtDate(c.lastContactAt)) : '')}${rate ? fact('Rating', `${esc(String(rate.rating))} / 5 <small>(${Number(rate.year)})</small>`) : ''}</dl>
+    ${c.notes ? tcClamp(c.notes, 'tcb-notes') : ''}${go('details', 'All details →')}`);
+  const fam = F ? tile('tcb-span2', 'Family', go('family', `${tcN(F.members.length)} companies →`), `<div class="tcb-fam">${F.members.map((m) => m.id === c.id ? `<span>${esc(m.name)}</span>` : `<a href="#/tc/company/${Number(m.id)}">${esc(m.name)}</a>`).join('')}</div>`) : '';
+  const goTile = marks ? tile('', 'Grand Opening', `<a class="tcb-all" href="#/tc/go">The list →</a>`, `<p class="tcb-big"><b>${tcN(marks)}</b> on the list</p>`) : '';
+  const infoTile = c.infoToSend ? tile('', 'Information to send', `<button type="button" class="tcb-all" onclick="tcInfoSent()">Mark sent</button>`, `<div class="tcb-notes">${esc(c.infoToSend)}</div>`) : '';
+  $('#view').innerHTML = `${hero}<div class="tcb-board">${latest}${trained}${ppl}${crs}${company}${fam}${goTile}${infoTile}</div>`;
   tctMotion($('#view'));
 }
+let T_CO_PANEL = null;   // the open part of the tile board, null = the board
+function tcPanel(p) { T_CO_PANEL = p; if (p !== 'details') T_EDIT = false; tcDrawCompany(); window.scrollTo(0, 0); }
 // A long text shows four lines and Show all, as the person page's notes do.
 const tcClamp = (t, cls = 'tc-long') => (t.length > 240
   ? `<div class="${cls} c-clamp">${esc(t)}</div><button class="c-more" onclick="const n=this.previousElementSibling;n.classList.toggle('c-clamp');this.textContent=n.classList.contains('c-clamp')?'Show all ${Number(t.length)} characters':'Show less'">Show all ${Number(t.length)} characters</button>`
