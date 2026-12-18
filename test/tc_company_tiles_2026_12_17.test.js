@@ -70,10 +70,11 @@ test('the contact page (his ask 17.12.2026 "everything Academy has"): Academy pe
   assert.match(draw, /class="tc-kname" title="Open" onclick="tcPerson\(\$\{Number\(k\.id\)\}\)"/);
 });
 
-test('his word 18.12.2026 "more contrast here as well": the TC history is brighter in dark mode, light mode untouched', () => {
-  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt-when\{color:#e6eef5\}/);
-  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt-body\{color:#f6f9fc\}/);
-  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt\{border-top-color:#557fa8\}/);
-  assert.match(APP, /const logSheet = `<div class="c-sheet tc-hist">/);
-  assert.match(APP, /const hist = `<div class="c-sheet tc-hist">/);
+test('his words 18.12.2026 "more contrast here as well" / "there is no difference actually": TC history + Details, both themes', () => {
+  assert.match(APP, /html\.ui-c \.tc-hist \.c-evt-body\{color:#1f2a3d\}/);
+  assert.match(APP, /html\.ui-c \.c-sheet\.tc-hist \.c-evt-body\{font-size:14\.5px/);
+  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt-body\{color:#eef4fa\}/);
+  assert.match(APP, /\.c-sheet\.tc-hist \.c-evt,html\.ui-c\[data-theme="dark"\] \.c-sheet\.tc-hist \.c-fsec dl\{background:#071a30\}/);
+  for (const k of ['const logSheet = `<div class="c-sheet tc-hist">', 'const hist = `<div class="c-sheet tc-hist">', 'const facts = `<div class="c-sheet c-facts tc-hist">']) assert.ok(APP.includes(k), k);
 });
+

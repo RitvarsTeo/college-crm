@@ -3244,10 +3244,16 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcb-pills{display:flex;flex-wrap:wrap;gap:6px}
   .tcb-pill{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
   .tcb-round{border-radius:50%}
-  /* his word 18.12.2026 "more contrast here as well" (dark), measured on the real build: date 9.9 -> 12.4:1, body 12.4 -> 13.8:1, row line 1.66 -> 3.45:1 */
-  html.ui-c[data-theme="dark"] .tc-hist .c-evt-when{color:#e6eef5}
-  html.ui-c[data-theme="dark"] .tc-hist .c-evt-body{color:#f6f9fc}
-  html.ui-c[data-theme="dark"] .tc-hist .c-evt{border-top-color:#557fa8}
+  /* his words 18.12.2026 "more contrast here as well" and, on the first try, "Not enoigh contrast. there is no difference actually":
+     the TC history and the contact page Details, both themes, a change you see: darker/brighter text, a bigger body, visible lines */
+  html.ui-c .c-sheet.tc-hist .c-evt-body{font-size:14.5px;line-height:1.5}
+  html.ui-c .tc-hist .c-evt-when{color:#3b4860;font-weight:500}
+  html.ui-c .tc-hist .c-evt-body{color:#1f2a3d} html.ui-c .tc-hist .c-evt{border-top:1px solid #9fb1c6}
+  html.ui-c .tc-hist dt{color:#3b4860} html.ui-c .tc-hist dd{color:#0b1626}
+  html.ui-c[data-theme="dark"] .c-sheet.tc-hist,html.ui-c[data-theme="dark"] .c-sheet.tc-hist .c-evt,html.ui-c[data-theme="dark"] .c-sheet.tc-hist .c-fsec dl{background:#071a30}
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt-when{color:#e2ecf6} html.ui-c[data-theme="dark"] .tc-hist .c-evt-what{color:#ffffff}
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt-body{color:#eef4fa} html.ui-c[data-theme="dark"] .tc-hist .c-evt{border-top-color:#5a86b2}
+  html.ui-c[data-theme="dark"] .tc-hist dt{color:#e2ecf6} html.ui-c[data-theme="dark"] .tc-hist dd{color:#ffffff}
   .tcb-phist .c-evt-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .tcb-dark{background:var(--ink);color:var(--surface);border-color:var(--ink)}
   .tcb-wait{background:rgba(41,168,223,.14);border-color:transparent}
@@ -14316,7 +14322,7 @@ function tcPersonPage(c, initials) {
       <div class="tcb-acts"><button type="button" class="btn sm" onclick="tcPanel('log')">Log a communication</button><button type="button" class="btn sm ghost" onclick="tcContactOpen(${Number(k.id)})">Edit</button></div></div>`;
   const cell = (t, v, wide) => `<div class="c-fitem${wide ? ' wide' : ''}"><dt>${t}</dt><dd>${v || '<span class="c-gap">not recorded</span>'}</dd></div>`;
   const sec = (t, cells) => `<div class="c-fsec"><h4>${t}</h4><dl>${cells.join('')}</dl></div>`;
-  const facts = `<div class="c-sheet c-facts"><h3>Details<span class="c-h3acts"><button class="btn sm ghost" onclick="tcContactOpen(${Number(k.id)})">Edit</button></span></h3>
+  const facts = `<div class="c-sheet c-facts tc-hist"><h3>Details<span class="c-h3acts"><button class="btn sm ghost" onclick="tcContactOpen(${Number(k.id)})">Edit</button></span></h3>
       ${sec('Contact', [cell('Email', k.email ? `<a href="mailto:${esc(k.email)}">${esc(k.email)}</a>` : '', true), cell('Phone', k.phone ? cPhoneHtml(k.phone) : '')])}
       ${sec('Company', [cell('Company', esc(c.name), true), cell('Position', esc(k.position || ''))])}
       ${sec('Dates', [cell('Added', k.created_at ? esc(fmtDate(k.created_at)) : ''), cell('Last contact', last ? esc(fmtDate(last.occurred_at)) : '')])}
