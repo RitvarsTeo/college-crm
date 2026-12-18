@@ -17,6 +17,8 @@ const row = async (db, sender, name, company = name + ' Example Co') => Number((
   VALUES (?,?,?,?,?,?,?,?,?)`).run('AW' + (++n), sender, name, name.split(' ')[0], company, 'aw' + n + '@example.com', 'awcode' + n, 'invite', '2026-12-16T08:00:00Z')).lastInsertRowid);
 const keyOf = (L, id) => L.groups.find((g) => g.people.some((p) => p.id === id)).key;
 const BEFORE = new Date('2026-12-18T07:59:00Z'), AFTER = new Date('2026-12-18T08:00:00Z');
+// the lists are set up before the deadline, whatever today's date (the clock is pinned, never the real one)
+const SETUP = '2026-12-16T09:00:00.000Z';
 const openW = async (db) => (await db.prepare("SELECT stage2_id FROM tc_go_waivers WHERE state = 'open' ORDER BY stage2_id").all()).map((r) => Number(r.stage2_id));
 const COUNT_TABLES = ['tc_go_reminders', 'tc_go_waivers', 'tc_go_passes', 'tc_go_company_picks', 'tc_go_stage2', 'tc_go_people_out', 'tc_go_saves'];
 const counts = async (db) => Object.fromEntries(await Promise.all(COUNT_TABLES.map(async (t) => [t, Number((await db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()).n)])));
@@ -36,9 +38,9 @@ async function world() {
   L = await ml.myList(db, 'MC');
   await ml.saveState(db, 'MC', { picks: { [keyOf(L, w.bl)]: { decision: 'no', way: null } }, out: [w.bl], moves: {} }, 'test');
   w.passed = await row(db, 'Marcis', 'Passed Person');
-  await pass.passOn(db, 'Marcis', w.passed, 'MC', 'test');              // MC: Passed to me, unanswered
+  await pass.passOn(db, 'Marcis', w.passed, 'MC', 'test', SETUP);              // MC: Passed to me, unanswered
   w.shared = await row(db, 'Alma', 'Shared Person');
-  await pass.waive(db, 'Alma', w.shared, 'test');                       // on the shared list since before the deadline
+  await pass.waive(db, 'Alma', w.shared, 'test', SETUP);                       // on the shared list since before the deadline
   w.ab = await row(db, 'AB', 'Ab Own Person');                          // Aleksejs Bogdaņecs's own, undecided
   return { db, w };
 }
@@ -116,7 +118,7 @@ test('the last round letter goes to exactly the directors the auto-waiver moves 
   const { db } = await world();
   const dry = await ml.autoWaiverDryRun(db, BEFORE);
   const want = dry.directors.filter((d) => d.total > 0 && d.code !== 'AB').map((d) => d.code);
-  const r = await pass.lastCall(db, await ml.autoWaiverOpen(db), null, new Date(), 'round');
+  const r = await pass.lastCall(db, await ml.autoWaiverOpen(db), null, BEFORE, 'round');
   assert.deepEqual(r.mails.map((m) => m.code), want);
   assert.ok(want.includes('DS') && want.includes('JS'), 'Dmitrijs (shared only) and Jānis get it');
   assert.ok(dry.directors.find((d) => d.code === 'AB').total > 0 && !want.includes('AB'), 'Aleksejs Bogdaņecs has some and still gets none');
@@ -128,7 +130,7 @@ test('the last round letter goes to exactly the directors the auto-waiver moves 
   const L = await ml.myList(db2, 'MC');
   await ml.saveState(db2, 'MC', { picks: { [keyOf(L, blk)]: { decision: 'no', way: null } }, out: [], moves: {} }, 'test');
   const other = await row(db2, 'Marcis', 'Other Blocked', 'Blocked Two Holding');
-  await pass.passOn(db2, 'Marcis', other, 'JS', 'test');
+  await pass.passOn(db2, 'Marcis', other, 'JS', 'test', SETUP);
   assert.equal((await ml.openCounts(db2, 'JS')).passed, 1, 'the old rule saw one open');
-  assert.ok(!(await pass.lastCall(db2, await ml.autoWaiverOpen(db2), null, new Date(), 'round')).mails.some((m) => m.code === 'JS'));
+  assert.ok(!(await pass.lastCall(db2, await ml.autoWaiverOpen(db2), null, BEFORE, 'round')).mails.some((m) => m.code === 'JS'));
 });
