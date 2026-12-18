@@ -3244,6 +3244,10 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcb-pills{display:flex;flex-wrap:wrap;gap:6px}
   .tcb-pill{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
   .tcb-round{border-radius:50%}
+  /* his word 18.12.2026 "more contrast here as well" (dark), measured on the real build: date 9.9 -> 12.4:1, body 12.4 -> 13.8:1, row line 1.66 -> 3.45:1 */
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt-when{color:#e6eef5}
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt-body{color:#f6f9fc}
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt{border-top-color:#557fa8}
   .tcb-phist .c-evt-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .tcb-dark{background:var(--ink);color:var(--surface);border-color:var(--ink)}
   .tcb-wait{background:rgba(41,168,223,.14);border-color:transparent}
@@ -14241,7 +14245,7 @@ function tcDrawCompany() {
       ${codes.length ? `<h4 class="tc-h4">Courses they take</h4><div class="tc-chips">${codes.map((k) => `<span class="tc-chip">${esc(k)}</span>`).join('')}</div>` : ''}</div></div>`;
   const info = c.infoToSend ? `<div class="c-sheet c-facts tc-info"><h3>Information to send</h3><div class="c-pad">${tcClamp(c.infoToSend)}
       <div class="c-row-acts"><button class="btn sm ghost" onclick="tcInfoSent()">Mark sent</button></div></div></div>` : '';
-  const logSheet = `<div class="c-sheet"><h3>Communications and changes<b>${c.log.length}</b></h3>${(T_LOG_ALL ? c.log : c.log.slice(0, T_LOG_FIRST)).map(tcEv).join('') || '<div class="c-empty">Nothing yet.</div>'}
+  const logSheet = `<div class="c-sheet tc-hist"><h3>Communications and changes<b>${c.log.length}</b></h3>${(T_LOG_ALL ? c.log : c.log.slice(0, T_LOG_FIRST)).map(tcEv).join('') || '<div class="c-empty">Nothing yet.</div>'}
           ${!T_LOG_ALL && c.log.length > T_LOG_FIRST ? `<button class="c-more tc-logmore" onclick="T_LOG_ALL=true;tcDrawCompany()">Show all ${Number(c.log.length)}</button>` : ''}</div>`;
   // THE TILE BOARD (HIS PICK 17.12.2026 "B - Tile board", after "NOt all in one long list, thats whack. i need something
   // modern!"): the header with its chips, the next step, then one tile per part on one screen. Each tile's "All →" opens that
@@ -14317,7 +14321,7 @@ function tcPersonPage(c, initials) {
       ${sec('Company', [cell('Company', esc(c.name), true), cell('Position', esc(k.position || ''))])}
       ${sec('Dates', [cell('Added', k.created_at ? esc(fmtDate(k.created_at)) : ''), cell('Last contact', last ? esc(fmtDate(last.occurred_at)) : '')])}
       ${k.notes ? tcClamp(k.notes, 'c-notes') : ''}</div>`;
-  const hist = `<div class="c-sheet"><h3>History<b>${tcN(mine.length)}</b></h3>
+  const hist = `<div class="c-sheet tc-hist"><h3>History<b>${tcN(mine.length)}</b></h3>
       ${last ? `<div class="c-hlatest"><span>Latest</span><b>${esc(tcKind(last.kind))}${last.topics ? ' · ' + esc(last.topics) : ''}</b><span class="c-hago">${esc(fmtDate(last.occurred_at))}</span></div>` : ''}
       <div class="tcb-phist">${(T_LOG_ALL ? mine : mine.slice(0, 10)).map(tcEv).join('') || '<div class="c-empty">Nothing with this person yet.</div>'}</div>${!T_LOG_ALL && mine.length > 10 ? `<button type="button" class="c-more" onclick="T_LOG_ALL=true;tcDrawCompany()">Show all ${Number(mine.length)}</button>` : ''}</div>`;
   return `${back}${head}<div class="c-pgrid"><div class="c-pmain">${hist}</div><aside class="c-pside">${facts}</aside></div>`;

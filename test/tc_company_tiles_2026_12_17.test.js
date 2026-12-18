@@ -69,3 +69,11 @@ test('the contact page (his ask 17.12.2026 "everything Academy has"): Academy pe
   assert.match(draw, /P === 'person'/);
   assert.match(draw, /class="tc-kname" title="Open" onclick="tcPerson\(\$\{Number\(k\.id\)\}\)"/);
 });
+
+test('his word 18.12.2026 "more contrast here as well": the TC history is brighter in dark mode, light mode untouched', () => {
+  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt-when\{color:#e6eef5\}/);
+  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt-body\{color:#f6f9fc\}/);
+  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.c-evt\{border-top-color:#557fa8\}/);
+  assert.match(APP, /const logSheet = `<div class="c-sheet tc-hist">/);
+  assert.match(APP, /const hist = `<div class="c-sheet tc-hist">/);
+});
