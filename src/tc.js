@@ -682,6 +682,30 @@ export async function searchPeople(db, q, { limit = 50 } = {}) {
     email: k.email || '', phone: k.phone || '', companyId: Number(k.company_id), company: k.company, pic: k.pic_name || '' })) };
 }
 
+/**
+ * THE PEOPLE LIST (HIS PICK 18.12.2026 "People list" for TC and Energy, like Academy): every active contact of an active
+ * company, newest contact first; `div` = one division's companies only (Energy), `q` = name, email, phone or company.
+ * Read only. A person's last contact and count come from their own history lines (changes not counted).
+ */
+export async function listPeople(db, { q = '', div = '', page = 1, size = 100 } = {}) {
+  const cos = new Map((await companyRows(db)).filter((c) => !div || !AREA_IDS.includes(div) || c.areas.includes(div)).map((c) => [Number(c.id), c]));
+  const all = await db.prepare(`SELECT id, name, position, email, phone, company_id FROM tc_company_contacts
+    WHERE archived_at IS NULL AND hidden_at IS NULL`).all();
+  const last = new Map((await db.prepare(`SELECT contact_id, MAX(occurred_at) AS at, COUNT(*) AS n FROM tc_activities
+    WHERE contact_id IS NOT NULL AND field IS NULL GROUP BY contact_id`).all()).map((r) => [Number(r.contact_id), r]));
+  const fold = (v) => foldName(String(v ?? '').replace(/[łŁ]/g, 'l').replace(/[øØ]/g, 'o').replace(/[đĐ]/g, 'd').replace(/ß/g, 'ss'));
+  const text = String(q ?? '').trim(), key = fold(text), low = text.toLowerCase(), digits = text.replace(/\D+/g, '');
+  const rows = all.filter((k) => cos.has(Number(k.company_id))).map((k) => {
+    const c = cos.get(Number(k.company_id)), l = last.get(Number(k.id));
+    return { id: Number(k.id), name: k.name || '', position: k.position || '', email: k.email || '', phone: k.phone || '',
+      companyId: Number(k.company_id), company: c.name, client: !!c.client, pic: c.pic || '', lastAt: l ? l.at : null, n: l ? Number(l.n) : 0 };
+  }).filter((k) => text.length < 2 || (key && (fold(k.name).includes(key) || fold(k.company).includes(key)))
+    || k.email.toLowerCase().includes(low) || (digits.length >= 3 && k.phone.replace(/\D+/g, '').includes(digits)))
+    .sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')) || String(a.name || a.email).localeCompare(String(b.name || b.email), 'lv'));
+  const sz = Math.min(1000, Math.max(1, Number(size) || 100)), pg = Math.max(1, Number(page) || 1);
+  return { total: rows.length, withContact: rows.filter((k) => k.n).length, page: pg, size: sz, rows: rows.slice((pg - 1) * sz, pg * sz) };
+}
+
 export async function archiveContact(db, contactId, actor) {
   const k = await db.prepare('SELECT * FROM tc_company_contacts WHERE id = ? AND archived_at IS NULL').get(Number(contactId));
   if (!k) bad('There is no such contact.');

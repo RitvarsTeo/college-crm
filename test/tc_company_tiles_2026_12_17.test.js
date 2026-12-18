@@ -78,3 +78,16 @@ test('his words 18.12.2026 "more contrast here as well" / "there is no differenc
   for (const k of ['const logSheet = `<div class="c-sheet tc-hist">', 'const hist = `<div class="c-sheet tc-hist">', 'const facts = `<div class="c-sheet c-facts tc-hist">']) assert.ok(APP.includes(k), k);
 });
 
+test('the People list (HIS PICK 18.12.2026 "People list"): a Clients tab, read only, Energy its own, rows open the contact page', async () => {
+  assert.match(APP, /\['#\/tc\/people', 'people', 'People'\]/);
+  assert.match(APP, /else if \(place === 'people'\) await viewTcPeople\(\);/);
+  const draw = fn('function tcDrawPeople(');
+  assert.match(draw, /tcPeopleOpen\(\$\{Number\(k\.companyId\)\}, \$\{Number\(k\.id\)\}\)/);
+  assert.doesNotMatch(draw, /\$\{k\.(name|email|phone|position|company|pic)\}/, 'every value escaped');
+  assert.doesNotMatch(draw, /withContact/, 'no "with a communication" figure on screen');
+  assert.match(fn('async function viewTcPeople('), /if \(T_DIV\) qs\.set\('div', T_DIV\)/);
+  const SRV = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+  assert.match(SRV, /p === '\/api\/tc\/people\/all' && req\.method === 'GET'/);
+  const tc = await import('../src/tc.js');
+  assert.equal(typeof tc.listPeople, 'function');
+});

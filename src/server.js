@@ -4080,6 +4080,9 @@ const handleRequest = async (req, res) => {
     }
     // SEARCH PEOPLE (the owner's pick 1, layout A, 26.10.2026): the Companies box also finds contacts
     if (p === '/api/tc/people' && req.method === 'GET') return json(res, 200, await tc.searchPeople(db, String(url.searchParams.get('q') || '').slice(0, 100)));
+    // the People list (his pick 18.12.2026), read only; div = Energy's own companies
+    if (p === '/api/tc/people/all' && req.method === 'GET') return json(res, 200, await tc.listPeople(db, { q: String(url.searchParams.get('q') || '').slice(0, 100),
+      div: String(url.searchParams.get('div') || '').slice(0, 20), page: Number(url.searchParams.get('page')) || 1, size: Number(url.searchParams.get('size')) || 100 }));
     if (p === '/api/tc/companies' && req.method === 'POST') {
       const b = await body(req, 64 * 1024);
       if (b.pic && !(await adminOf(req))) return json(res, 403, { error: 'An admin picks the person in charge.' });

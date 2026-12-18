@@ -3244,6 +3244,14 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcb-pills{display:flex;flex-wrap:wrap;gap:6px}
   .tcb-pill{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
   .tcb-round{border-radius:50%}
+  .tcp-q{width:100%;max-width:420px}
+  .tcp-head,.tcp-row{display:grid;grid-template-columns:40px minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1.2fr) 150px;gap:12px;align-items:center;padding:10px 16px}
+  .tcp-head{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--t3);border-top:1px solid var(--line)}
+  .tcp-row{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+  .tcp-row:hover{background:var(--surface-2,rgba(41,168,223,.06))}
+  .tcp-who,.tcp-co,.tcp-last{display:flex;flex-direction:column;min-width:0}.tcp-row small{color:var(--t3);font-size:12.5px}
+  .tcp-row b,.tcp-mail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tcp-mail{color:var(--t2);font-size:13.5px}
+  @media (max-width:760px){.tcp-head{display:none}.tcp-row{grid-template-columns:40px minmax(0,1fr);row-gap:2px}.tcp-co,.tcp-mail,.tcp-last{grid-column:2}.tcp-mail{display:none}.tcp-last small{display:none}}
   /* his words 18.12.2026 "more contrast here as well" and, on the first try, "Not enoigh contrast. there is no difference actually":
      the TC history and the contact page Details, both themes, a change you see: darker/brighter text, a bigger body, visible lines */
   html.ui-c .c-sheet.tc-hist .c-evt-body{font-size:14.5px;line-height:1.5}
@@ -12954,9 +12962,9 @@ function tcPageTabs(place) {
   // that opens when clicked grand opening!" (an account without a list gets the overview)
   const plan = [...(T_GO_ON ? [[T_GO_MINE ? '#/tc/mylist' : '#/tc/go', 'go', 'Grand Opening']] : []), week ? ['#/tc/week', 'week', 'My week'] : ['#/tc/next', 'next', 'Next contacts'], ...(season ? [['#/tc/season', 'season', 'Season']] : [])];
   // Client work (his pick 17.12.2026 "Inside Clients"): the Training Centre's B2B send-outs, not in Energy
-  const clients = [['#/tc/companies', 'companies', 'Companies'], ['#/tc/book', 'book', 'Client book'],
+  const clients = [['#/tc/companies', 'companies', 'Companies'], ['#/tc/people', 'people', 'People'], ['#/tc/book', 'book', 'Client book'],
     ...(T_DIV ? [] : [['#/tc/work', 'work', 'Client work']])];
-  const group = ['week', 'season', 'go', 'next', 'mylist', 'calendars'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book', 'work'].includes(place) ? clients : null;
+  const group = ['week', 'season', 'go', 'next', 'mylist', 'calendars'].includes(place) ? plan : ['companies', 'clients', 'prospects', 'book', 'work', 'people'].includes(place) ? clients : null;
   const on = ['clients', 'prospects'].includes(place) ? 'companies' : ['mylist', 'calendars'].includes(place) ? 'go' : place;
   // a div, not a nav: the page's own nav rule is the side menu's
   T_TABS = group && group.length > 1 ? `<div class="c-seg tc-pagetabs" role="navigation" aria-label="${group === plan ? 'Plan' : 'Clients'}">${group.map(([h, id, label]) =>
@@ -12979,7 +12987,7 @@ if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' &
 }
 function tcMore(open) { const m = $('#tMore'); if (m) m.hidden = !open; }
 // which menu item a page belongs to (the compact menu, the owner's pick B, 28.10.2026)
-const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards', 'calendars'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'work', 'families', 'import'];
+const TC_PLAN = ['week', 'season', 'go', 'next', 'mylist', 'postcards', 'calendars'], TC_CLIENTS = ['companies', 'company', 'clients', 'prospects', 'book', 'work', 'families', 'import', 'people'];
 function tcMark(place) {
   const item = TC_PLAN.includes(place) ? 'plan' : TC_CLIENTS.includes(place) ? 'companies' : place;
   document.querySelectorAll('.tcnav a').forEach((a) => a.classList.toggle('on', a.dataset.c === 'tc-' + item));
@@ -13014,6 +13022,7 @@ async function tcRoute(hash) {
     else if (place === 'company') await viewTcCompany(Number(arg));
     else if (place === 'next') await viewTcNext();
     else if (place === 'book') await viewTcBook();
+    else if (place === 'people') await viewTcPeople();   // the People list, his pick 18.12.2026
     else if (place === 'work' && !T_DIV) await viewTcWork(arg);   // Client work, his pick 17.12.2026
     else if (place === 'week' && typeof viewTcWeek === 'function') await viewTcWeek(arg);       // lane TC-WEEK 3
     else if (place === 'season' && typeof viewTcSeason === 'function') await viewTcSeason(arg); // lane TC-WEEK 3
@@ -14303,6 +14312,35 @@ function tcDrawCompany() {
     ...(F ? [mini('family', tcN(F.members.length), 'Family')] : []), ...(marks ? [mini('go', tcN(marks), 'Grand Opening')] : []),
     ...(c.infoToSend ? [mini('details', '!', 'Information to send')] : [])].join('');
   $('#view').innerHTML = `${hero}<div class="tcb-board">${latest}${trained}</div><div class="tcb-minis">${minis}</div>`;
+  tctMotion($('#view'));
+}
+// THE PEOPLE LIST (HIS PICK 18.12.2026 "People list" for TC and Energy, like Academy): every contact of the companies, the
+// latest contact on top; search by name, email, phone or company; a row opens that person's contact page. Energy: its own only.
+let T_PPL = { q: '', size: 100, data: null }, T_PPL_T = 0;
+async function viewTcPeople() {
+  const qs = new URLSearchParams({ size: String(T_PPL.size) });
+  if (T_DIV) qs.set('div', T_DIV);
+  if (T_PPL.q.length >= 2) qs.set('q', T_PPL.q);
+  T_PPL.data = await api('/api/tc/people/all?' + qs.toString());
+  tcDrawPeople();
+}
+function tcPeopleSearch(v) { T_PPL.q = String(v || ''); T_PPL.size = 100; clearTimeout(T_PPL_T); T_PPL_T = setTimeout(() => viewTcPeople().then(() => { const i = $('#tcPplQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }), 250); }
+function tcPeopleOpen(companyId, id) { T_OPEN_CONTACT = Number(id); location.hash = '#/tc/company/' + Number(companyId); }
+function tcDrawPeople() {
+  const D = T_PPL.data;
+  const ini = (n) => String(n || '').replace(/[^\p{L} ]/gu, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '·';
+  const row = (k) => `<button type="button" class="tcp-row" onclick="tcPeopleOpen(${Number(k.companyId)}, ${Number(k.id)})">
+      <span class="tcb-av" aria-hidden="true">${esc(ini(k.name || k.email))}</span>
+      <span class="tcp-who"><b>${esc(k.name || k.email || k.phone || 'no name')}</b><small>${esc(k.position || 'Contact')}</small></span>
+      <span class="tcp-co"><b>${esc(k.company)}</b><small>${k.client ? 'Client' : 'Prospect'}${k.pic ? ' · ' + esc(k.pic) : ''}</small></span>
+      <span class="tcp-mail">${esc(k.email || '')}</span>
+      <span class="tcp-last">${k.lastAt ? esc(fmtDate(k.lastAt)) : '<span class="c-gap-soft">no contact yet</span>'}${k.n ? `<small>${tcN(k.n)} communications</small>` : ''}</span></button>`;
+  $('#view').innerHTML = `<div class="kpage kb tc-people">
+    <div class="khead"><div><h1>People</h1><p class="c-crumb" style="margin:0">${tcDivName()} · ${tcN(D.total)} people</p></div></div>
+    <div class="c-sheet"><div class="c-pad"><input id="tcPplQ" type="search" class="tcp-q" placeholder="Name, email, phone or company" value="${esc(T_PPL.q)}" oninput="tcPeopleSearch(this.value)" aria-label="Search people"></div>
+      <div class="tcp-head" aria-hidden="true"><span></span><span>Person</span><span>Company</span><span>Email</span><span>Last contact</span></div>
+      ${D.rows.map(row).join('') || '<div class="c-empty">Nobody matches.</div>'}
+      ${D.total > D.rows.length ? `<button class="c-more tc-logmore" onclick="T_PPL.size=Math.min(1000,T_PPL.size+100);viewTcPeople()">Show more of ${tcN(D.total - D.rows.length)}</button>` : ''}</div></div>`;
   tctMotion($('#view'));
 }
 // THE CONTACT PAGE (his ask 17.12.2026 "TC/Energy get everything Academy has", the contact card): the Academy person card
