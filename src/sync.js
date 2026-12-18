@@ -23,6 +23,7 @@ import { knock } from './webpush.js';
 import { phoneThread } from './phonefilter.js';
 import { shownName } from './phoneext.js';
 import { logEvent, applyEdit, AUTOMATIC, MANUAL } from './history.js';
+import { divisionOfListed, storeDivisionCall, forgetDivisionCall } from './divisioncalls.js';
 import { fetchCalls, rowsFrom, WINDOW_MINUTES, toRigaStamp, ZONE } from '../lib/pbx.js';
 import { fetchChanged, toSisRow } from '../lib/sis.js';
 import { runPoll as gmailPoll, runReplies as gmailReplies, runSent as gmailSent, SENT_DAYS, loadGmailRefreshToken, listLabelledIds, getShaped } from '../lib/gmail.js';
@@ -264,6 +265,19 @@ async function callEventsFromPull(db, r, mode, at) {
 
 // A CALL WITH NO COLLEGE QUEUE IN THE CALL LIST (17.12.2026, config phoneRouting, as src/phoneevent.js directQueue): no
 // queue, or a main-line queue, and its extension is a college line = that line's button. Another division's queue never.
+// Another division's calls from the call list (his pick 17.12.2026): into division_calls only. Counts per division back.
+async function storeOthers(db, others, at) {
+  const n = {};
+  for (const r of others || []) {
+    const ok = await storeDivisionCall(db, { callId: r.uniqueid, division: r.division, queue: r.queue, extension: r.extension, line: r.line,
+      callerNum: r.caller_num, calledAt: r.created_at, answered: r.picked_up,
+      talkSec: r.talk_sec, endedAt: Number.isFinite(r.duration_sec) ? new Date(Date.parse(r.created_at) + r.duration_sec * 1000).toISOString() : null,
+      source: 'pull', at });
+    if (ok) n[r.division] = (n[r.division] || 0) + 1;
+  }
+  return n;
+}
+
 export function pbxRouteQueue(call) {
   const r = CONFIG.phoneRouting || {};
   if (call.queue && !(r.mainLineQueues || []).includes(call.queue)) return null;
@@ -312,16 +326,18 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   const outRow = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_OUTAGE);
   let outage = null;
   if (outRow && outRow.value) { const [f, t] = String(outRow.value).split('|').map((x) => Date.parse(x)); if (Number.isFinite(f) && Number.isFinite(t)) outage = { from: f, to: t }; }
-  const { rows, skipped, destinations } = rowsFrom(calls, undefined, { routeQueue: pbxRouteQueue });
+  const { rows, skipped, destinations, others } = rowsFrom(calls, undefined, { routeQueue: pbxRouteQueue, divisionOf: divisionOfListed });
+  const division = await storeOthers(db, others, at);
   const out = { logged: 0, inbox: 0, again: 0, filtered: 0, seen: 0, noNumber: 0, callBack: 0 };
   for (const r of rows) {
     const t = Date.parse(r.created_at);
+    await forgetDivisionCall(db, r.uniqueid);
     await storeCall(db, r, mode, at, out, { historyOnly: Boolean(outage) && t >= outage.from && t < outage.to });
   }
   const mark = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_BOOKMARK);
   const markMs = mark ? Date.parse(mark.value) : NaN;
   if (!(markMs >= toMs)) await saveState(db, PBX_BOOKMARK, new Date(toMs).toISOString(), { by: 'office PC relay' }, at);
-  const detail = { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), fetched: calls.length, kept: rows.length, skipped, destinations, ...out };
+  const detail = { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), fetched: calls.length, kept: rows.length, skipped, destinations, division, ...out };
   await saveState(db, PBX_RELAY, at, detail, at);
   return { ok: true, ...detail, next: new Date(Math.max(toMs, Number.isFinite(markMs) ? markMs : 0)).toISOString() };
 }
@@ -403,7 +419,8 @@ export async function syncPbx(db, { now = new Date(), minutes = WINDOW_MINUTES,
     }
     safeUrl = got.safeUrl;
     await recovered();   // the PBX answered: an outage ends here, before any call of this piece is stored
-    const { rows, skipped: sk, destinations: ds } = rowsFrom(got.calls, undefined, { routeQueue: pbxRouteQueue });
+    const { rows, skipped: sk, destinations: ds, others } = rowsFrom(got.calls, undefined, { routeQueue: pbxRouteQueue, divisionOf: divisionOfListed });
+    await storeOthers(db, others, at);
     for (const k of Object.keys(skipped)) skipped[k] += sk[k] || 0;
     for (const [d, n] of Object.entries(ds || {})) destinations[d] = (destinations[d] || 0) + n;
     for (const c of got.calls) if (c && typeof c === 'object') for (const k of Object.keys(c)) fields.add(String(k).slice(0, 40));
@@ -411,6 +428,7 @@ export async function syncPbx(db, { now = new Date(), minutes = WINDOW_MINUTES,
     kept += rows.length;
     for (const r of rows) {
       const seenBefore = out.seen;
+      await forgetDivisionCall(db, r.uniqueid);   // the Academy's call is the Academy's alone
       await storeCall(db, r, mode, at, out, { historyOnly: inOutage(r) });
       if (out.seen === seenBefore) {
         lags.push({ calledAt: r.created_at, foundAt: at, lagMin: Math.max(0, Math.round((nowMs - Date.parse(r.created_at)) / 60000)), by });

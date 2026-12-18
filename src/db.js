@@ -1170,6 +1170,23 @@ CREATE TABLE IF NOT EXISTS call_routes (
   queue TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- DIVISION CALLS (his pick 17.12.2026 "Calls in TC menu"): Training Centre and Energy calls, one row per call, in a table of
+-- their own so no Academy query can see them (src/divisioncalls.js). division = tc | energy.
+CREATE TABLE IF NOT EXISTS division_calls (
+  call_id TEXT PRIMARY KEY,
+  division TEXT NOT NULL CHECK (division IN ('tc', 'energy')),
+  queue TEXT,
+  extension TEXT,
+  line TEXT,
+  caller_num TEXT,
+  called_at TEXT NOT NULL,
+  answered INTEGER NOT NULL DEFAULT 0,
+  talk_sec INTEGER,
+  ended_at TEXT,
+  source TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS division_calls_by_day ON division_calls (division, called_at);
 CREATE TABLE IF NOT EXISTS pbx_extensions (
   extension TEXT PRIMARY KEY,
   person_name TEXT,

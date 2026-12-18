@@ -1127,7 +1127,10 @@
   "phoneRouting": {
     "_why": "17.12.2026: from 06:47 UTC college calls stopped naming a college queue (Q-ADMISSION / Q-COORDINATORS / Q-OTHER). A call that rings a college extension directly, or comes through a main-line queue and then rings one, is an Academy call on the button of the line that extension is (202 Admission = 1, 206 Student communication = 2, 203 and the shared mobile = 3). A call that names another division's queue is never Academy, even when it rings a shared extension. src/phoneevent.js.",
     "mainLineQueues": ["1001*Q-NOVIKONTAS"],
-    "extensionButton": { "202": "1", "206": "2", "203": "3", "23111114": "3" }
+    "extensionButton": { "202": "1", "206": "2", "203": "3", "23111114": "3" },
+    "_divisions": "17.12.2026 his pick 'Calls in TC menu': calls of the other divisions are kept apart (src/divisioncalls.js, table division_calls), never in the Academy. A queue here decides alone; a main-line queue decides by the extension it rings (a college extension = Academy, one listed here = that division, none = the main line's division). A queue in neither list (Q-NOVIKONTAS_LT) is kept out.",
+    "divisionQueues": { "1001*Q-NOVIKONTAS": "tc", "1001*Q-NOV_ENER_LV": "energy" },
+    "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc" }
   },
   "phoneMenu": {
     "1": {

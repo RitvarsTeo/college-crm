@@ -43,6 +43,7 @@ import { knock } from './webpush.js';
 
 export const PHONE_EVENT_SECRET_ENV = 'PHONE_EVENT_SECRET';
 // DIRECT CALLS (17.12.2026, config phoneRouting): calls that ring a college extension with no college queue
+import { divisionFor, storeDivisionCall, forgetDivisionCall } from './divisioncalls.js';
 const ROUTING_CFG = JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'config', 'prototype.json'), 'utf8'));
 const ROUTING = ROUTING_CFG.phoneRouting || {};
 const MENU_QUEUE = Object.fromEntries(Object.entries(ROUTING_CFG.phoneMenu || {}).filter(([, m]) => m && m.queue).map(([b, m]) => [b, m.queue]));
@@ -200,6 +201,14 @@ export async function directQueue(db, ev) {
   if (route && !(ROUTING.mainLineQueues || []).includes(route.queue)) return { why: "another division's call on a college extension" };
   return { queue };
 }
+async function academyEvent(db, callId) {
+  return db.prepare('SELECT 1 AS y FROM call_events WHERE call_id = ? LIMIT 1').get(callId);
+}
+function divisionRow(ev, division, queue, now) {
+  return { callId: ev.callId, division, queue: queue || null, extension: ev.extension, line: ev.operator, callerNum: ev.callerNum,
+    calledAt: ev.at, answered: ev.event === 'answered', talkSec: ev.event === 'ended' ? ev.talkSec : null,
+    endedAt: ev.event === 'ended' ? ev.at : null, source: 'push', at: now.toISOString() };
+}
 async function collegeAgent(db, raw) {
   const name = raw && typeof raw === 'object' ? str(raw.destination_name) : null;
   if (!name) return null;
@@ -228,6 +237,16 @@ async function receiveOne(db, raw, { mode, now, later }) {
     // remember which queue this call came through (src/db.js call_routes), so its later events can tell a main-line call
     // from another division's
     if (ev.tg) await rememberRoute(db, ev.callId, ev.queue, now.toISOString()).catch(() => {});
+    // another division's call (his pick 17.12.2026): kept apart in division_calls. A main-line queue may still turn out to be
+    // ours (it rings a college extension next), so from it only a call missed with no college event is kept here.
+    if (ev.tg) {
+      const main = (ROUTING.mainLineQueues || []).includes(ev.queue);
+      const division = divisionFor({ queue: ev.queue });
+      if (division && (!main || (ev.answered === false && !(await academyEvent(db, ev.callId))))) {
+        await storeDivisionCall(db, divisionRow(ev, division, ev.queue, now));
+        return { ok: true, division, stored: true, event: ev.event };
+      }
+    }
     return { ok: true, ignored: 'not a college queue', event: ev.event };
   }
   if (ev.tg && !ev.queue) {
@@ -239,7 +258,16 @@ async function receiveOne(db, raw, { mode, now, later }) {
     if (known) ev.queue = known.queue;
     else {
       const direct = await directQueue(db, ev);
-      if (!direct.queue) return { ok: true, ignored: direct.why, event: ev.event };
+      if (!direct.queue) {
+        // not the Academy's: another division's when its queue or the extension it rings says so (config phoneRouting)
+        const route = await db.prepare('SELECT queue FROM call_routes WHERE call_id = ?').get(ev.callId);
+        const division = divisionFor({ queue: route && route.queue, extension: ev.extension });
+        if (division) {
+          await storeDivisionCall(db, divisionRow(ev, division, route && route.queue, now));
+          return { ok: true, division, stored: true, event: ev.event };
+        }
+        return { ok: true, ignored: direct.why, event: ev.event };
+      }
       ev.queue = direct.queue;
     }
   }
@@ -252,6 +280,8 @@ async function receiveOne(db, raw, { mode, now, later }) {
     if (!/UNIQUE|duplicate key|unique constraint/i.test(String(err && err.message))) throw err;
     return { ok: true, duplicate: true, event: ev.event, callId: ev.callId };
   }
+  // a call the Academy took is the Academy's alone, even if an earlier event of it was kept as another division's
+  if (ev.tg) await forgetDivisionCall(db, ev.callId).catch(() => {});
   const work = async () => {
     // a push never ends the pull's own outage (his pick 17.12.2026, src/sync.js closePbxOutageByPush)
     const outage = null;

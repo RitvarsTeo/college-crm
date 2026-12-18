@@ -724,3 +724,12 @@ test('(i) the token handout: the gate first, POST only, no-store, the value neve
   assert.match(body, /'cache-control': 'no-store'/);
   assert.ok(!/console\.[a-z]+\([^)]*t\.token/.test(body));
 });
+
+test('(j) the other divisions\' calls (division_calls, his pick 17.12.2026): a table of the crm schema, so row security is switched on with the rest; no route reads it yet', () => {
+  const db = read('src', 'db.js');
+  assert.match(db, /CREATE TABLE IF NOT EXISTS division_calls \(/);
+  // tableNames(SCHEMA) is what the boot switches row security on for: the table must be found by the same pattern
+  const names = [...db.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((m) => m[1]);
+  assert.ok(names.includes('division_calls'));
+  assert.doesNotMatch(SERVER, /division_calls/, 'a route that shows these calls comes with its own area gate and guard');
+});
