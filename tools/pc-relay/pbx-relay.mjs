@@ -5,9 +5,10 @@
 // call is listed only when it ends but stamped when it started.
 //
 // Needs, in .env.local next to this file (never in git, never printed):
-//   PBX_API_TOKEN      the phone system's call list token
 //   PBX_RELAY_SECRET   the relay's own secret, the same value as in Intake's Vercel settings
 //   INTAKE_URL         https://intake.novikontas.org (no secret)
+// The call list token is NOT on this PC (his pick 18.12.2026): each run asks Intake for it (POST /api/inbound/pbx-relay/token,
+// at most once per 10 minutes) and keeps it in memory for that run only; it is never written to disk or to relay.log.
 // Node 18 or newer, nothing to install. Writes one line per run to relay.log next to this file; never a number, a name,
 // the token or the secret.
 
@@ -55,8 +56,8 @@ export async function readList(fromMs, toMs, { token, fetchImpl = fetch }) {
   return data;
 }
 
-async function intake(env, method, body, fetchImpl) {
-  const res = await fetchImpl(new URL('/api/inbound/pbx-relay', env.INTAKE_URL).toString(), {
+async function intake(env, method, body, fetchImpl, route = '/api/inbound/pbx-relay') {
+  const res = await fetchImpl(new URL(route, env.INTAKE_URL).toString(), {
     method, headers: { authorization: `Bearer ${env.PBX_RELAY_SECRET}`, 'content-type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -65,8 +66,17 @@ async function intake(env, method, body, fetchImpl) {
   return json;
 }
 
-export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log = () => {} }) {
-  for (const k of ['PBX_API_TOKEN', 'PBX_RELAY_SECRET', 'INTAKE_URL']) if (!env[k]) throw new Error(`Missing ${k} in .env.local`);
+// the call list token for this run only, from Intake
+export async function fetchToken(env, fetchImpl = fetch) {
+  const got = await intake(env, 'POST', null, fetchImpl, '/api/inbound/pbx-relay/token');
+  if (!got || typeof got.token !== 'string' || !got.token) throw new Error('Intake gave no call list token');
+  return got.token;
+}
+
+export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log = () => {}, onToken = () => {} }) {
+  for (const k of ['PBX_RELAY_SECRET', 'INTAKE_URL']) if (!env[k]) throw new Error(`Missing ${k} in .env.local`);
+  const token = await fetchToken(env, fetchImpl);
+  onToken(token);
   const started = now();
   const start = await intake(env, 'GET', null, fetchImpl);
   let from = Date.parse(start.from);
@@ -75,7 +85,7 @@ export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log 
   while (from < end && now() - started < RUN_BUDGET_MS) {
     const to = Math.min(from + PIECES_PER_POST * PIECE_MINUTES * 60000, end);
     const calls = [];
-    for (let a = from; a < to; a += PIECE_MINUTES * 60000) calls.push(...await readList(a, Math.min(a + PIECE_MINUTES * 60000, to), { token: env.PBX_API_TOKEN, fetchImpl }));
+    for (let a = from; a < to; a += PIECE_MINUTES * 60000) calls.push(...await readList(a, Math.min(a + PIECE_MINUTES * 60000, to), { token, fetchImpl }));
     const r = await intake(env, 'POST', { from: new Date(from).toISOString(), to: new Date(to).toISOString(), calls }, fetchImpl);
     posts++; fetched += r.fetched || 0; kept += r.kept || 0;
     from = to;
@@ -83,7 +93,7 @@ export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log 
   // the last hour once more: long calls appear only when they end
   if (from >= end) {
     const a = end - RECENT_MINUTES * 60000;
-    const calls = await readList(a, end, { token: env.PBX_API_TOKEN, fetchImpl });
+    const calls = await readList(a, end, { token, fetchImpl });
     const r = await intake(env, 'POST', { from: new Date(a).toISOString(), to: new Date(end).toISOString(), calls }, fetchImpl);
     posts++; fetched += r.fetched || 0; kept += r.kept || 0;
   }
@@ -98,14 +108,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // --check: one read-only call for the last 15 minutes, prints only whether it answered and how many calls (nothing sent)
   if (process.argv.includes('--check')) {
     const t = Date.now();
-    readList(t - PIECE_MINUTES * 60000, t, { token: env.PBX_API_TOKEN || '' })
+    let token = '';
+    fetchToken(env).then((got) => { token = got; return readList(t - PIECE_MINUTES * 60000, t, { token }); })
       .then((list) => { console.log(`call list answered: ${list.length} calls in the last ${PIECE_MINUTES} minutes`); process.exit(0); },
-        (err) => { const c = err && err.cause && (err.cause.code || err.cause.message); console.log(`call list did not answer: ${redact(err && err.message, [env.PBX_API_TOKEN])}${c ? ' (' + redact(c, [env.PBX_API_TOKEN]) + ')' : ''}`); process.exit(1); });
+        (err) => { const c = err && err.cause && (err.cause.code || err.cause.message); console.log(`did not answer: ${redact(err && err.message, [token, env.PBX_RELAY_SECRET])}${c ? ' (' + redact(c, [token, env.PBX_RELAY_SECRET]) + ')' : ''}`); process.exit(1); });
   } else {
   const logFile = path.join(HERE, 'relay.log');
   const write = (o) => fs.appendFileSync(logFile, JSON.stringify(o) + '\n');
-  run({ env, log: write }).then(() => process.exit(0), (err) => {
-    write({ at: new Date().toISOString(), error: redact(err && err.message, [env.PBX_API_TOKEN, env.PBX_RELAY_SECRET]).slice(0, 200) });
+  let token = '';
+  run({ env, log: write, onToken: (t) => { token = t; } }).then(() => process.exit(0), (err) => {
+    write({ at: new Date().toISOString(), error: redact(err && err.message, [token, env.PBX_RELAY_SECRET]).slice(0, 200) });
     process.exit(1);
   });
   }

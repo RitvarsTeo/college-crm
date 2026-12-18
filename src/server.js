@@ -57,7 +57,7 @@ import { signInFirst, withReturnScript } from './signinfirst.js';
 import { bootstrapIfAuthOn } from './bootstrap.js';
 import * as channeladmin from './channeladmin.js';
 import { todayStart, tomorrowStart, localDate, localMidnight } from './bizday.js';
-import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards, sisContradiction, relayStart, relayCalls } from './sync.js';
+import { receiveSisApplication, mergeSisDuplicate, syncSis, channelMode, SIS_STAGE, emailRuleOnWaitingLive, rereadTildaCards, sisContradiction, relayStart, relayCalls, relayTokenHandout } from './sync.js';
 import { foldContractStage, foldSisOnlyApplication } from './stagefold.js';
 import { redateSisAdmissions } from './sisdates.js';
 import { programmeNamesRepair } from './programmes.js';
@@ -533,6 +533,7 @@ function openBeforeSignIn(pathname) {
   if (pathname === '/api/intake/application') return true;   // its own secret header is its auth
   if (pathname === '/api/inbound/phone-event') return true;   // PHONE_EVENT_SECRET is its auth (Q6)
   if (pathname === '/api/inbound/pbx-relay') return true;     // PBX_RELAY_SECRET is its auth (the office PC relay, 17.12.2026)
+  if (pathname === '/api/inbound/pbx-relay/token') return true;   // the same secret; one answer per 10 minutes (18.12.2026)
   if (pathname === '/api/inbound/whatsapp-tc') return true;   // WHATSAPP_FORWARD_SECRET + TeleGroup's address (patch 165)
   return false;
 }
@@ -1770,6 +1771,18 @@ const handleRequest = async (req, res) => {
     // system's call list (Vercel cannot reach it since 13.11) and posts the calls here. Its own secret as a bearer token,
     // compared in constant time; no secret configured = everything refused. GET says where to start; POST stores a piece.
     // Never logs a number, a name or the secret.
+    // The token handout (HIS PICK 18.12.2026): the same gate, POST only, at most one answer per 10 minutes, never cached,
+    // never logged; the log line and the sync_state row keep only the time.
+    if (p === '/api/inbound/pbx-relay/token') {
+      const gate = authoriseRelay(req.headers.authorization);
+      if (!gate.ok) return json(res, gate.status, { error: gate.error });
+      if (req.method !== 'POST') return json(res, 405, { error: 'POST' });
+      const t = await relayTokenHandout(db);
+      if (!t.ok) return json(res, t.status, { error: t.error });
+      console.log(JSON.stringify({ pbx_relay_token: 'handed out', at: t.at }));
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(JSON.stringify({ token: t.token }));
+    }
     if (p === '/api/inbound/pbx-relay') {
       const gate = authoriseRelay(req.headers.authorization);
       if (!gate.ok) return json(res, gate.status, { error: gate.error });

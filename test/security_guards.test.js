@@ -38,6 +38,7 @@ const OPEN_API = {
   '/api/intake/application': { proof: 'the SIS shared secret header', answers: false },
   '/api/inbound/phone-event': { proof: 'PHONE_EVENT_SECRET (?token=, constant time) AND the TeleGroup source address 193.110.8.106', answers: false },
   '/api/inbound/whatsapp-tc': { proof: 'WHATSAPP_FORWARD_SECRET (?token=, constant time) AND the TeleGroup source address 193.110.8.106', answers: false },
+  '/api/inbound/pbx-relay/token': { proof: 'PBX_RELAY_SECRET as a bearer token (sha-256, timingSafeEqual); none configured = 503; POST only; one answer per 10 minutes (429); cache-control no-store; never logged (his pick 18.12.2026)', answers: false },
   '/api/inbound/pbx-relay': { proof: 'PBX_RELAY_SECRET as a bearer token (sha-256, timingSafeEqual); none configured = 503 (the office PC relay, his pick 17.12.2026)', answers: false },
 };
 // What each delivery mechanism proves. A channel may be open to deliveries only with one of these.
@@ -81,6 +82,7 @@ test('(a) the door function is pinned: a new open path must be added here, with 
     "if (pathname === '/api/intake/application') return true;",
     "if (pathname === '/api/inbound/phone-event') return true;",
     "if (pathname === '/api/inbound/pbx-relay') return true;",
+    "if (pathname === '/api/inbound/pbx-relay/token') return true;",
     "if (pathname === '/api/inbound/whatsapp-tc') return true;",
   ], 'openBeforeSignIn changed: add the new door to OPEN_API with its proof, then update this list');
 });
@@ -710,4 +712,15 @@ test('(i) the office PC relay: the gate is the first thing the route does; no se
   const fn = SERVER.slice(SERVER.indexOf('function authoriseRelay('), SERVER.indexOf('function authoriseRelay(') + 700);
   assert.match(fn, /if \(!secret\) return \{ ok: false, status: 503/);
   assert.match(fn, /timingSafeEqual/);
+});
+
+test('(i) the token handout: the gate first, POST only, no-store, the value never in a log line', () => {
+  const at = SERVER.indexOf("if (p === '/api/inbound/pbx-relay/token') {");
+  assert.ok(at > 0);
+  const body = SERVER.slice(at, SERVER.indexOf("if (p === '/api/inbound/pbx-relay') {", at));
+  const lines = body.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'));
+  assert.equal(lines[1], 'const gate = authoriseRelay(req.headers.authorization);');
+  assert.match(lines[2], /^if \(!gate\.ok\) return json\(res, gate\.status/);
+  assert.match(body, /'cache-control': 'no-store'/);
+  assert.ok(!/console\.[a-z]+\([^)]*t\.token/.test(body));
 });

@@ -326,6 +326,23 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   await saveState(db, PBX_RELAY, at, detail, at);
   return { ok: true, ...detail, next: new Date(Math.max(toMs, Number.isFinite(markMs) ? markMs : 0)).toISOString() };
 }
+// THE TOKEN HANDOUT (HIS PICK 18.12.2026 "A, Intake hands it"): the call list token lives only in Intake's settings, so the
+// office PC asks for it at the start of each run and keeps it in memory for that run only. At most one answer per 10
+// minutes, claimed with one conditional write, so two callers never both get it; the row keeps the time, never the value.
+export const PBX_RELAY_TOKEN = 'pbx_relay_token';
+export const RELAY_TOKEN_EVERY_MINUTES = 10;
+export async function relayTokenHandout(db, { now = new Date(), env = process.env } = {}) {
+  const token = env.PBX_API_TOKEN;
+  if (!token) return { ok: false, status: 503, error: 'the call list token is not configured here' };
+  const at = now.toISOString();
+  const cutoff = new Date(now.getTime() - RELAY_TOKEN_EVERY_MINUTES * 60000).toISOString();
+  const r = await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?,?,?,?)
+    ON CONFLICT (name) DO UPDATE SET value = excluded.value, ran_at = excluded.ran_at, detail = excluded.detail
+    WHERE sync_state.ran_at <= ?`).run(PBX_RELAY_TOKEN, at, at, JSON.stringify({ handedTo: 'office PC relay' }), cutoff);
+  if (!r || !r.changes) return { ok: false, status: 429, error: `one token answer per ${RELAY_TOKEN_EVERY_MINUTES} minutes` };
+  return { ok: true, token, at };
+}
+
 export async function relayState(db, { now = new Date() } = {}) {
   const r = await db.prepare('SELECT ran_at, detail FROM sync_state WHERE name = ?').get(PBX_RELAY);
   if (!r) return null;

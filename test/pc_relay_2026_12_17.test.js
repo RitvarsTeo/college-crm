@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openDb } from '../src/db.js';
-import { relayCalls, relayStart, pbxRouteQueue } from '../src/sync.js';
+import { relayCalls, relayStart, pbxRouteQueue, relayTokenHandout } from '../src/sync.js';
 import { phoneWatch } from '../src/phonewatch.js';
 import { run, stamp, redact, readEnv } from '../tools/pc-relay/pbx-relay.mjs';
 
@@ -76,12 +76,13 @@ test('the phone watch: a relay in the last 30 minutes means the list is being re
 
 // ------------------------------------------------------------------- the route --
 const SECRET = crypto.randomBytes(24).toString('hex');
+const TOKEN = 'pbxtok-' + crypto.randomBytes(12).toString('hex');
 function startServer(env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'server.js')], { env: { ...process.env,
       PORT: '0', CRM_DB: ':memory:', DATASET: 'empty', CRM_AUTH: '1', CRM_SESSION_SECRET: crypto.randomBytes(32).toString('hex'),
       CRM_INSECURE_COOKIE: '1', CRM_PUBLIC: '', DATABASE_URL: '', DATABASE_URL_UNPOOLED: '', CRM_DB_DATABASE_URL_UNPOOLED: '',
-      APP_ORIGIN: '', CHANNEL_MODE_PHONE: 'live', PBX_RELAY_SECRET: SECRET, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      APP_ORIGIN: '', CHANNEL_MODE_PHONE: 'live', PBX_RELAY_SECRET: SECRET, PBX_API_TOKEN: TOKEN, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const look = (d) => { out += d; const m = out.match(/http:\/\/localhost:(\d+)/); if (m) resolve({ child, base: `http://127.0.0.1:${m[1]}`, log: () => out }); };
     child.stdout.on('data', look); child.stderr.on('data', look);
@@ -102,6 +103,16 @@ test('the route: its own secret as a bearer token; wrong or missing = 401; no se
   const p = await go('Bearer ' + SECRET, 'POST', { from: new Date(Date.now() - 3600000).toISOString(), to: new Date().toISOString(), calls: [] });
   assert.equal(p.status, 200);
   assert.ok(!s.log().includes(SECRET));
+  const tok = (auth, method = 'POST') => fetch(s.base + '/api/inbound/pbx-relay/token', { method, headers: auth ? { authorization: auth } : {} });
+  assert.equal((await tok('Bearer wrong')).status, 401);
+  assert.equal((await tok('Bearer ' + SECRET, 'GET')).status, 405);
+  const t1 = await tok('Bearer ' + SECRET);
+  assert.equal(t1.status, 200);
+  assert.equal(t1.headers.get('cache-control'), 'no-store');
+  assert.equal((await t1.json()).token, TOKEN);
+  assert.equal((await tok('Bearer ' + SECRET)).status, 429, 'one answer per 10 minutes');
+  assert.ok(!s.log().includes(TOKEN), 'the token is never logged');
+  assert.match(s.log(), /"pbx_relay_token":"handed out"/);
   const closed = await startServer({ PBX_RELAY_SECRET: '' });
   t.after(() => closed.child.kill());
   const r = await fetch(closed.base + '/api/inbound/pbx-relay', { headers: { authorization: 'Bearer ' + SECRET } });
@@ -110,17 +121,19 @@ test('the route: its own secret as a bearer token; wrong or missing = 401; no se
 
 // ------------------------------------------------------------------ the script --
 test('the PC script: asks where to start, reads 15-minute pieces, posts 2 hours at a time, then the last hour again; never logs a secret', async () => {
-  const seen = [], posted = [];
+  const seen = [], posted = []; let tokenAsks = 0;
   const t0 = Date.parse('2026-12-17T08:00:00Z');
   const fake = async (url, opts = {}) => {
     const u = new URL(url);
     if (u.hostname === 'novikontas.tg.lv') { seen.push([u.searchParams.get('dateFrom'), u.searchParams.get('dateTo')]); return { ok: true, json: async () => [] }; }
+    if (u.pathname === '/api/inbound/pbx-relay/token') { tokenAsks++; return { ok: true, json: async () => ({ token: 'tok-xyz' }) }; }
     if (opts.method === 'GET') return { ok: true, json: async () => ({ from: new Date(t0).toISOString() }) };
     const b = JSON.parse(opts.body); posted.push(b);
     return { ok: true, json: async () => ({ ok: true, fetched: b.calls.length, kept: 0 }) };
   };
   const lines = [];
-  const out = await run({ env: { PBX_API_TOKEN: 'tok-xyz', PBX_RELAY_SECRET: 'sec-abc', INTAKE_URL: 'https://intake.example' }, now: () => t0 + 3 * 3600000, fetchImpl: fake, log: (l) => lines.push(l) });
+  const out = await run({ env: { PBX_RELAY_SECRET: 'sec-abc', INTAKE_URL: 'https://intake.example' }, now: () => t0 + 3 * 3600000, fetchImpl: fake, log: (l) => lines.push(l) });
+  assert.equal(tokenAsks, 1, 'the token is asked for once per run');
   assert.equal(seen[0][0], '2026-12-17 08:00:00');
   assert.equal(seen[0][1], '2026-12-17 08:15:00');
   assert.equal(posted.length, 3, '2 h + 1 h + the last hour again');
@@ -130,5 +143,17 @@ test('the PC script: asks where to start, reads 15-minute pieces, posts 2 hours 
   assert.equal(redact('https://x/?token=tok-xyz&a=1 sec-abc', ['sec-abc']), 'https://x/?token=[redacted]&a=1 [redacted]');
   assert.equal(stamp(Date.parse('2026-12-17T08:05:09Z')), '2026-12-17 08:05:09');
   assert.deepEqual(readEnv('no-such-file'), {});
-  await assert.rejects(run({ env: {}, fetchImpl: fake }), /Missing PBX_API_TOKEN/);
+  await assert.rejects(run({ env: {}, fetchImpl: fake }), /Missing PBX_RELAY_SECRET/);
+});
+
+test('the token handout: one answer per 10 minutes, claimed by one write; the row keeps the time, never the value; no token = 503', async () => {
+  const db = await openDb(':memory:');
+  const env = { PBX_API_TOKEN: 'tok-secret-value' };
+  const a = await relayTokenHandout(db, { now: NOW, env });
+  assert.equal(a.ok, true); assert.equal(a.token, 'tok-secret-value');
+  assert.equal((await relayTokenHandout(db, { now: new Date(NOW.getTime() + 9 * 60000), env })).status, 429);
+  assert.equal((await relayTokenHandout(db, { now: new Date(NOW.getTime() + 10 * 60000), env })).ok, true);
+  const row = await st(db, 'pbx_relay_token');
+  assert.ok(!JSON.stringify(row).includes('tok-secret-value'));
+  assert.equal((await relayTokenHandout(db, { now: NOW, env: {} })).status, 503);
 });

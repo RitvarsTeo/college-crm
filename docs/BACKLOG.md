@@ -26,6 +26,7 @@ HIS WORD 17.12.2026: "release all when calls fix is ready". One train on product
 | Phone watch alarm and the pull's own down state | BUILT |
 | HIS PICK 17.12: the phone-watch alarm email goes to Ritvars only, never Aigars or Marina; the bar on Home and Calls stays for admins (release 261, 419ef64) | LIVE |
 | HIS PICK 17.12 office PC relay: a scheduled task on a PC in Latvia reads the phone system's call list every 15 min (Mon-Fri 07:30-18:00) and posts it to Intake (/api/inbound/pbx-relay, its own secret PBX_RELAY_SECRET, fails closed); stored as the pull stores it, direct calls by extension too; Calls says when the PC last read it (tools/pc-relay) | BUILT |
+| HIS PICK 18.12 "A, Intake hands it": the PC relay asks Intake for the call list token at the start of each run (POST /api/inbound/pbx-relay/token, same secret, one answer per 10 min, no-store, never logged; sync_state keeps the time only) and keeps it in memory for that run; the PC holds only PBX_RELAY_SECRET + INTAKE_URL | BUILT |
 | Overdue fixes F1-F5, F7 | BUILT |
 | Agent step 4 document reminders + his icon picks | BUILT |
 
