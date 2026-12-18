@@ -53,7 +53,9 @@ test('Called back: a missed TC call only, once, with who and when; answered, Ene
 test('a mark whose call is gone (the Academy took it later) simply does not show, and nothing breaks', async () => {
   const db = await seeded();
   await markCalledBack(db, 'm1', { by: 'Anna' });
-  await forgetDivisionCall(db, 'm1');
+  // the Academy lane's condition: its forgetDivisionCall DELETE runs un-caught in the pull/relay loops, so a marked call must still delete
+  await assert.doesNotReject(forgetDivisionCall(db, 'm1'));
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM division_calls WHERE call_id = 'm1'").get()).n, 0, 'the call row is gone');
   const s = await divisionCallStats(db, { division: 'tc', now: NOW });
   assert.equal(s.total, 2); assert.equal(s.missed.length, 0); assert.equal(s.missedOpen, 0);
   assert.equal((await markCalledBack(db, 'm1', { by: 'Anna' })).error, 'not found');
