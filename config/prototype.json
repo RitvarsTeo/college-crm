@@ -1130,7 +1130,9 @@
     "extensionButton": { "202": "1", "206": "2", "203": "3", "23111114": "3" },
     "_divisions": "17.12.2026 his pick 'Calls in TC menu': calls of the other divisions are kept apart (src/divisioncalls.js, table division_calls), never in the Academy. A queue here decides alone; a main-line queue decides by the extension it rings (a college extension = Academy, one listed here = that division, none = the main line's division). A queue in neither list (Q-NOVIKONTAS_LT) is kept out.",
     "divisionQueues": { "1001*Q-NOVIKONTAS": "tc", "1001*Q-NOV_ENER_LV": "energy" },
-    "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc" }
+    "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc" },
+    "_divisionBackfill": "18.12.2026 his yes: the TC and Energy calls from 25.10 are read once through the office PC relay (src/sync.js claimBackfill); Academy calls in that range are skipped. Claimed once in sync_state pbx_backfill; changing this date later does nothing.",
+    "divisionBackfillFrom": "2026-10-25T00:00:00Z"
   },
   "phoneMenu": {
     "1": {

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { openDb } from '../src/db.js';
 import { receivePhoneEvent } from '../src/phoneevent.js';
-import { relayCalls } from '../src/sync.js';
+import { relayCalls, relayStart } from '../src/sync.js';
 import { divisionFor } from '../src/divisioncalls.js';
 import { phoneWatch } from '../src/phonewatch.js';
 
@@ -86,4 +86,37 @@ test('the map is config, not code; every Academy reader reads only the Academy t
   const dir = new URL('../src/', import.meta.url);
   const readers = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\/.*$/gm, '').replace(/^--.*$/gm, '').includes('division_calls'));
   assert.deepEqual(readers.sort(), ['db.js', 'divisioncalls.js']);
+});
+
+// THE ONE-OFF BACK-FILL (his yes 18.12.2026): the TC and Energy calls from 25.10, read once through the office PC relay.
+test('the back-fill: claimed once; the relay starts from its cursor; an Academy row in it makes no task and no pbx_calls row; done for good', async () => {
+  const db = await openDb(':memory:');
+  const BF_NOW = new Date('2026-12-18T12:00:00Z');
+  await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_until', '2026-12-18T11:45:00Z', '2026-12-18T11:45:00Z')").run();
+  const s1 = await relayStart(db, { now: BF_NOW, backfillFrom: '2026-10-25T00:00:00Z' });
+  assert.equal(s1.from, '2026-10-25T00:00:00.000Z');
+  assert.equal(s1.backfill.until, '2026-12-18T11:45:00.000Z', "up to where the bookmark stood: everything later is the normal relay's");
+  const tasks0 = await n(db, 'tasks');
+  const row = (id, queue, ext, at) => ({ uniqueid: id, created_at: at, destination: 'incoming', queue, caller_num: '+37061234567',
+    state: 'ANSWER', operator_name: 'x', destination_name: 'line', destination_num: ext, duration: '90', duration_talk: '70' });
+  const r = await quiet(() => relayCalls(db, { from: '2026-10-25T00:00:00Z', to: '2026-10-25T02:00:00Z', now: BF_NOW, env: { CHANNEL_MODE_PHONE: 'live' }, calls: [
+    row('b.1', '1001*Q-NOVIKONTAS', '400', '2026-10-25 08:00:00'), row('b.2', '1001*Q-NOV_ENER_LV', '500', '2026-10-25 09:00:00'),
+    row('b.3', '1001*Q-ADMISSION', '202', '2026-10-25 09:30:00'),
+  ] }));
+  assert.deepEqual(r.division, { tc: 1, energy: 1 });
+  assert.equal(r.backfill.academySkipped, 1);
+  assert.equal(await n(db, 'pbx_calls'), 0, 'an Academy row in the back-fill: no pbx_calls row');
+  assert.equal(await n(db, 'tasks'), tasks0, 'and no task');
+  assert.equal((await db.prepare("SELECT value FROM sync_state WHERE name = 'pbx_until'").get()).value, '2026-12-18T11:45:00Z', 'the bookmark untouched');
+  assert.equal(await db.prepare("SELECT 1 FROM sync_state WHERE name = 'pbx_outage'").get(), undefined, 'no outage');
+  const s2 = await relayStart(db, { now: BF_NOW, backfillFrom: '2026-10-01T00:00:00Z' });
+  assert.equal(s2.from, '2026-10-25T02:00:00.000Z', 'from its cursor; a changed date later claims nothing new');
+  // the post that crosses the end: rows before it skipped for the Academy, rows after it stored as always; then done
+  await quiet(() => relayCalls(db, { from: '2026-12-18T10:00:00Z', to: '2026-12-18T12:00:00Z', now: BF_NOW, env: { CHANNEL_MODE_PHONE: 'live' }, calls: [
+    row('b.4', '1001*Q-ADMISSION', '202', '2026-12-18 11:00:00'), row('b.5', '1001*Q-ADMISSION', '202', '2026-12-18 11:50:00'),
+  ] }));
+  assert.deepEqual((await db.prepare('SELECT uniqueid FROM pbx_calls ORDER BY uniqueid').all()).map((x) => x.uniqueid), ['b.5']);
+  const s3 = await relayStart(db, { now: new Date('2026-12-18T12:15:00Z') });
+  assert.equal(s3.backfill.done, true);
+  assert.equal(s3.from, '2026-12-17T12:13:00.000Z', 'back to the normal start (the last 24 hours)');
 });

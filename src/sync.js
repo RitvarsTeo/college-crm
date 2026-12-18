@@ -293,13 +293,43 @@ export function pbxRouteQueue(call) {
 export const PBX_RELAY = 'pbx_relay';
 export const RELAY_MAX_CALLS = 5000;
 const RELAY_FRESH_MINUTES = 30;
-export async function relayStart(db, { now = new Date() } = {}) {
+export async function relayStart(db, { now = new Date(), backfillFrom = (CONFIG.phoneRouting || {}).divisionBackfillFrom } = {}) {
   const nowMs = now.getTime();
   const get = async (n) => { const r = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(n); const t = r && Date.parse(r.value); return Number.isFinite(t) ? t : NaN; };
   const mark = await get(PBX_BOOKMARK), down = await get(PBX_DOWN);
   const base = Math.min(...[mark, down].filter(Number.isFinite), nowMs - CATCH_UP_HOURS * 3600000);
-  const from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, base - OVERLAP_MINUTES * 60000);
-  return { from: new Date(from).toISOString(), to: now.toISOString(), windowMinutes: WINDOW_MINUTES };
+  let from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, base - OVERLAP_MINUTES * 60000);
+  // the one-off back-fill of the other divisions' calls starts the list from its cursor until it is done
+  const bf = await claimBackfill(db, { now, from: backfillFrom, until: Number.isFinite(mark) ? Math.min(mark, nowMs) : nowMs });
+  if (bf && !bf.done) from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, Math.min(from, bf.cursor));
+  return { from: new Date(from).toISOString(), to: now.toISOString(), windowMinutes: WINDOW_MINUTES,
+    ...(bf ? { backfill: { from: new Date(bf.from).toISOString(), until: new Date(bf.until).toISOString(), reached: new Date(bf.cursor).toISOString(), done: bf.done } } : {}) };
+}
+
+// THE ONE-OFF BACK-FILL (his yes 18.12.2026: the Training Centre and Energy calls from 25.10). config
+// phoneRouting.divisionBackfillFrom names the start. The first relay start after it is set claims it ONCE in sync_state
+// pbx_backfill (one insert that does nothing if the row is there): from that day up to where the pull's bookmark stood
+// (everything before it is already stored for the Academy). While it runs, the relay starts from its cursor, and a posted
+// call created before that bookmark is stored ONLY for the other divisions (division_calls): an Academy call there is
+// skipped, never a task, never pbx_calls, never the bookmark or the outage. When the cursor reaches the end it is done for good.
+export const PBX_BACKFILL = 'pbx_backfill';
+async function readBackfill(db) {
+  const r = await db.prepare('SELECT value, detail FROM sync_state WHERE name = ?').get(PBX_BACKFILL);
+  if (!r) return null;
+  let d = {};
+  try { d = JSON.parse(r.detail || '{}'); } catch { d = {}; }
+  const from = Date.parse(d.from), until = Date.parse(d.until), cursor = Date.parse(r.value);
+  if (![from, until, cursor].every(Number.isFinite)) return null;
+  return { from, until, cursor, done: Boolean(d.done) || cursor >= until, calls: d.calls || {} };
+}
+async function claimBackfill(db, { now, from, until }) {
+  const fromMs = Date.parse(from);
+  if (Number.isFinite(fromMs) && fromMs < until) {
+    const at = now.toISOString();
+    await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?,?,?,?) ON CONFLICT (name) DO NOTHING`)
+      .run(PBX_BACKFILL, new Date(fromMs).toISOString(), at, JSON.stringify({ from: new Date(fromMs).toISOString(), until: new Date(until).toISOString(), done: false, calls: {}, claimedAt: at }));
+  }
+  return readBackfill(db);
 }
 export async function relayCalls(db, { calls, from, to, now = new Date(), env = process.env } = {}) {
   const at = now.toISOString();
@@ -329,15 +359,28 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   const { rows, skipped, destinations, others } = rowsFrom(calls, undefined, { routeQueue: pbxRouteQueue, divisionOf: divisionOfListed });
   const division = await storeOthers(db, others, at);
   const out = { logged: 0, inbox: 0, again: 0, filtered: 0, seen: 0, noNumber: 0, callBack: 0 };
+  const bf = await readBackfill(db);
+  const backfilling = Boolean(bf) && !bf.done && fromMs < bf.until;
+  let backfillSkipped = 0;
   for (const r of rows) {
     const t = Date.parse(r.created_at);
+    if (backfilling && t < bf.until) { backfillSkipped++; continue; }   // the back-fill is for the other divisions only
     await forgetDivisionCall(db, r.uniqueid);
     await storeCall(db, r, mode, at, out, { historyOnly: Boolean(outage) && t >= outage.from && t < outage.to });
   }
+  if (backfilling) {
+    const cursor = Math.max(bf.cursor, Math.min(toMs, bf.until));
+    const calls2 = { ...bf.calls };
+    for (const [k, v] of Object.entries(division)) calls2[k] = (calls2[k] || 0) + v;
+    await db.prepare('UPDATE sync_state SET value = ?, ran_at = ?, detail = ? WHERE name = ?').run(new Date(cursor).toISOString(), at,
+      JSON.stringify({ from: new Date(bf.from).toISOString(), until: new Date(bf.until).toISOString(), done: cursor >= bf.until, calls: calls2, ...(cursor >= bf.until ? { doneAt: at } : {}) }), PBX_BACKFILL);
+  }
   const mark = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_BOOKMARK);
   const markMs = mark ? Date.parse(mark.value) : NaN;
-  if (!(markMs >= toMs)) await saveState(db, PBX_BOOKMARK, new Date(toMs).toISOString(), { by: 'office PC relay' }, at);
-  const detail = { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), fetched: calls.length, kept: rows.length, skipped, destinations, division, ...out };
+  // the bookmark moves forward only, and never on a post that lies wholly inside the back-fill
+  if (!(markMs >= toMs) && !(backfilling && toMs <= bf.until)) await saveState(db, PBX_BOOKMARK, new Date(toMs).toISOString(), { by: 'office PC relay' }, at);
+  const detail = { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), fetched: calls.length, kept: rows.length - backfillSkipped, skipped, destinations, division,
+    ...(backfilling ? { backfill: { academySkipped: backfillSkipped } } : {}), ...out };
   await saveState(db, PBX_RELAY, at, detail, at);
   return { ok: true, ...detail, next: new Date(Math.max(toMs, Number.isFinite(markMs) ? markMs : 0)).toISOString() };
 }

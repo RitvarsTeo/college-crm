@@ -43,7 +43,7 @@ test('a relayed piece is stored as the pull stores it; direct calls on a college
 test('the first relay ends the pull\'s outage (calls inside it are history only); a later Vercel failure never makes a new window', async () => {
   const db = await openDb(':memory:');
   await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_down_since', '2026-11-13T07:46:41.573Z', '2026-12-17T06:47:41Z')").run();
-  const start = await relayStart(db, { now: NOW });
+  const start = await relayStart(db, { now: NOW, backfillFrom: null });
   assert.equal(start.from, '2026-11-13T07:44:41.573Z', 'from where the last good pull ended');
   await quiet(() => relayCalls(db, { from: '2026-11-13T07:44:41Z', to: '2026-11-13T09:44:41Z', now: NOW, env: { CHANNEL_MODE_PHONE: 'live' }, calls: [] }));
   assert.equal(await st(db, 'pbx_down_since'), undefined);
