@@ -91,3 +91,12 @@ test('the People list (HIS PICK 18.12.2026 "People list"): a Clients tab, read o
   const tc = await import('../src/tc.js');
   assert.equal(typeof tc.listPeople, 'function');
 });
+
+test('HIS PICK 18.12.2026 "B by who wrote": email rows start From them / From us, ours blue with the brand edge', () => {
+  const ev = fn('function tcEv(');
+  assert.match(ev, /class="c-evt\$\{who \? ' tc-' \+ who : ''\}"/);
+  assert.match(ev, /who === 'them' \? 'From them' : 'From us'/);
+  assert.match(APP, /const tcWho = \(e\) => \(e\.kind !== 'email' \|\| \(e\.field && e\.kind !== 'task'\) \? '' : \/\^\(They wrote\|Email from\)\/\.test/);
+  assert.match(APP, /html\.ui-c \.c-sheet\.tc-hist \.tc-us\{border-left:4px solid var\(--c-sis\)/);
+  assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.tc-us \.c-evt-what,html\.ui-c\[data-theme="dark"\] \.tc-hist \.tc-us \.c-evt-body\{color:#8fd8f8\}/);
+});

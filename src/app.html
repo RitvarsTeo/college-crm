@@ -3261,7 +3261,15 @@ svg .m-flag-mark{transform-origin:0 100%}
   html.ui-c[data-theme="dark"] .c-sheet.tc-hist,html.ui-c[data-theme="dark"] .c-sheet.tc-hist .c-evt,html.ui-c[data-theme="dark"] .c-sheet.tc-hist .c-fsec dl{background:#071a30}
   html.ui-c[data-theme="dark"] .tc-hist .c-evt-when{color:#e2ecf6} html.ui-c[data-theme="dark"] .tc-hist .c-evt-what{color:#ffffff}
   html.ui-c[data-theme="dark"] .tc-hist .c-evt-body{color:#eef4fa} html.ui-c[data-theme="dark"] .tc-hist .c-evt{border-top-color:#5a86b2}
-  html.ui-c[data-theme="dark"] .tc-hist dt{color:#e2ecf6} html.ui-c[data-theme="dark"] .tc-hist dd{color:#ffffff}
+  html.ui-c[data-theme="dark"] .tc-hist dt{color:#e2ecf6}
+  /* HIS PICK 18.12.2026 "B by who wrote": them navy / white, us blue with the #29a8df edge, date and labels grey */
+  html.ui-c .tc-hist .c-evt-when,html.ui-c .tc-hist dt{color:#5a6678;font-weight:400}
+  html.ui-c .tc-hist .tc-them .c-evt-what,html.ui-c .tc-hist .tc-them .c-evt-body{color:#0b2a55}
+  html.ui-c .tc-hist .tc-us .c-evt-what,html.ui-c .tc-hist .tc-us .c-evt-body{color:#0a5c8c}
+  html.ui-c .c-sheet.tc-hist .tc-us{border-left:4px solid var(--c-sis);padding-left:12px}
+  html.ui-c[data-theme="dark"] .tc-hist .c-evt-when,html.ui-c[data-theme="dark"] .tc-hist dt{color:#b3c4d6}
+  html.ui-c[data-theme="dark"] .tc-hist .tc-them .c-evt-what,html.ui-c[data-theme="dark"] .tc-hist .tc-them .c-evt-body{color:#ffffff}
+  html.ui-c[data-theme="dark"] .tc-hist .tc-us .c-evt-what,html.ui-c[data-theme="dark"] .tc-hist .tc-us .c-evt-body{color:#8fd8f8} html.ui-c[data-theme="dark"] .tc-hist dd{color:#ffffff}
   .tcb-phist .c-evt-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .tcb-dark{background:var(--ink);color:var(--surface);border-color:var(--ink)}
   .tcb-wait{background:rgba(41,168,223,.14);border-color:transparent}
@@ -14201,10 +14209,14 @@ const T_FIELD = { name: 'Name', country: 'Country', city: 'City', address: 'Addr
   contact: 'Contact', contact_name: 'Contact name', contact_position: 'Contact position', contact_email: 'Contact email', contact_phone: 'Contact phone', contact_notes: 'Contact notes' };
 const tcFieldName = (f) => T_FIELD[f] || (/^courses_(\d{4})$/.test(f || '') ? 'Courses ' + f.slice(8) : f);
 const tcShow = (f, v) => (v == null ? '(empty)' : f === 'status' || f === 'status_detail' ? tcOldWord(v) : v);
+// WHO WROTE (HIS PICK 18.12.2026 "B by who wrote", for his words "But also different colours for the texts"): an email row
+// starts From them / From us; ours are blue with the brand edge. The same rule as the board's Latest communication.
+const tcWho = (e) => (e.kind !== 'email' || (e.field && e.kind !== 'task') ? '' : /^(They wrote|Email from)/.test(e.body || '') ? 'them' : 'us');
 function tcEv(e) {
   const what = e.field && e.kind !== 'task' ? tcFieldName(e.field) : tcKind(e.kind);
-  return `<div class="c-evt"><div class="c-evt-when">${cStamp(e.occurred_at)}${e.actor ? ' · ' + esc(e.actor) : ''}${e.origin === 'import' ? ' · <span class="c-auto">from the Excel</span>' : ''}</div>
-    <div class="c-evt-what">${esc(what)}${e.topics && e.topics !== e.body ? ' · ' + esc(e.topics) : ''}</div>
+  const who = tcWho(e);
+  return `<div class="c-evt${who ? ' tc-' + who : ''}"><div class="c-evt-when">${cStamp(e.occurred_at)}${e.actor ? ' · ' + esc(e.actor) : ''}${e.origin === 'import' ? ' · <span class="c-auto">from the Excel</span>' : ''}</div>
+    <div class="c-evt-what">${who ? `<b>${who === 'them' ? 'From them' : 'From us'}</b> · ` : ''}${esc(what)}${e.topics && e.topics !== e.body ? ' · ' + esc(e.topics) : ''}</div>
     ${e.field && e.kind !== 'task' && e.field !== 'contact' && e.field !== 'pic_account' ? `<div class="c-evt-diff"><s>${esc(tcShow(e.field, e.old_value))}</s> → <b>${esc(tcShow(e.field, e.new_value))}</b></div>`
       : e.body ? `<div class="c-evt-body">${esc(e.body)}</div>` : ''}</div>`;
 }
