@@ -71,6 +71,7 @@ import * as metareview from './metareview.js';
 import * as areas from './areas.js';
 import { clipOfPath, listClips, saveClip, BadClip, MAX_B64, MAX_VTT, clipInfo, clipVtt, clipBytes, pieceRange } from './helpvideos.js';
 import * as tc from './tc.js';
+import { divisionCallStats, markCalledBack } from './tccalls.js';
 import * as godemo from './godemo.js';
 import * as tcgomail from './tcgomail.js';
 import * as tctickets from './tctickets.js';
@@ -4124,6 +4125,18 @@ const handleRequest = async (req, res) => {
     // the People list (his pick 18.12.2026), read only; div = Energy's own companies
     if (p === '/api/tc/people/all' && req.method === 'GET') return json(res, 200, await tc.listPeople(db, { q: String(url.searchParams.get('q') || '').slice(0, 100),
       div: String(url.searchParams.get('div') || '').slice(0, 20), page: Number(url.searchParams.get('page')) || 1, size: Number(url.searchParams.get('size')) || 100 }));
+    // Calls (his pick 18.12.2026 "Calls in TC menu": TC lines only, Energy its own), read only; behind the Training Centre gate
+    if (p === '/api/tc/calls' && req.method === 'GET') return json(res, 200, await divisionCallStats(db, {
+      division: url.searchParams.get('div') === 'ENERGY' ? 'energy' : 'tc', period: ['all', 'month', 'last'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'all' }));
+    // Called back on a missed Training Centre call (his pick 18.12.2026 "yes, add a Called back button for TC"): who and when, once
+    if (req.method === 'POST' && /^\/api\/tc\/calls\/[^/]+\/called-back$/.test(p)) {
+      let callId = '';
+      try { callId = decodeURIComponent(p.split('/')[4]); } catch { return json(res, 400, { error: 'not a call' }); }
+      const b = await body(req);
+      const r = await markCalledBack(db, callId, { by: await actorOf(req, b) });
+      if (r.error) return json(res, r.error === 'not found' ? 404 : 400, r);
+      return json(res, 200, r);
+    }
     // Reports (his pick 18.12.2026 "A figures on top"), read only; div = Energy's own companies
     if (p === '/api/tc/report' && req.method === 'GET') return json(res, 200, await tc.emailReport(db, {
       div: String(url.searchParams.get('div') || '').slice(0, 20), period: ['all', 'month', 'last'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'all' }));

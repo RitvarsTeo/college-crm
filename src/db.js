@@ -1187,6 +1187,13 @@ CREATE TABLE IF NOT EXISTS division_calls (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS division_calls_by_day ON division_calls (division, called_at);
+-- CALLED BACK on a missed Training Centre call (his pick 18.12.2026 "yes, add a Called back button for TC"; src/tccalls.js):
+-- who and when, once per call. Its own table, no foreign key: a mark whose call is gone simply does not show.
+CREATE TABLE IF NOT EXISTS division_call_marks (
+  call_id TEXT PRIMARY KEY,
+  called_back_at TEXT NOT NULL,
+  called_back_by TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pbx_extensions (
   extension TEXT PRIMARY KEY,
   person_name TEXT,

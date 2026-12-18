@@ -85,7 +85,8 @@ test('the map is config, not code; every Academy reader reads only the Academy t
   // only the phone pipeline may touch division_calls; nothing that draws the Academy reads it
   const dir = new URL('../src/', import.meta.url);
   const readers = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && fs.readFileSync(new URL(f, dir), 'utf8').replace(/\/\/.*$/gm, '').replace(/^--.*$/gm, '').includes('division_calls'));
-  assert.deepEqual(readers.sort(), ['db.js', 'divisioncalls.js']);
+  // tccalls.js (18.12.2026): the Training Centre / Energy Calls page, behind the Training Centre gate (/api/tc/calls); no Academy view
+  assert.deepEqual(readers.sort(), ['db.js', 'divisioncalls.js', 'tccalls.js']);
 });
 
 // THE ONE-OFF BACK-FILL (his yes 18.12.2026): the TC and Energy calls from 25.10, read once through the office PC relay.
