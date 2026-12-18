@@ -53,6 +53,12 @@ test('the first relay ends the pull\'s outage (calls inside it are history only)
   await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_down_since', '2026-12-17T11:59:00Z', '2026-12-17T12:10:00Z')").run();
   await quiet(() => relayCalls(db, { from: '2026-11-13T09:44:41Z', to: '2026-11-13T11:44:41Z', now: new Date('2026-12-17T14:00:00Z'), env: { CHANNEL_MODE_PHONE: 'live' }, calls: [] }));
   assert.match((await st(db, 'pbx_outage')).value, /^2026-11-13T07:46:41\.573Z\|2026-12-17T12:00:00/, 'the window is kept');
+  // the race seen live 18.12: a pull that started before a relay post notes its failure with an OLDER time, during the
+  // catch-up (bookmark days old). Still no window: once a relay has run, a down mark never makes one.
+  await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_down_since', '2026-12-10T01:44:41Z', '2026-12-17T13:59:00Z')").run();
+  await quiet(() => relayCalls(db, { from: '2026-11-13T11:44:41Z', to: '2026-11-13T13:44:41Z', now: new Date('2026-12-17T14:05:00Z'), env: { CHANNEL_MODE_PHONE: 'live' }, calls: [] }));
+  assert.match((await st(db, 'pbx_outage')).value, /^2026-11-13T07:46:41\.573Z\|/, 'no false window');
+  assert.equal(await st(db, 'pbx_down_since'), undefined);
 });
 
 test('bad pieces are refused: not a list, too many, to in the future, from after to', async () => {

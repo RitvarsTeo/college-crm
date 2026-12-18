@@ -297,15 +297,14 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs < fromMs || toMs > now.getTime() + 5 * 60000) {
     return { ok: false, status: 400, error: 'from and to must be times, from before to, to not in the future' };
   }
-  // the pull's outage ends with the first relay that reaches the list. A down mark newer than the last relay is only the
-  // Vercel pull failing again behind a working relay: removed, never turned into an outage window.
+  // the pull's outage ends with the FIRST relay ever. After that the relay owns the bookmark, so a down mark is only the
+  // Vercel pull failing behind it: removed, never an outage window (18.12.2026: comparing times raced with a pull that
+  // ran during the catch-up and drew a false window).
   const prev = await db.prepare('SELECT ran_at FROM sync_state WHERE name = ?').get(PBX_RELAY);
-  const prevMs = prev ? Date.parse(prev.ran_at) : NaN;
   const downRow = await db.prepare('SELECT value, ran_at FROM sync_state WHERE name = ?').get(PBX_DOWN);
   const downMs = downRow ? Date.parse(downRow.value) : NaN;
-  const downSeenMs = downRow ? Date.parse(downRow.ran_at) : NaN;   // when the failure was noted, not the bookmark it keeps
   if (Number.isFinite(downMs)) {
-    if (!(downSeenMs >= prevMs) && now.getTime() - downMs >= OUTAGE_MIN_MINUTES * 60000) {
+    if (!prev && now.getTime() - downMs >= OUTAGE_MIN_MINUTES * 60000) {
       await saveState(db, PBX_OUTAGE, `${new Date(downMs).toISOString()}|${at}`, { minutes: Math.round((now.getTime() - downMs) / 60000), endedAt: at, endedBy: 'office PC relay' }, at);
     }
     await db.prepare('DELETE FROM sync_state WHERE name = ?').run(PBX_DOWN);
