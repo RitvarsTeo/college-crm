@@ -4124,6 +4124,9 @@ const handleRequest = async (req, res) => {
     // the People list (his pick 18.12.2026), read only; div = Energy's own companies
     if (p === '/api/tc/people/all' && req.method === 'GET') return json(res, 200, await tc.listPeople(db, { q: String(url.searchParams.get('q') || '').slice(0, 100),
       div: String(url.searchParams.get('div') || '').slice(0, 20), page: Number(url.searchParams.get('page')) || 1, size: Number(url.searchParams.get('size')) || 100 }));
+    // Reports (his pick 18.12.2026 "A figures on top"), read only; div = Energy's own companies
+    if (p === '/api/tc/report' && req.method === 'GET') return json(res, 200, await tc.emailReport(db, {
+      div: String(url.searchParams.get('div') || '').slice(0, 20), period: ['all', 'month', 'last'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'all' }));
     if (p === '/api/tc/companies' && req.method === 'POST') {
       const b = await body(req, 64 * 1024);
       if (b.pic && !(await adminOf(req))) return json(res, 403, { error: 'An admin picks the person in charge.' });

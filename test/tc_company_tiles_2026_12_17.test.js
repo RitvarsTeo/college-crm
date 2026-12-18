@@ -100,3 +100,47 @@ test('HIS PICK 18.12.2026 "B by who wrote": email rows start From them / From us
   assert.match(APP, /html\.ui-c \.c-sheet\.tc-hist \.tc-us\{border-left:4px solid var\(--c-sis\)/);
   assert.match(APP, /html\.ui-c\[data-theme="dark"\] \.tc-hist \.tc-us \.c-evt-what,html\.ui-c\[data-theme="dark"\] \.tc-hist \.tc-us \.c-evt-body\{color:#8fd8f8\}/);
 });
+
+test('Reports (HIS PICK 18.12.2026 "A figures on top"): the figures, from them / from us, time to answer, topics, weeks, Energy its own', async () => {
+  const { openDb } = await import('../src/db.js');
+  const tc = await import('../src/tc.js');
+  const db = await openDb();
+  const a = (await tc.addCompany(db, { name: 'Alpha Shipping', country: 'Latvia', areas: ['ENERGY'] }, 'tester')).id;
+  const b = (await tc.addCompany(db, { name: 'Beta Crew', country: 'Norway' }, 'tester')).id;
+  const k = (await tc.addContact(db, a, { name: 'Anna Ozola', email: 'anna@alpha.example' }, 'tester')).id;
+  const put = (co, at, body, topics = null, contact = null) => db.prepare(`INSERT INTO tc_activities (company_id, contact_id, kind, occurred_at, topics, body, actor, origin)
+    VALUES (?,?,?,?,?,?,?,?)`).run(co, contact, 'email', at, topics, body, 'Intake', 'automatic');
+  await put(a, '2026-12-14T08:00:00.000Z', 'They wrote back: the price please', 'the price, the dates', k);
+  await put(a, '2026-12-14T08:20:00.000Z', 'training@ replied: here it is', null, k);
+  await put(b, '2026-12-15T09:00:00.000Z', 'Email from Beta: dates?', 'the dates');
+  await put(b, '2026-12-15T10:00:00.000Z', 'training@ replied: the dates', null);
+  await put(b, '2026-12-16T10:00:00.000Z', 'Our send-out: January schedule', null);
+  const r = await tc.emailReport(db, {});
+  assert.equal(r.them, 2); assert.equal(r.us, 3);
+  assert.equal(r.answerMin, 60, 'the median of 20 min and 60 min, the upper middle');
+  assert.equal(r.companies.length, 2); assert.equal(r.companies[0].name, 'Beta Crew', 'most emails first');
+  assert.deepEqual(r.people.map((p) => [p.name, p.them, p.us]), [['Anna Ozola', 1, 1]]);
+  assert.deepEqual(r.topics.map((t) => [t.t, t.ids.length]), [['the dates', 2], ['the price', 1]]);
+  assert.deepEqual(r.weeks.map((w) => [w.w, w.them, w.us]), [['2026-12-14', 2, 3]]);
+  const en = await tc.emailReport(db, { div: 'ENERGY' });
+  assert.deepEqual(en.companies.map((c) => c.name), ['Alpha Shipping'], 'Energy counts only its own companies');
+  const last = await tc.emailReport(db, { period: 'last' });
+  assert.equal(last.them + last.us, 0, 'nothing last month');
+});
+
+test('Reports page: menu item under Clients, a route, five figures, every figure and row opens what is behind it, all text escaped', () => {
+  assert.match(APP, /<a href="#\/tc\/reports" data-c="tc-reports"[^>]*>\$\{C_ICON\.rep\}<span>Reports<\/span><\/a>/);
+  assert.match(APP, /more\('#\/tc\/reports', C_ICON\.rep, 'Reports'\)/, 'the phone More sheet');
+  assert.match(APP, /else if \(place === 'reports'\) await viewTcReports\(\);/);
+  const draw = fn('function tcDrawReports(');
+  for (const f of ['Emails from companies', 'Our emails', 'Time to answer', 'Companies in contact', 'People in contact', 'Emails per week', 'What they wrote about', 'By person in charge', 'Most emails']) assert.ok(draw.includes(f), f);
+  for (const o of ["tcRepOpen('week'", "tcRepOpen('topic'", "tcRepOpen('pic'", "tcRepOpen('cos'"]) assert.ok(draw.includes(o), o);
+  assert.ok(draw.indexOf('tcr-kpis') < draw.indexOf('Emails per week'), 'the figures on top (pick A)');
+  assert.match(draw, /\$\{esc\(p\.p\)\}/); assert.match(draw, /\$\{esc\(c\.name\)\}/);
+  const behind = fn('function tcRepBehind(');
+  assert.match(behind, /tcPeopleOpen\(\$\{Number\(k\.companyId\)\}, \$\{Number\(k\.id\)\}\)/);
+  assert.match(behind, /href="#\/tc\/company\/\$\{Number\(c\.id\)\}"/);
+  assert.match(behind, /\$\{esc\(title\)\}/);
+  assert.match(draw, /tcRepOpen\(\$\{esc\(JSON\.stringify\(String\(kind\)\)\)\}, 0\)/, 'the figure kind goes through esc(JSON.stringify(...))');
+  assert.match(behind, /tcRepOpen\(\$\{esc\(JSON\.stringify\(String\(o\.kind\)\)\)\}/);
+});

@@ -3252,6 +3252,45 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcp-who,.tcp-co,.tcp-last{display:flex;flex-direction:column;min-width:0}.tcp-row small{color:var(--t3);font-size:12.5px}
   .tcp-row b,.tcp-mail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tcp-mail{color:var(--t2);font-size:13.5px}
   @media (max-width:760px){.tcp-head{display:none}.tcp-row{grid-template-columns:40px minmax(0,1fr);row-gap:2px}.tcp-co,.tcp-mail,.tcp-last{grid-column:2}.tcp-mail{display:none}.tcp-last small{display:none}}
+  /* REPORTS (his pick 18.12.2026 "A figures on top"): five figures, then two rows of two boxes; every figure opens a list */
+  .tc-rep .khead{align-items:flex-end;justify-content:space-between}
+  .tcr-seg{display:inline-flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .tcr-seg button{border:0;background:none;font:inherit;padding:6px 14px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--t2);cursor:pointer}
+  .tcr-seg button.on{background:var(--kit-mark);color:#fff}
+  .tcr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:18px}
+  .tcr-k{font:inherit;text-align:left;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--kit-mark);border-radius:14px;padding:16px 18px;color:var(--ink);display:flex;flex-direction:column;gap:2px}
+  .tcr-k span{font-size:13px;color:var(--t2);font-weight:600}.tcr-k b{font-size:34px;line-height:1.1;color:var(--ink)}.tcr-k small{font-size:12.5px;color:var(--t3)}
+  .tcr-k em{font-style:normal;font-size:12.5px;color:var(--kit-mark);font-weight:600;margin-top:6px}
+  .tcr-k:hover,.tcr-k.on{border-color:var(--kit-mark);box-shadow:0 0 0 2px var(--kit-mark) inset}
+  .tcr-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+  .tcr-box{padding:16px 18px}
+  .tcr-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .tcr-h h3,.tcr-bh h3{margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink)}
+  .tcr-leg{font-size:12.5px;color:var(--t2);display:flex;gap:14px}.tcr-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+  .tcr-leg i.t,.tcr-pair i.t{background:#0b2a55}.tcr-leg i.u,.tcr-pair i.u{background:var(--kit-mark)}
+  html[data-theme="dark"] .tcr-leg i.t,html[data-theme="dark"] .tcr-pair i.t{background:#e6eef5}
+  .tcr-wks{display:flex;align-items:flex-end;gap:10px;height:300px;padding-top:10px;overflow-x:auto}
+  .tcr-wk{flex:1;min-width:30px;border:0;background:none;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;color:var(--t3);border-radius:8px;padding:4px 0}
+  .tcr-wk:hover,.tcr-wk.on{background:rgba(41,168,223,.12)}
+  .tcr-pair{display:flex;flex-direction:row;align-items:flex-end;gap:3px;height:260px}.tcr-pair i{display:block;width:13px;border-radius:4px 4px 0 0}
+  .tcr-bar{width:100%;border:0;background:none;font:inherit;cursor:pointer;display:grid;grid-template-columns:150px 1fr 100px;gap:10px;align-items:center;padding:6px 4px;color:var(--ink);font-size:14px;text-align:left;border-radius:8px}
+  .tcr-bar:hover,.tcr-bar.on{background:rgba(41,168,223,.12)}
+  .tcr-bar s{display:block;height:12px;border-radius:6px;background:var(--kit-mark);text-decoration:none}.tcr-bar small{color:var(--t3);text-align:right}
+  .tcr-tr{width:100%;border:0;border-top:1px solid var(--line);background:none;font:inherit;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,.8fr));gap:8px;align-items:center;padding:9px 6px;color:var(--ink);text-decoration:none;text-align:left;font-size:14px}
+  .tcr-tr3{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,.7fr))}
+  .tcr-tr:hover,.tcr-tr.on{background:rgba(41,168,223,.10)}
+  .tcr-th{cursor:default;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--t3);border-top:0}.tcr-th:hover{background:none}
+  .tcr-tr b,.tcr-li b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .tcr-n{font-variant-numeric:tabular-nums}.tcr-n.a{color:var(--kit-mark);font-weight:600}
+  .tcr-all{border:0;background:none;font:inherit;color:var(--kit-mark);font-weight:600;font-size:13px;cursor:pointer}
+  .tcr-behind{margin-bottom:18px;border-top:4px solid var(--kit-mark)}
+  .tcr-bh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px}.tcr-bh h3 span{color:var(--kit-mark);margin-left:6px}
+  .tcr-li{width:100%;border:0;border-top:1px solid var(--line);background:none;font:inherit;cursor:pointer;display:grid;grid-template-columns:minmax(0,2fr) 100px 100px 120px;gap:10px;align-items:center;padding:10px 18px;color:var(--ink);text-decoration:none;text-align:left;font-size:14px}
+  .tcr-li small{display:block;color:var(--t3);font-size:12.5px}.tcr-li:hover{background:rgba(41,168,223,.08)}.tcr-d{color:var(--t2);font-size:13px}
+  .tcr-lh{cursor:default;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--t3)}.tcr-lh:hover{background:none}
+  @media (max-width:900px){.tcr-row{grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:760px){.tc-rep .khead{flex-direction:column;align-items:flex-start;gap:10px}.tcr-h{flex-wrap:wrap;gap:6px}.tcr-wks{height:210px;gap:4px}.tcr-pair{height:170px;gap:2px}.tcr-pair i{width:8px}.tcr-kpis{grid-template-columns:1fr 1fr}.tcr-k b{font-size:28px}
+    .tcr-bar{grid-template-columns:110px 1fr 90px}.tcr-li{grid-template-columns:minmax(0,1fr) 56px 56px;padding:10px 12px}.tcr-li>span:last-child{display:none}}
   /* his words 18.12.2026 "more contrast here as well" and, on the first try, "Not enoigh contrast. there is no difference actually":
      the TC history and the contact page Details, both themes, a change you see: darker/brighter text, a bigger body, visible lines */
   html.ui-c .c-sheet.tc-hist .c-evt-body{font-size:14.5px;line-height:1.5}
@@ -12944,6 +12983,7 @@ function tcInstallNav() {
     <a href="#/tc/inbox" data-c="tc-inbox" title="WhatsApp to the Training Centre, +371 6244 4609 and +371 6739 9999">${C_ICON.inbox || C_ICON.home}<span>Inbox</span><span class="pill" id="tcInboxN" hidden></span></a>
     <a href="${week ? '#/tc/week' : '#/tc/next'}" data-c="tc-plan" title="My week, the Season and the Grand Opening">${C_ICON.plan}<span>Plan</span></a>
     <a href="#/tc/companies" data-c="tc-companies" title="The companies and the Client book">${T_ICON.co}<span>Clients</span></a>
+    <a href="#/tc/reports" data-c="tc-reports" title="The emails in figures">${C_ICON.rep}<span>Reports</span></a>
     <a href="#/tc/help" data-c="tc-help" class="c-navfoot">${C_ICON.help}<span>Help center</span></a></div>`);
   // From Client Hub (board 4 R2, as in the owner's picked picture): shown only while contacts wait to be placed;
   // style display, because the menu's display:flex outranks [hidden]
@@ -12957,7 +12997,7 @@ function tcInstallNav() {
     <button type="button" data-t="more" aria-haspopup="dialog" aria-expanded="false" onclick="tcMore(true)">${C_ICON.more}<span>More</span></button></div>
     <div class="cmore" id="tMore" hidden><div class="cmore-back" onclick="tcMore(false)"></div>
     <div class="cmore-sheet" role="dialog" aria-modal="true" aria-label="More">
-      ${more('#/tc/inbox', C_ICON.inbox || C_ICON.home, 'Inbox')}${more('#/tc/door', TC_DOOR_ICON, 'Check-in at the door')}${more('#/tc/help', C_ICON.help, 'Help')}</div></div>`);
+      ${more('#/tc/inbox', C_ICON.inbox || C_ICON.home, 'Inbox')}${more('#/tc/reports', C_ICON.rep, 'Reports')}${more('#/tc/door', TC_DOOR_ICON, 'Check-in at the door')}${more('#/tc/help', C_ICON.help, 'Help')}</div></div>`);
 }
 // the phone's door (patch 164, his pick B "in More"): a phone in a hand, at the entrance
 // his icon pick 17.12.2026: check-in = an arrow into a door (was a phone shape)
@@ -13031,6 +13071,7 @@ async function tcRoute(hash) {
     else if (place === 'company') await viewTcCompany(Number(arg));
     else if (place === 'next') await viewTcNext();
     else if (place === 'book') await viewTcBook();
+    else if (place === 'reports') await viewTcReports();   // Reports, his pick 18.12.2026 A figures on top
     else if (place === 'people') await viewTcPeople();   // the People list, his pick 18.12.2026
     else if (place === 'work' && !T_DIV) await viewTcWork(arg);   // Client work, his pick 17.12.2026
     else if (place === 'week' && typeof viewTcWeek === 'function') await viewTcWeek(arg);       // lane TC-WEEK 3
@@ -14354,6 +14395,76 @@ function tcDrawPeople() {
       <div class="tcp-head" aria-hidden="true"><span></span><span>Person</span><span>Company</span><span>Email</span><span>Last contact</span></div>
       ${D.rows.map(row).join('') || '<div class="c-empty">Nobody matches.</div>'}
       ${D.total > D.rows.length ? `<button class="c-more tc-logmore" onclick="T_PPL.size=Math.min(1000,T_PPL.size+100);viewTcPeople()">Show more of ${tcN(D.total - D.rows.length)}</button>` : ''}</div></div>`;
+  tctMotion($('#view'));
+}
+// REPORTS (his pick 18.12.2026 "A figures on top", picture _pictures/tc_academy_look_2026-12-17/reports.html): the
+// division's emails in figures. Five figures on top, Emails per week + What they wrote about, then By person in charge +
+// Most emails. Every figure, bar and row opens the companies or people behind it in a list right under the figures.
+let T_REP = { period: 'all', data: null, open: null, since: {} };
+async function viewTcReports() {
+  const qs = new URLSearchParams({ period: T_REP.period });
+  if (T_DIV) qs.set('div', T_DIV);
+  T_REP.data = await api('/api/tc/report?' + qs.toString());
+  if (T_REP.data.period === 'all') T_REP.since[T_DIV] = T_REP.data.from;   // the first button keeps its date after a switch
+  tcDrawReports();
+}
+function tcRepPeriod(p) { T_REP.period = p; T_REP.open = null; viewTcReports(); }
+function tcRepOpen(kind, i) {
+  T_REP.open = T_REP.open && T_REP.open.kind === kind && T_REP.open.i === i ? null : { kind, i };
+  tcDrawReports();
+  const b = $('#tcRepBehind'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function tcRepTime(m) { return m == null ? '' : m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; }
+function tcRepBehind(D) {
+  const o = T_REP.open; if (!o) return '';
+  const byId = new Map(D.companies.map((c) => [c.id, c]));
+  const cos = (ids) => ids.map((id) => byId.get(id)).filter(Boolean).sort((a, b) => (b.them + b.us) - (a.them + a.us));
+  const dm = (s) => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}` : '';
+  let title = '', list = [], people = false;
+  if (o.kind === 'them') { title = 'Companies that wrote to us'; list = D.companies.filter((c) => c.them).sort((a, b) => b.them - a.them); }
+  else if (o.kind === 'us') { title = 'Companies we wrote to'; list = D.companies.filter((c) => c.us).sort((a, b) => b.us - a.us); }
+  else if (o.kind === 'time') { title = 'Companies that wrote and got our answer'; list = D.companies.filter((c) => c.them && c.us); }
+  else if (o.kind === 'cos') { title = 'Companies in contact'; list = D.companies; }
+  else if (o.kind === 'ppl') { title = 'People in contact'; people = true; }
+  else if (o.kind === 'topic' && D.topics[o.i]) { title = `Wrote about ${D.topics[o.i].t}`; list = cos(D.topics[o.i].ids); }
+  else if (o.kind === 'pic' && D.pics[o.i]) { title = `${D.pics[o.i].p}: companies`; list = cos(D.pics[o.i].ids); }
+  else if (o.kind === 'week' && D.weeks[o.i]) { title = `Week of ${dm(D.weeks[o.i].w)}`; list = cos(D.weeks[o.i].ids); }
+  else return '';
+  const rows = people
+    ? D.people.map((k) => `<button type="button" class="tcr-li" onclick="tcPeopleOpen(${Number(k.companyId)}, ${Number(k.id)})"><span><b>${esc(k.name || 'no name')}</b><small>${esc(k.position || 'Contact')} · ${esc(k.company)}</small></span><span class="tcr-n">${tcN(k.them)}</span><span class="tcr-n">${tcN(k.us)}</span><span></span></button>`)
+    : list.map((c) => `<a class="tcr-li" href="#/tc/company/${Number(c.id)}"><span><b>${esc(c.name)}</b><small>${c.client ? 'Client' : 'Prospect'}${c.pic ? ' · ' + esc(c.pic) : ''}</small></span><span class="tcr-n">${tcN(c.them)}</span><span class="tcr-n">${tcN(c.us)}</span><span class="tcr-d">${esc(fmtDate(c.lastAt))}</span></a>`);
+  const n = people ? D.people.length : list.length;
+  return `<section class="c-sheet tcr-behind" id="tcRepBehind"><div class="tcr-bh"><h3>${esc(title)} <span>${tcN(n)}</span></h3><button class="btn sm ghost" onclick="tcRepOpen(${esc(JSON.stringify(String(o.kind)))}, ${Number(o.i)})">Close ✕</button></div>
+    <div class="tcr-li tcr-lh" aria-hidden="true"><span>${people ? 'Person' : 'Company'}</span><span>From them</span><span>From us</span><span>${people ? '' : 'Last email'}</span></div>
+    ${rows.join('') || '<div class="c-empty">Nobody here.</div>'}</section>`;
+}
+function tcDrawReports() {
+  const D = T_REP.data, o = T_REP.open || {};
+  const dmy = (s) => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '';
+  const dm = (s) => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}` : '';
+  const on = (k, i = 0) => (o.kind === k && Number(o.i) === i ? ' on' : '');
+  const seg = [['all', T_REP.since[T_DIV] ? `Since ${dm(T_REP.since[T_DIV])}` : 'All'], ['month', 'This month'], ['last', 'Last month']]
+    .map(([p, l]) => `<button type="button" class="${T_REP.period === p ? 'on' : ''}" onclick="tcRepPeriod(${esc(JSON.stringify(String(p)))})">${esc(l)}</button>`).join('');
+  const k = (kind, label, big, small) => `<button type="button" class="tcr-k${on(kind)}" onclick="tcRepOpen(${esc(JSON.stringify(String(kind)))}, 0)"><span>${label}</span><b>${big}</b><small>${small}</small><em>Open →</em></button>`;
+  const none = !(D.them + D.us);
+  const max = Math.max(1, ...D.weeks.map((w) => Math.max(w.them, w.us)));
+  const weeks = D.weeks.map((w, i) => `<button type="button" class="tcr-wk${on('week', i)}" onclick="tcRepOpen('week', ${i})" title="${esc(dm(w.w))}: ${w.them} from them, ${w.us} from us"><span class="tcr-pair"><i class="t" style="height:${Math.round(100 * w.them / max)}%"></i><i class="u" style="height:${Math.round(100 * w.us / max)}%"></i></span>${esc(dm(w.w))}</button>`).join('');
+  const tmax = Math.max(1, ...D.topics.map((t) => t.ids.length));
+  const topics = D.topics.map((t, i) => `<button type="button" class="tcr-bar${on('topic', i)}" onclick="tcRepOpen('topic', ${i})"><span>${esc(t.t.charAt(0).toUpperCase() + t.t.slice(1))}</span><s style="width:${Math.round(100 * t.ids.length / tmax)}%"></s><small>${tcN(t.ids.length)} companies</small></button>`).join('');
+  const pics = D.pics.slice(0, 10).map((p, i) => `<button type="button" class="tcr-tr${on('pic', i)}" onclick="tcRepOpen('pic', ${i})"><span><b>${esc(p.p)}</b></span><span class="tcr-n a">${tcN(p.ids.length)}</span><span class="tcr-n">${tcN(p.them)}</span><span class="tcr-n">${tcN(p.us)}</span></button>`).join('');
+  const most = D.companies.slice(0, 8).map((c) => `<a class="tcr-tr tcr-tr3" href="#/tc/company/${Number(c.id)}"><span><b>${esc(c.name)}</b></span><span class="tcr-n a">${tcN(c.them + c.us)}</span><span class="tcr-n">${tcN(c.them)}</span></a>`).join('');
+  $('#view').innerHTML = `<div class="kpage kb tc-rep">
+    <div class="khead"><div><h1>Reports</h1><p class="c-crumb" style="margin:0">${tcDivName()} · emails ${D.from ? `from ${dmy(D.from)}` : ''} to ${D.period === 'last' ? dmy(D.to) : 'today'}</p></div><div class="tcr-seg" role="group" aria-label="Period">${seg}</div></div>
+    ${none ? '<div class="c-sheet"><div class="c-empty">No emails in this period.</div></div>' : `
+    <div class="tcr-kpis">${k('them', 'Emails from companies', tcN(D.them), 'they wrote to us')}${k('us', 'Our emails', tcN(D.us), 'replies and send-outs')}${D.answerMin != null ? k('time', 'Time to answer', tcRepTime(D.answerMin), 'median, their email to our reply') : ''}${k('cos', 'Companies in contact', tcN(D.companies.length), 'wrote or were written to')}${k('ppl', 'People in contact', tcN(D.people.length), 'contacts with an email')}</div>
+    ${tcRepBehind(D)}
+    <div class="tcr-row">
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>Emails per week</h3><span class="tcr-leg"><span><i class="t"></i>From them</span><span><i class="u"></i>From us</span></span></div><div class="tcr-wks">${weeks}</div></section>
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>What they wrote about</h3></div>${topics || '<div class="c-empty">No topics in this period.</div>'}</section></div>
+    <div class="tcr-row">
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>By person in charge</h3></div><div class="tcr-tr tcr-th" aria-hidden="true"><span>Person in charge</span><span>Companies</span><span>From them</span><span>From us</span></div>${pics || '<div class="c-empty">No person in charge recorded.</div>'}</section>
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>Most emails</h3><button type="button" class="tcr-all" onclick="tcRepOpen('cos', 0)">All ${tcN(D.companies.length)} →</button></div><div class="tcr-tr tcr-tr3 tcr-th" aria-hidden="true"><span>Company</span><span>Emails</span><span>From them</span></div>${most}</section></div>`}
+  </div>`;
   tctMotion($('#view'));
 }
 // THE CONTACT PAGE (his ask 17.12.2026 "TC/Energy get everything Academy has", the contact card): the Academy person card

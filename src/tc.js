@@ -706,6 +706,60 @@ export async function listPeople(db, { q = '', div = '', page = 1, size = 100 } 
   return { total: rows.length, withContact: rows.filter((k) => k.n).length, page: pg, size: sz, rows: rows.slice((pg - 1) * sz, pg * sz) };
 }
 
+// REPORTS (his pick 18.12.2026 "A figures on top"): the emails of one division in figures, read only. "From them" = the
+// same rule as the history rows (a body starting "They wrote" / "Email from"); everything else is ours. Every list the
+// page opens (a figure, a topic, a person in charge, a week) is built in the browser from `companies` and `people`.
+export const TC_THEM_RE = /^(They wrote|Email from)/;
+export async function emailReport(db, { div = '', period = 'all' } = {}) {
+  const cos = new Map((await companyRows(db)).filter((c) => !div || !AREA_IDS.includes(div) || c.areas.includes(div)).map((c) => [Number(c.id), c]));
+  const today = localDate(), month = today.slice(0, 7) + '-01';
+  let from = '', to = '';
+  if (period === 'month') from = month;
+  else if (period === 'last') { const d = new Date(month + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); from = d.toISOString().slice(0, 10); to = month; }
+  const all = await db.prepare(`SELECT company_id, contact_id, occurred_at, topics, body FROM tc_activities
+    WHERE kind = 'email' AND field IS NULL ORDER BY company_id, occurred_at`).all();
+  const at = (r) => { const v = r.occurred_at; return v instanceof Date ? v.toISOString() : String(v || ''); };
+  const rows = all.filter((r) => cos.has(Number(r.company_id))).map((r) => ({ ...r, at: at(r), them: TC_THEM_RE.test(String(r.body || '')) }))
+    .filter((r) => (!from || localDate(r.at) >= from) && (!to || localDate(r.at) < to));
+  const byCo = new Map(), byK = new Map(), weeks = new Map(), topics = new Map(), pics = new Map(), gaps = [];
+  let open = null, prev = null;
+  for (const r of rows) {
+    const id = Number(r.company_id), c = cos.get(id);
+    if (!byCo.has(id)) byCo.set(id, { id, name: c.name, client: !!c.client, pic: c.pic || '', them: 0, us: 0, lastAt: '' });
+    const o = byCo.get(id); o[r.them ? 'them' : 'us']++; if (r.at > o.lastAt) o.lastAt = r.at;
+    if (r.contact_id != null) { const k = Number(r.contact_id); if (!byK.has(k)) byK.set(k, { id: k, companyId: id, them: 0, us: 0 }); byK.get(k)[r.them ? 'them' : 'us']++; }
+    const d = new Date(localDate(r.at) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    const w = d.toISOString().slice(0, 10); if (!weeks.has(w)) weeks.set(w, { w, them: 0, us: 0, ids: new Set() });
+    const wk = weeks.get(w); wk[r.them ? 'them' : 'us']++; wk.ids.add(id);
+    if (r.them) for (const t of String(r.topics || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+      if (!topics.has(t)) topics.set(t, { t, n: 0, ids: new Set() }); const x = topics.get(t); x.n++; x.ids.add(id);
+    }
+    // time to answer: their first unanswered email to our next email in the same company
+    if (prev !== id) { open = null; prev = id; }
+    if (r.them) { if (!open) open = r.at; } else if (open) { gaps.push((new Date(r.at) - new Date(open)) / 60000); open = null; }
+  }
+  for (const o of byCo.values()) for (const p of String(o.pic || '').split(';').map((s) => s.trim()).filter(Boolean)) {
+    if (!pics.has(p)) pics.set(p, { p, them: 0, us: 0, ids: [] }); const x = pics.get(p); x.them += o.them; x.us += o.us; x.ids.push(o.id);
+  }
+  const kIds = [...byK.keys()];
+  const names = kIds.length ? new Map((await db.prepare(`SELECT id, name, email, position FROM tc_company_contacts WHERE id IN (${kIds.map(() => '?').join(',')})`).all(...kIds)).map((k) => [Number(k.id), k])) : new Map();
+  const people = [...byK.values()].filter((k) => names.has(k.id)).map((k) => {
+    const n = names.get(k.id); return { ...k, name: n.name || n.email || '', position: n.position || '', company: cos.get(k.companyId).name };
+  }).sort((a, b) => (b.them + b.us) - (a.them + a.us) || String(a.name).localeCompare(String(b.name), 'lv'));
+  gaps.sort((a, b) => a - b);
+  const first = rows.reduce((m, r) => (!m || r.at < m ? r.at : m), '');
+  return {
+    period: from || to ? period : 'all', from: from || (first ? localDate(first) : ''), to: to ? localDate(new Date(new Date(to + 'T00:00:00Z') - 86400000)) : today,
+    them: rows.filter((r) => r.them).length, us: rows.filter((r) => !r.them).length,
+    answerMin: gaps.length ? Math.round(gaps[gaps.length >> 1]) : null, answered: gaps.length,
+    companies: [...byCo.values()].sort((a, b) => (b.them + b.us) - (a.them + a.us) || String(a.name).localeCompare(String(b.name), 'lv')),
+    people,
+    weeks: [...weeks.values()].sort((a, b) => a.w.localeCompare(b.w)).map((w) => ({ w: w.w, them: w.them, us: w.us, ids: [...w.ids] })),
+    topics: [...topics.values()].sort((a, b) => b.n - a.n).slice(0, 10).map((x) => ({ t: x.t, n: x.n, ids: [...x.ids] })),
+    pics: [...pics.values()].sort((a, b) => (b.them + b.us) - (a.them + a.us)),
+  };
+}
+
 export async function archiveContact(db, contactId, actor) {
   const k = await db.prepare('SELECT * FROM tc_company_contacts WHERE id = ? AND archived_at IS NULL').get(Number(contactId));
   if (!k) bad('There is no such contact.');
