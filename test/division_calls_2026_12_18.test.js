@@ -120,3 +120,30 @@ test('the back-fill: claimed once; the relay starts from its cursor; an Academy 
   assert.equal(s3.backfill.done, true);
   assert.equal(s3.from, '2026-12-17T12:13:00.000Z', 'back to the normal start (the last 24 hours)');
 });
+
+// 18.12.2026, read from one day of the call list: the pull and the relay name queues by display name, the push by code.
+test('the call list\'s own queue names: NOVIKONTAS = main line (TC unless a college extension), NOVIKONTAS ENERGY LV = Energy, ENERGY LT kept out', async () => {
+  const db = await openDb(':memory:');
+  const row = (id, queue, ext) => ({ uniqueid: id, created_at: '2026-12-18 09:10:00', destination: 'incoming', queue, caller_num: '+37061234567',
+    state: 'ANSWER', operator_name: 'x', destination_name: 'line', destination_num: ext, duration: '90', duration_talk: '70' });
+  const r = await quiet(() => relayCalls(db, { from: '2026-12-18T09:00:00Z', to: '2026-12-18T10:00:00Z', now: NOW, env: { CHANNEL_MODE_PHONE: 'live' }, backfillRun: 99, calls: [
+    row('n.1', 'NOVIKONTAS', '411'), row('n.2', 'NOVIKONTAS', ''), row('n.3', 'NOVIKONTAS ENERGY LV', '37120000000'),
+    row('n.4', 'NOVIKONTAS ENERGY LT', '503'), row('n.5', 'NOVIKONTAS', '206'),
+  ] }));
+  assert.deepEqual(r.division, { tc: 2, energy: 1 });
+  assert.equal(await div(db, 'n.4'), undefined);
+  assert.equal((await db.prepare('SELECT queue FROM pbx_calls WHERE uniqueid = ?').get('n.5')).queue, '1001*Q-COORDINATORS', 'the main line ringing a college extension stays the Academy\'s');
+});
+
+test('a new back-fill run (config divisionBackfillRun) claims its own row once; the old one is left as it was', async () => {
+  const db = await openDb(':memory:');
+  const T = new Date('2026-12-18T15:00:00Z');
+  await db.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_until', '2026-12-18T14:45:00Z', '2026-12-18T14:45:00Z')").run();
+  await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES ('pbx_backfill', '2026-12-18T14:15:00Z', '2026-12-18T14:20:00Z', ?)`)
+    .run(JSON.stringify({ from: '2026-10-25T00:00:00Z', until: '2026-12-18T14:15:00Z', done: true, calls: { tc: 64 } }));
+  assert.equal((await relayStart(db, { now: T, backfillFrom: '2026-10-25T00:00:00Z', backfillRun: 1 })).backfill.done, true, 'run 1 is done');
+  const s2 = await relayStart(db, { now: T, backfillFrom: '2026-10-25T00:00:00Z', backfillRun: 2 });
+  assert.equal(s2.from, '2026-10-25T00:00:00.000Z'); assert.equal(s2.backfill.done, false);
+  assert.ok(await db.prepare("SELECT 1 FROM sync_state WHERE name = 'pbx_backfill_2'").get());
+  assert.match((await db.prepare("SELECT detail FROM sync_state WHERE name = 'pbx_backfill'").get()).detail, /"tc":64/);
+});

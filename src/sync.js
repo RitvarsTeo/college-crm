@@ -293,14 +293,14 @@ export function pbxRouteQueue(call) {
 export const PBX_RELAY = 'pbx_relay';
 export const RELAY_MAX_CALLS = 5000;
 const RELAY_FRESH_MINUTES = 30;
-export async function relayStart(db, { now = new Date(), backfillFrom = (CONFIG.phoneRouting || {}).divisionBackfillFrom } = {}) {
+export async function relayStart(db, { now = new Date(), backfillFrom = (CONFIG.phoneRouting || {}).divisionBackfillFrom, backfillRun = (CONFIG.phoneRouting || {}).divisionBackfillRun } = {}) {
   const nowMs = now.getTime();
   const get = async (n) => { const r = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(n); const t = r && Date.parse(r.value); return Number.isFinite(t) ? t : NaN; };
   const mark = await get(PBX_BOOKMARK), down = await get(PBX_DOWN);
   const base = Math.min(...[mark, down].filter(Number.isFinite), nowMs - CATCH_UP_HOURS * 3600000);
   let from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, base - OVERLAP_MINUTES * 60000);
   // the one-off back-fill of the other divisions' calls starts the list from its cursor until it is done
-  const bf = await claimBackfill(db, { now, from: backfillFrom, until: Number.isFinite(mark) ? Math.min(mark, nowMs) : nowMs });
+  const bf = await claimBackfill(db, { now, from: backfillFrom, until: Number.isFinite(mark) ? Math.min(mark, nowMs) : nowMs, name: backfillName(backfillRun) });
   if (bf && !bf.done) from = Math.max(nowMs - OUTAGE_MAX_DAYS * 86400000, Math.min(from, bf.cursor));
   return { from: new Date(from).toISOString(), to: now.toISOString(), windowMinutes: WINDOW_MINUTES,
     ...(bf ? { backfill: { from: new Date(bf.from).toISOString(), until: new Date(bf.until).toISOString(), reached: new Date(bf.cursor).toISOString(), done: bf.done } } : {}) };
@@ -313,8 +313,14 @@ export async function relayStart(db, { now = new Date(), backfillFrom = (CONFIG.
 // call created before that bookmark is stored ONLY for the other divisions (division_calls): an Academy call there is
 // skipped, never a task, never pbx_calls, never the bookmark or the outage. When the cursor reaches the end it is done for good.
 export const PBX_BACKFILL = 'pbx_backfill';
-async function readBackfill(db) {
-  const r = await db.prepare('SELECT value, detail FROM sync_state WHERE name = ?').get(PBX_BACKFILL);
+// A new run (18.12.2026: the first one missed the call list's own queue names) is config phoneRouting.divisionBackfillRun:
+// run N claims its own row pbx_backfill_N, once. Run 1 is the plain name. Nothing is reset by hand.
+export function backfillName(run = (CONFIG.phoneRouting || {}).divisionBackfillRun) {
+  const n = Number(run);
+  return Number.isInteger(n) && n > 1 ? `${PBX_BACKFILL}_${n}` : PBX_BACKFILL;
+}
+async function readBackfill(db, name = backfillName()) {
+  const r = await db.prepare('SELECT value, detail FROM sync_state WHERE name = ?').get(name);
   if (!r) return null;
   let d = {};
   try { d = JSON.parse(r.detail || '{}'); } catch { d = {}; }
@@ -322,16 +328,16 @@ async function readBackfill(db) {
   if (![from, until, cursor].every(Number.isFinite)) return null;
   return { from, until, cursor, done: Boolean(d.done) || cursor >= until, calls: d.calls || {} };
 }
-async function claimBackfill(db, { now, from, until }) {
+async function claimBackfill(db, { now, from, until, name = backfillName() }) {
   const fromMs = Date.parse(from);
   if (Number.isFinite(fromMs) && fromMs < until) {
     const at = now.toISOString();
     await db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?,?,?,?) ON CONFLICT (name) DO NOTHING`)
-      .run(PBX_BACKFILL, new Date(fromMs).toISOString(), at, JSON.stringify({ from: new Date(fromMs).toISOString(), until: new Date(until).toISOString(), done: false, calls: {}, claimedAt: at }));
+      .run(name, new Date(fromMs).toISOString(), at, JSON.stringify({ from: new Date(fromMs).toISOString(), until: new Date(until).toISOString(), done: false, calls: {}, claimedAt: at }));
   }
-  return readBackfill(db);
+  return readBackfill(db, name);
 }
-export async function relayCalls(db, { calls, from, to, now = new Date(), env = process.env } = {}) {
+export async function relayCalls(db, { calls, from, to, now = new Date(), env = process.env, backfillRun = (CONFIG.phoneRouting || {}).divisionBackfillRun } = {}) {
   const at = now.toISOString();
   const mode = await channelMode(db, 'phone', env);
   if (mode === 'off') return { ok: false, status: 409, error: 'the phone channel is off' };
@@ -359,7 +365,8 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   const { rows, skipped, destinations, others } = rowsFrom(calls, undefined, { routeQueue: pbxRouteQueue, divisionOf: divisionOfListed });
   const division = await storeOthers(db, others, at);
   const out = { logged: 0, inbox: 0, again: 0, filtered: 0, seen: 0, noNumber: 0, callBack: 0 };
-  const bf = await readBackfill(db);
+  const bfName = backfillName(backfillRun);
+  const bf = await readBackfill(db, bfName);
   const backfilling = Boolean(bf) && !bf.done && fromMs < bf.until;
   let backfillSkipped = 0;
   for (const r of rows) {
@@ -373,7 +380,7 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
     const calls2 = { ...bf.calls };
     for (const [k, v] of Object.entries(division)) calls2[k] = (calls2[k] || 0) + v;
     await db.prepare('UPDATE sync_state SET value = ?, ran_at = ?, detail = ? WHERE name = ?').run(new Date(cursor).toISOString(), at,
-      JSON.stringify({ from: new Date(bf.from).toISOString(), until: new Date(bf.until).toISOString(), done: cursor >= bf.until, calls: calls2, ...(cursor >= bf.until ? { doneAt: at } : {}) }), PBX_BACKFILL);
+      JSON.stringify({ from: new Date(bf.from).toISOString(), until: new Date(bf.until).toISOString(), done: cursor >= bf.until, calls: calls2, ...(cursor >= bf.until ? { doneAt: at } : {}) }), bfName);
   }
   const mark = await db.prepare('SELECT value FROM sync_state WHERE name = ?').get(PBX_BOOKMARK);
   const markMs = mark ? Date.parse(mark.value) : NaN;

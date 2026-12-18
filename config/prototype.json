@@ -1126,13 +1126,15 @@
   "_callButtons": "The owner 07.12.2026 (pick 6A): who each phone button is meant for, shown as Meant for next to Answered by on the Calls page (src/contactstats.js). The queue comes from phoneMenu by the same button number. nameAliases: names the phone system sends that are the same person (first name, any case). callStatsFrom: the first day of real calls (05.10.2026, MASTER 07.12.2026); the Calls table starts there.",
   "phoneRouting": {
     "_why": "17.12.2026: from 06:47 UTC college calls stopped naming a college queue (Q-ADMISSION / Q-COORDINATORS / Q-OTHER). A call that rings a college extension directly, or comes through a main-line queue and then rings one, is an Academy call on the button of the line that extension is (202 Admission = 1, 206 Student communication = 2, 203 and the shared mobile = 3). A call that names another division's queue is never Academy, even when it rings a shared extension. src/phoneevent.js.",
-    "mainLineQueues": ["1001*Q-NOVIKONTAS"],
+    "mainLineQueues": ["1001*Q-NOVIKONTAS", "NOVIKONTAS"],
     "extensionButton": { "202": "1", "206": "2", "203": "3", "23111114": "3" },
     "_divisions": "17.12.2026 his pick 'Calls in TC menu': calls of the other divisions are kept apart (src/divisioncalls.js, table division_calls), never in the Academy. A queue here decides alone; a main-line queue decides by the extension it rings (a college extension = Academy, one listed here = that division, none = the main line's division). A queue in neither list (Q-NOVIKONTAS_LT) is kept out.",
-    "divisionQueues": { "1001*Q-NOVIKONTAS": "tc", "1001*Q-NOV_ENER_LV": "energy" },
+    "_listNames": "18.12.2026, read from one day of the call list: the pull and the relay name queues by display name (NOVIKONTAS, NOVIKONTAS ENERGY LV, NOVIKONTAS ENERGY LT), the push by code (1001*Q-NOVIKONTAS, 1001*Q-NOV_ENER_LV). Both are listed. NOVIKONTAS ENERGY LT and 1001*Q-NOVIKONTAS_LT stay out until he says.",
+    "divisionQueues": { "1001*Q-NOVIKONTAS": "tc", "NOVIKONTAS": "tc", "1001*Q-NOV_ENER_LV": "energy", "NOVIKONTAS ENERGY LV": "energy" },
     "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc" },
     "_divisionBackfill": "18.12.2026 his yes: the TC and Energy calls from 25.10 are read once through the office PC relay (src/sync.js claimBackfill); Academy calls in that range are skipped. Claimed once in sync_state pbx_backfill; changing this date later does nothing.",
-    "divisionBackfillFrom": "2026-10-25T00:00:00Z"
+    "divisionBackfillFrom": "2026-10-25T00:00:00Z",
+    "divisionBackfillRun": 2
   },
   "phoneMenu": {
     "1": {
