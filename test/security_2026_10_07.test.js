@@ -275,6 +275,10 @@ test('M11: the web server refuses Postgres without CRM_PG_SCHEMA, before connect
   delete process.env.CRM_PG_SCHEMA;
   try {
     await assert.rejects(() => openDb('data/crm.db'), /CRM_PG_SCHEMA/);
+    // the refusal comes before pg is even loaded, so it holds in a checkout without the pg module (18.12.2026)
+    const src = fs.readFileSync(new URL('../src/db.js', import.meta.url), 'utf8');
+    const fn = src.slice(src.indexOf('async function openPg('));
+    assert.ok(fn.indexOf("throw new Error('Missing required environment variable CRM_PG_SCHEMA") < fn.indexOf('await loadPg()'));
   } finally {
     if (keep.url === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = keep.url;
     if (keep.schema !== undefined) process.env.CRM_PG_SCHEMA = keep.schema;

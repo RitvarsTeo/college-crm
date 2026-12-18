@@ -1855,7 +1855,6 @@ export function pgSsl(url = pgUrl()) {
 }
 
 async function openPg(file) {
-  const pg = await loadPg();
   // WHICH SCHEMA. CRM_PG_SCHEMA names it outright, and every real deployment sets it.
   // Otherwise the SQLite file name decides, so everything that relies on "same file,
   // same data" - a restart that must keep what was there - still holds: ':memory:' is
@@ -1870,6 +1869,7 @@ async function openPg(file) {
   if (!temporary && !process.env.CRM_PG_SCHEMA) {
     throw new Error('Missing required environment variable CRM_PG_SCHEMA (the Postgres schema, normally crm)');
   }
+  const pg = await loadPg();   // after the settings check: a missing setting is refused even where pg is not installed
   const schema = temporary
     ? `crm_t_${process.pid}_${Date.now().toString(36)}_${(++schemaCounter).toString(36)}`
     : (process.env.CRM_PG_SCHEMA
