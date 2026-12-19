@@ -8,6 +8,7 @@ import { personFor } from './phoneext.js';
 
 const TZ = 'Europe/Riga';
 const hourOf = (iso) => Number(new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).slice(0, 2));
+export const FORWARDED_RE = /^\+?\d{7,}$/;
 export const MARKS_FOR = Object.freeze(['tc']);   // which division has the Called back button (his pick: TC)
 
 function median(a) {
@@ -45,7 +46,8 @@ export async function divisionCallStats(db, { division = 'tc', period: p = 'all'
   }
   for (const r of answered) {
     const ext = String(r.extension || '').trim();
-    if (ext && !names.has(ext)) names.set(ext, (await personFor(db, ext)) || r.line || `Extension ${ext}`);
+    // his pick 19.12.2026: an outside number (7+ digits) the call was forwarded to shows as one plain label, never the number
+    if (ext && !names.has(ext)) names.set(ext, FORWARDED_RE.test(ext) ? 'Forwarded' : ((await personFor(db, ext)) || r.line || `Extension ${ext}`));
     const name = ext ? names.get(ext) : (r.line || 'Not known');
     who.set(name, (who.get(name) || 0) + 1);
   }

@@ -16,6 +16,7 @@ async function seeded() {
   await put({ callId: 'a2', division: 'tc', queue: 'q', extension: '411', line: 'Training', callerNum: '+37120000002', calledAt: '2026-12-16T09:00:00.000Z', answered: true, talkSec: 30, endedAt: '2026-12-16T09:01:10.000Z' });
   await put({ callId: 'm1', division: 'tc', queue: 'q', extension: '400', line: 'Training', callerNum: '+37120000003', calledAt: '2026-12-17T10:00:00.000Z', answered: false });
   await put({ callId: 'e1', division: 'energy', queue: 'qe', extension: '500', line: 'Energy', callerNum: '+37120000004', calledAt: '2026-12-17T11:00:00.000Z', answered: false });
+  await put({ callId: 'f1', division: 'energy', queue: 'qe', extension: '62444442', line: '', callerNum: '+37120000005', calledAt: '2026-12-17T12:00:00.000Z', answered: true, talkSec: 10, endedAt: '2026-12-17T12:00:30.000Z' });
   await db.prepare("INSERT INTO pbx_extensions (extension, person_name, set_by, set_at) VALUES ('400', 'Anna', 'admin', '2026-12-01T00:00:00Z')").run();
   return db;
 }
@@ -30,7 +31,9 @@ test('the figures: calls, answered, time to answer (call length minus talk), who
   assert.equal(s.missedOpen, 1); assert.equal(s.marks, true);
   assert.equal(s.days.length, 3); assert.equal(s.hours.reduce((a, b) => a + b, 0), 3);
   const e = await divisionCallStats(db, { division: 'energy', now: NOW });
-  assert.equal(e.total, 1, 'Energy sees only its own calls');
+  assert.equal(e.total, 2, 'Energy sees only its own calls');
+  assert.deepEqual(e.byWho, [{ name: 'Forwarded', n: 1 }], 'his pick 19.12: an outside number shows as Forwarded, never the number');
+  assert.ok(!JSON.stringify(e.byWho).includes('62444442'));
   assert.equal(e.marks, false); assert.equal(e.missedOpen, null, 'no Called back on Energy until he says');
   assert.ok(!('calledBackAt' in e.missed[0]));
   const last = await divisionCallStats(db, { division: 'tc', period: 'last', now: NOW });
