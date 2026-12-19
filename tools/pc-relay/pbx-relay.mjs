@@ -19,7 +19,12 @@ import { fileURLToPath } from 'node:url';
 export const PBX_URL = 'https://novikontas.tg.lv/api/crm/pbx/calls/list/';
 export const PIECE_MINUTES = 15;
 export const RECENT_MINUTES = 60;
-export const RUN_BUDGET_MS = 10 * 60 * 1000;   // one run stops after 10 minutes; the next one carries on
+export const RUN_BUDGET_MS = 9 * 60 * 1000;    // one run stops starting new work after 9 minutes; the next one carries on
+export const CALL_TIMEOUT_MS = 30 * 1000;      // one call (the list or Intake) never hangs a run
+export const HARD_STOP_MS = 11 * 60 * 1000;    // before the scheduled task's 12-minute limit: write where it got to, then stop
+export const PROGRESS_EVERY = 25;              // a progress line every 25 posts, so a run cut short still says where it got to
+// Progress is kept by Intake itself after every post (the bookmark, or the back-fill cursor), so a run stopped half-way
+// loses nothing: the next run starts where the last post ended.
 export const PIECES_PER_POST = 8;              // 2 hours of calls per post
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -49,7 +54,7 @@ export async function readList(fromMs, toMs, { token, fetchImpl = fetch }) {
   url.searchParams.set('token', token);
   url.searchParams.set('dateFrom', stamp(fromMs));
   url.searchParams.set('dateTo', stamp(toMs));
-  const res = await fetchImpl(url.toString(), { headers: { accept: 'application/json' } });
+  const res = await fetchImpl(url.toString(), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`call list answered ${res.status}`);
   const data = await res.json();
   if (!Array.isArray(data)) throw new Error('call list answered something that is not a list');
@@ -59,7 +64,7 @@ export async function readList(fromMs, toMs, { token, fetchImpl = fetch }) {
 async function intake(env, method, body, fetchImpl, route = '/api/inbound/pbx-relay') {
   const res = await fetchImpl(new URL(route, env.INTAKE_URL).toString(), {
     method, headers: { authorization: `Bearer ${env.PBX_RELAY_SECRET}`, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Intake answered ${res.status}: ${String(json.error || '').slice(0, 120)}`);
@@ -73,7 +78,7 @@ export async function fetchToken(env, fetchImpl = fetch) {
   return got.token;
 }
 
-export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log = () => {}, onToken = () => {} }) {
+export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log = () => {}, onToken = () => {}, onProgress = () => {} }) {
   for (const k of ['PBX_RELAY_SECRET', 'INTAKE_URL']) if (!env[k]) throw new Error(`Missing ${k} in .env.local`);
   const token = await fetchToken(env, fetchImpl);
   onToken(token);
@@ -82,13 +87,21 @@ export async function run({ env, now = () => Date.now(), fetchImpl = fetch, log 
   let from = Date.parse(start.from);
   const end = now();
   let posts = 0, fetched = 0, kept = 0;
-  while (from < end && now() - started < RUN_BUDGET_MS) {
-    const to = Math.min(from + PIECES_PER_POST * PIECE_MINUTES * 60000, end);
+  const state = () => ({ from: start.from, reached: new Date(from).toISOString(), posts, fetched, kept });
+  const over = () => now() - started >= RUN_BUDGET_MS;
+  onProgress(state());
+  while (from < end && !over()) {
+    let to = Math.min(from + PIECES_PER_POST * PIECE_MINUTES * 60000, end);
     const calls = [];
-    for (let a = from; a < to; a += PIECE_MINUTES * 60000) calls.push(...await readList(a, Math.min(a + PIECE_MINUTES * 60000, to), { token, fetchImpl }));
+    for (let a = from; a < to; a += PIECE_MINUTES * 60000) {
+      if (a > from && over()) { to = a; break; }   // out of time inside a post: send what was read
+      calls.push(...await readList(a, Math.min(a + PIECE_MINUTES * 60000, to), { token, fetchImpl }));
+    }
     const r = await intake(env, 'POST', { from: new Date(from).toISOString(), to: new Date(to).toISOString(), calls }, fetchImpl);
     posts++; fetched += r.fetched || 0; kept += r.kept || 0;
     from = to;
+    onProgress(state());
+    if (posts % PROGRESS_EVERY === 0) log({ at: new Date(now()).toISOString(), progress: true, ...state() });
   }
   // the last hour once more: long calls appear only when they end
   if (from >= end) {
@@ -116,8 +129,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const logFile = path.join(HERE, 'relay.log');
   const write = (o) => fs.appendFileSync(logFile, JSON.stringify(o) + '\n');
   let token = '';
-  run({ env, log: write, onToken: (t) => { token = t; } }).then(() => process.exit(0), (err) => {
-    write({ at: new Date().toISOString(), error: redact(err && err.message, [token, env.PBX_RELAY_SECRET]).slice(0, 200) });
+  let last = null;
+  // stopped from outside (the PC shuts down, the task is ended) or about to reach the task's limit: one line saying where
+  // it got to, written synchronously, then out. Intake already holds everything up to the last post.
+  const stop = (why) => { try { write({ at: new Date().toISOString(), stopped: why, ...(last || {}) }); } catch { /* nothing more to do */ } process.exit(1); };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => stop(sig));
+  setTimeout(() => stop('time limit'), HARD_STOP_MS).unref();
+  run({ env, log: write, onToken: (t) => { token = t; }, onProgress: (p) => { last = p; } }).then(() => process.exit(0), (err) => {
+    write({ at: new Date().toISOString(), error: redact(err && err.message, [token, env.PBX_RELAY_SECRET]).slice(0, 200), ...(last || {}) });
     process.exit(1);
   });
   }

@@ -163,3 +163,30 @@ test('the token handout: one answer per 10 minutes, claimed by one write; the ro
   assert.ok(!JSON.stringify(row).includes('tok-secret-value'));
   assert.equal((await relayTokenHandout(db, { now: NOW, env: {} })).status, 503);
 });
+
+// 18.12.2026: a run stopped half-way (the PC shut down) wrote nothing to relay.log. Now: a progress line every 25 posts,
+// every call has a time limit, and at the run's budget it sends what it read and stops cleanly with its line.
+import { PROGRESS_EVERY, RUN_BUDGET_MS } from '../tools/pc-relay/pbx-relay.mjs';
+test('the PC script: a progress line every 25 posts; at the budget it posts what it read and ends with its line', async () => {
+  const t0 = Date.parse('2026-10-25T00:00:00Z');
+  let clock = t0 + 60 * 86400000;           // "now" is 60 days later: a long back-fill
+  const startedAt = clock;
+  const posted = [];
+  const fake = async (url, opts = {}) => {
+    const u = new URL(url);
+    if (u.pathname === '/api/inbound/pbx-relay/token') return { ok: true, json: async () => ({ token: 't' }) };
+    if (u.hostname === 'novikontas.tg.lv') { clock += 1000; return { ok: true, json: async () => [] }; }   // each list read takes 1 s
+    if (opts.method === 'GET') return { ok: true, json: async () => ({ from: new Date(t0).toISOString() }) };
+    const b = JSON.parse(opts.body); posted.push(b); return { ok: true, json: async () => ({ ok: true, fetched: 0, kept: 0 }) };
+  };
+  const lines = [];
+  const out = await run({ env: { PBX_RELAY_SECRET: 's', INTAKE_URL: 'https://intake.example' }, now: () => clock, fetchImpl: fake, log: (l) => lines.push(l) });
+  const progress = lines.filter((l) => l.progress);
+  assert.equal(progress.length, Math.floor(posted.length / PROGRESS_EVERY));
+  assert.ok(progress.length >= 2);
+  assert.equal(out.caughtUp, false, 'out of time before the end');
+  assert.ok(clock - startedAt <= RUN_BUDGET_MS + 2000, 'stops within one list read of the budget');
+  const lastPost = posted[posted.length - 1];
+  assert.equal(out.reached, lastPost.to, 'the line says exactly where the last post ended');
+  assert.ok(Date.parse(lastPost.to) - Date.parse(lastPost.from) < 2 * 3600000, 'the last post is cut short at the budget, not lost');
+});
