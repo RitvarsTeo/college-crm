@@ -1131,10 +1131,11 @@
     "_divisions": "17.12.2026 his pick 'Calls in TC menu': calls of the other divisions are kept apart (src/divisioncalls.js, table division_calls), never in the Academy. A queue here decides alone; a main-line queue decides by the extension it rings (a college extension = Academy, one listed here = that division, none = the main line's division). A queue in neither list (Q-NOVIKONTAS_LT) is kept out.",
     "_listNames": "18.12.2026, read from one day of the call list: the pull and the relay name queues by display name (NOVIKONTAS, NOVIKONTAS ENERGY LV, NOVIKONTAS ENERGY LT), the push by code (1001*Q-NOVIKONTAS, 1001*Q-NOV_ENER_LV). Both are listed. NOVIKONTAS ENERGY LT and 1001*Q-NOVIKONTAS_LT stay out until he says.",
     "divisionQueues": { "1001*Q-NOVIKONTAS": "tc", "NOVIKONTAS": "tc", "1001*Q-NOV_ENER_LV": "energy", "NOVIKONTAS ENERGY LV": "energy" },
-    "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc" },
+    "_answeredBy": "HIS PICK 19.12.2026 'Energy (Recommended)': a main-line call answered on an Energy extension (412 Energy LV, 413 Energy LV 2) is Energy - who answered decides, not the line. An answered event or a call-list row re-tags the call.",
+    "divisionExtensions": { "400": "tc", "411": "tc", "467": "tc", "412": "energy", "413": "energy" },
     "_divisionBackfill": "18.12.2026 his yes: the TC and Energy calls from 25.10 are read once through the office PC relay (src/sync.js claimBackfill); Academy calls in that range are skipped. Claimed once in sync_state pbx_backfill; changing this date later does nothing.",
     "divisionBackfillFrom": "2026-10-25T00:00:00Z",
-    "divisionBackfillRun": 2
+    "divisionBackfillRun": 3
   },
   "phoneMenu": {
     "1": {

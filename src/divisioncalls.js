@@ -27,6 +27,8 @@ export function divisionFor({ queue = null, extension = null } = {}) {
 export const divisionOfListed = (call) => divisionFor({ queue: call && call.queue, extension: call && call.destination_num });
 
 // Upsert one call. The earliest start wins; answered once = answered; the longest talk; the answered extension wins.
+// The division (his pick 19.12.2026, "by who answered"): an answered event or a call-list row (the pull is the full record)
+// sets it again, so a call that rang a TC extension first and was answered on an Energy one is Energy.
 export async function storeDivisionCall(db, c) {
   const division = ok(c.division);
   if (!division || !c.callId || !c.calledAt) return false;
@@ -34,6 +36,7 @@ export async function storeDivisionCall(db, c) {
   await db.prepare(`INSERT INTO division_calls (call_id, division, queue, extension, line, caller_num, called_at, answered, talk_sec, ended_at, source, updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT (call_id) DO UPDATE SET
+      division = CASE WHEN excluded.answered = 1 OR excluded.source = 'pull' THEN excluded.division ELSE division_calls.division END,
       queue = COALESCE(division_calls.queue, excluded.queue),
       extension = CASE WHEN excluded.answered = 1 THEN COALESCE(excluded.extension, division_calls.extension) ELSE COALESCE(division_calls.extension, excluded.extension) END,
       line = CASE WHEN excluded.answered = 1 THEN COALESCE(excluded.line, division_calls.line) ELSE COALESCE(division_calls.line, excluded.line) END,

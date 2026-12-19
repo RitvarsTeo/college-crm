@@ -147,3 +147,26 @@ test('a new back-fill run (config divisionBackfillRun) claims its own row once; 
   assert.ok(await db.prepare("SELECT 1 FROM sync_state WHERE name = 'pbx_backfill_2'").get());
   assert.match((await db.prepare("SELECT detail FROM sync_state WHERE name = 'pbx_backfill'").get()).detail, /"tc":64/);
 });
+
+// HIS PICK 19.12.2026 "Energy (Recommended)": who answered decides. A main-line call answered on 412 / 413 is Energy.
+test('answered on an Energy extension = Energy: on the push (rang TC first, answered on 412) and on the call list (re-tags a stored row)', async () => {
+  const db = await openDb(':memory:');
+  await send(db, ev('join_queue', 'g.1', { queue: '1001*Q-NOVIKONTAS' }));
+  await send(db, ring('g.1', '400', 'Sertifikacija'));
+  assert.equal((await div(db, 'g.1')).division, 'tc');
+  await send(db, answer('g.1', '412', 'Energy LV'));
+  assert.equal((await div(db, 'g.1')).division, 'energy', 'who answered wins over the first extension rung');
+  await send(db, hang('g.1', '412', 'Energy LV'));
+  assert.equal((await div(db, 'g.1')).division, 'energy', 'a later unanswered event never turns it back');
+  // a row stored as TC under the old map is re-tagged when the call list brings it again
+  await db.prepare(`INSERT INTO division_calls (call_id, division, queue, extension, called_at, answered, source, updated_at)
+    VALUES ('g.2', 'tc', 'NOVIKONTAS', '413', '2026-11-01T09:00:00Z', 1, 'pull', '2026-12-18T14:00:00Z')`).run();
+  const r = await quiet(() => relayCalls(db, { from: '2026-11-01T08:00:00Z', to: '2026-11-01T10:00:00Z', now: NOW, env: { CHANNEL_MODE_PHONE: 'live' }, backfillRun: 99, calls: [
+    { uniqueid: 'g.2', created_at: '2026-11-01 09:00:00', destination: 'incoming', queue: 'NOVIKONTAS', caller_num: '+37061234567', state: 'ANSWER',
+      operator_name: 'x', destination_name: 'Energy LV 2', destination_num: '413', duration: '90', duration_talk: '70' },
+  ] }));
+  assert.deepEqual(r.division, { energy: 1 });
+  assert.equal((await div(db, 'g.2')).division, 'energy');
+  assert.equal(divisionFor({ queue: 'NOVIKONTAS', extension: '412' }), 'energy');
+  assert.equal(divisionFor({ queue: 'NOVIKONTAS', extension: '400' }), 'tc');
+});
