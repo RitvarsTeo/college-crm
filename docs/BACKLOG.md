@@ -50,7 +50,7 @@ HIS WORD 17.12.2026: "release all when calls fix is ready". One train on product
 | Every automatic close is one History line by Intake with Undo | BUILT |
 | HIS PICK 17.12 phone alarm: no pushed call event for 2 hours of working time (Mon-Fri 08-17 Riga, Latvian public holidays aside) = a warning on Home and Calls and one email to the admins the same day, once per silence | BUILT |
 | HIS PICK 17.12 the pull (the safety net) keeps its own down state, shown on Calls; a pushed event never ends it (replaces patch 162). When the pull works again it reads back to where it last worked (up to 60 days, so from 13.11), calls it finds there go to History only | BUILT |
-| HIS PICK F6 "read their mail + phone": the student office mailbox and phone close the current students' steps by themselves. First: which mailbox and line the Student Coordinator uses and what access is needed from whom | SAID |
+| HIS PICK F6 "read their mail + phone": the student office mailbox and phone close the current students' steps by themselves. HIS FACT 19.12 "we connect edu": the mailbox is edu@ (connected, read every 15 min), the phone is line 2 / ext 206. Checked 19.12: the three closers run for every stage, current students included: an edu@ reply closes Answer the question; an answered call on line 2 closes Answer the question and Call back; our call of 60 s or more closes the call steps (F5) | LIVE (existing closers, 19.12) |
 
 ## 17.12.2026 - Training Centre follow-ups are real (HIS RULE + HIS PICKS)
 
