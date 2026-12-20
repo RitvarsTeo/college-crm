@@ -1,0 +1,325 @@
+{
+ "source": "TC Outreach hand check 19.12.2026 (research/scope_1912.json + intake_match*.json): Training Centre companies found active in N3 by hand (a seafarer since 19.12.2025). Used only to accept a look-alike or hold a company for a check; never a date.",
+ "active": [
+  {
+   "tcId": 28,
+   "name": "Aerones"
+  },
+  {
+   "tcId": 84,
+   "name": "Anthony Veder"
+  },
+  {
+   "tcId": 104,
+   "name": "Astor"
+  },
+  {
+   "tcId": 113,
+   "name": "Atlas Service Group Latvia"
+  },
+  {
+   "tcId": 168,
+   "name": "BGI"
+  },
+  {
+   "tcId": 188,
+   "name": "V.Group"
+  },
+  {
+   "tcId": 250,
+   "name": "BW Maritime"
+  },
+  {
+   "tcId": 254,
+   "name": "Cadeler"
+  },
+  {
+   "tcId": 262,
+   "name": "Cassiopeia Shipmanagement"
+  },
+  {
+   "tcId": 274,
+   "name": "Clearwater"
+  },
+  {
+   "tcId": 298,
+   "name": "Crewplanet"
+  },
+  {
+   "tcId": 307,
+   "name": "CSM"
+  },
+  {
+   "tcId": 307,
+   "name": "CSM Cyprus"
+  },
+  {
+   "tcId": 308,
+   "name": "CSM Baltija"
+  },
+  {
+   "tcId": 323,
+   "name": "Deeside"
+  },
+  {
+   "tcId": 328,
+   "name": "DEME"
+  },
+  {
+   "tcId": 339,
+   "name": "Deutsche Windtechnik"
+  },
+  {
+   "tcId": 343,
+   "name": "DFDS"
+  },
+  {
+   "tcId": 366,
+   "name": "Dredging International NV"
+  },
+  {
+   "tcId": 375,
+   "name": "Duna"
+  },
+  {
+   "tcId": 395,
+   "name": "Elburg"
+  },
+  {
+   "tcId": 436,
+   "name": "Essberger"
+  },
+  {
+   "tcId": 450,
+   "name": "Exmar"
+  },
+  {
+   "tcId": 456,
+   "name": "Fairwind"
+  },
+  {
+   "tcId": 472,
+   "name": "Finnlines"
+  },
+  {
+   "tcId": 491,
+   "name": "Fred Olsen"
+  },
+  {
+   "tcId": 500,
+   "name": "Fugro"
+  },
+  {
+   "tcId": 538,
+   "name": "Global Wind Service"
+  },
+  {
+   "tcId": 564,
+   "name": "Gridinta"
+  },
+  {
+   "tcId": 576,
+   "name": "Hafnia"
+  },
+  {
+   "tcId": 581,
+   "name": "Hanza-Norbulk"
+  },
+  {
+   "tcId": 639,
+   "name": "Interorient"
+  },
+  {
+   "tcId": 647,
+   "name": "IPS"
+  },
+  {
+   "tcId": 696,
+   "name": "Knutsen"
+  },
+  {
+   "tcId": 716,
+   "name": "LAPA Ltd"
+  },
+  {
+   "tcId": 753,
+   "name": "LSC"
+  },
+  {
+   "tcId": 755,
+   "name": "Boskalis"
+  },
+  {
+   "tcId": 795,
+   "name": "Marlow"
+  },
+  {
+   "tcId": 796,
+   "name": "Marlow Offshore NL B.V,"
+  },
+  {
+   "tcId": 857,
+   "name": "Montec"
+  },
+  {
+   "tcId": 859,
+   "name": "MRM Holdings"
+  },
+  {
+   "tcId": 869,
+   "name": "Muehlhan Wind Service A/S"
+  },
+  {
+   "tcId": 914,
+   "name": "Northern Offshore Group"
+  },
+  {
+   "tcId": 933,
+   "name": "Oceanwide"
+  },
+  {
+   "tcId": 960,
+   "name": "ORCA"
+  },
+  {
+   "tcId": 971,
+   "name": "OSM Thome"
+  },
+  {
+   "tcId": 981,
+   "name": "Pasat"
+  },
+  {
+   "tcId": 988,
+   "name": "Dohle Shipmngt Phils. Corp."
+  },
+  {
+   "tcId": 996,
+   "name": "PKL Flote"
+  },
+  {
+   "tcId": 996,
+   "name": "AS PKL Flote"
+  },
+  {
+   "tcId": 1017,
+   "name": "Prime"
+  },
+  {
+   "tcId": 1047,
+   "name": "Reederei Nord Shipmanagement Ltd."
+  },
+  {
+   "tcId": 1068,
+   "name": "RINA"
+  },
+  {
+   "tcId": 1126,
+   "name": "Sea Chefs Cruises"
+  },
+  {
+   "tcId": 1138,
+   "name": "Seapeak Maritime Limited as manager for owners"
+  },
+  {
+   "tcId": 1185,
+   "name": "SIA IRBIS"
+  },
+  {
+   "tcId": 1191,
+   "name": "Mandarin Marine"
+  },
+  {
+   "tcId": 1214,
+   "name": "Siemens Gamesa"
+  },
+  {
+   "tcId": 1236,
+   "name": "SMOI Crewing & technical"
+  },
+  {
+   "tcId": 1239,
+   "name": "Socatra"
+  },
+  {
+   "tcId": 1241,
+   "name": "Solvang"
+  },
+  {
+   "tcId": 1261,
+   "name": "Stena Line"
+  },
+  {
+   "tcId": 1278,
+   "name": "Swire Energy Services PL"
+  },
+  {
+   "tcId": 1289,
+   "name": "Tallink"
+  },
+  {
+   "tcId": 1293,
+   "name": "Tarbit"
+  },
+  {
+   "tcId": 1297,
+   "name": "TB Marine"
+  },
+  {
+   "tcId": 1314,
+   "name": "Thun Tanker"
+  },
+  {
+   "tcId": 1327,
+   "name": "TORM"
+  },
+  {
+   "tcId": 1342,
+   "name": "TS Shipping OU"
+  },
+  {
+   "tcId": 1351,
+   "name": "Tarntank Ship Management"
+  },
+  {
+   "tcId": 1401,
+   "name": "Van Oord"
+  },
+  {
+   "tcId": 1428,
+   "name": "Vestas"
+  },
+  {
+   "tcId": 1449,
+   "name": "Vroon"
+  },
+  {
+   "tcId": 1469,
+   "name": "Windcat"
+  },
+  {
+   "tcId": 1489,
+   "name": "Zeaborn"
+  },
+  {
+   "tcId": 1649,
+   "name": "Matrix Ship Management Latvia"
+  },
+  {
+   "tcId": 1811,
+   "name": "Mideast"
+  },
+  {
+   "tcId": 1813,
+   "name": "Bahri Ship Management"
+  },
+  {
+   "tcId": 1877,
+   "name": "Döhle"
+  },
+  {
+   "tcId": 2091,
+   "name": "SIA Riga Towage"
+  }
+ ]
+}

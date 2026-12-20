@@ -1194,6 +1194,20 @@ CREATE TABLE IF NOT EXISTS division_call_marks (
   called_back_at TEXT NOT NULL,
   called_back_by TEXT NOT NULL
 );
+-- TRAINING CENTRE COMPANY <-> N3 COMPANY (his rule 19.12.2026, win-back = no seafarer in the last 12 months; src/tcn3.js).
+-- how: exact | normalised (the matcher, one Training Centre company with that name) | hand (the outreach hand check) |
+-- person (a person said "Same company") | review (a look-alike waiting for a person) | not (a person said "Not this").
+-- No foreign key to N3 (another schema, synced by N3's own team).
+CREATE TABLE IF NOT EXISTS tc_company_n3_links (
+  n3_company_id TEXT NOT NULL,
+  tc_company_id INTEGER NOT NULL,
+  n3_name TEXT,
+  how TEXT NOT NULL CHECK (how IN ('exact', 'normalised', 'hand', 'person', 'review', 'not')),
+  by_name TEXT,
+  at TEXT NOT NULL,
+  PRIMARY KEY (n3_company_id, tc_company_id)
+);
+CREATE INDEX IF NOT EXISTS tc_company_n3_links_tc ON tc_company_n3_links (tc_company_id);
 CREATE TABLE IF NOT EXISTS pbx_extensions (
   extension TEXT PRIMARY KEY,
   person_name TEXT,

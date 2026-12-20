@@ -3,20 +3,34 @@
 // private people here). Picture: _pictures/tc_client_work_2026-12-17/index.html.
 //
 // Two groups, read from what Intake already holds, never typed by hand:
-//   winback = trained with us (attendees > 0), the last course 2 to 5 years ago (2026: 2021-2024), and a contact with an email
-//   new     = never trained, already contacted (status contacted / to_contact / met / focus), and a contact with an email
+// HIS RULE 19.12.2026: "existing client we dont need them here. we talk about new clients and win-backs! win backs are those who
+// havent sent any seafarer in the last 12 months." Whether and when a company sent a seafarer comes from N3 (src/tcn3.js: the
+// stored tc_company_n3_links and one grouped read of n3.registrations); the 12 months roll (today minus 12 months).
+//   existing = a linked N3 company has a seafarer starting since the cut-off (future bookings too): in neither list, counted
+//   held     = a look-alike N3 company that sent someone since the cut-off waits for a person's check: in neither list, listed
+//   winback  = trained with us (N3, or tc_company_courses attendees > 0), nothing since the cut-off, a contact with an email
+//   new      = never trained, already contacted (status contacted / to_contact / met / focus), and a contact with an email
 // Each company's step comes from what happened, never from a click: a letter of this send-out out (tc_sendout_letters, written
 // by the send when it is wired; nothing sends from this file), then a reply from that company's contact (tc_mail in), then a
 // meeting logged on the company (tc_activities digital_meeting / physical_meeting) after the first letter.
 //
 // WHAT THIS FILE NEVER DOES: send. The letter is a preview only; the send is wired later and only on the owner's "sūti".
 
+import { lastSentByTcCompany, n3LastSent } from './tcn3.js';
+
 export const STEPS = [['send', 'To send'], ['l1', 'Letter 1 sent'], ['l2', 'Letter 2 sent'], ['replied', 'They replied'], ['meeting', 'Meeting']];
 
 export const SEGMENTS = {
-  winback: { label: 'Win-back', rule: (y) => `last course ${y - 5}-${y - 2}, a contact with email` },
+  winback: { label: 'Win-back', rule: (cut) => `trained with us, no seafarer since ${dmy(cut)}, a contact with email` },
   new: { label: 'New clients', rule: () => 'contacted, never trained, a contact with email' },
 };
+const dmy = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+/** Today minus 12 months, as YYYY-MM-DD (29.02 rolls to 01.03). */
+export function cutOff(today) {
+  const d = new Date(String(today || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z');
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+}
 const CONTACTED = ['contacted', 'to_contact', 'met', 'focus'];
 
 // The letters: the owner's soft door-openers (TC Outreach 2026-12-16 letters_draft.md, agreed 11.12.2026). {..} that Intake
@@ -36,11 +50,13 @@ export const LETTERS = {
     'Best regards,\nRitvars Vilciņš\nNovikontas Training Centre'] },
 };
 
-const yearOf = (today) => Number(String(today || new Date().toISOString()).slice(0, 4));
 const cleanCountry = (c) => (String(c || '').trim().toLowerCase() === 'total' ? '' : String(c || '').trim());
 
 /** Every company in either group, with its first named contact that has an email (else its first one with an email). One read. */
-async function candidates(db, Y) {
+async function candidates(db, cut) {
+  const n3Last = await n3LastSent(db);   // the one grouped N3 read
+  if (!n3Last) return null;
+  const sent = await lastSentByTcCompany(db, n3Last);   // N3 cannot be read here: no lists rather than a guess
   const rows = await db.prepare(`SELECT c.id, c.name, c.country, c.status, l.y AS last, l.n AS trained, k.id AS contact_id, k.name AS person,
       k.position, k.email
     FROM tc_companies c
@@ -50,14 +66,31 @@ async function candidates(db, Y) {
     LEFT JOIN (SELECT company_id, MAX(year) AS y, SUM(attendees) AS n FROM tc_company_courses WHERE attendees > 0 GROUP BY company_id) l
       ON l.company_id = c.id
     WHERE c.archived_at IS NULL AND c.hidden_at IS NULL`).all();
-  const out = { winback: [], new: [] };
-  for (const r of rows) {
-    const last = r.last == null ? null : Number(r.last);
-    const row = { id: Number(r.id), name: r.name, country: cleanCountry(r.country), person: r.person || '', position: r.position || '',
-      contactId: Number(r.contact_id), email: String(r.email || '').trim().toLowerCase(), last, trained: Number(r.trained || 0) };
-    if (last != null && last >= Y - 5 && last <= Y - 2) out.winback.push(row);
-    else if (last == null && CONTACTED.includes(String(r.status || ''))) out.new.push(row);
+  // look-alikes waiting for a person: held when that N3 company sent someone since the cut-off
+  const looks = await db.prepare("SELECT n3_company_id, tc_company_id, n3_name FROM tc_company_n3_links WHERE how = 'review'").all();
+  const held = new Map();
+  for (const l of looks) {
+    const d = n3Last.get(String(l.n3_company_id)) || '';
+    if (d < cut) continue;
+    const id = Number(l.tc_company_id);
+    if (!held.has(id)) held.set(id, []);
+    held.get(id).push({ n3Id: String(l.n3_company_id), n3Name: l.n3_name || '', last: d });
   }
+  const out = { winback: [], new: [], existing: 0, held: [], unmatched: 0 };
+  for (const r of rows) {
+    const id = Number(r.id), n3 = sent.get(id) || null;
+    if (n3 && n3 >= cut) { out.existing++; continue; }
+    if (held.has(id)) { out.held.push({ id, name: r.name, looks: held.get(id) }); continue; }
+    const courseYear = r.last == null ? null : Number(r.last);
+    const last = n3 ? Math.max(Number(n3.slice(0, 4)), courseYear || 0) : courseYear;
+    const row = { id, name: r.name, country: cleanCountry(r.country), person: r.person || '', position: r.position || '',
+      contactId: Number(r.contact_id), email: String(r.email || '').trim().toLowerCase(), last, lastSent: n3, trained: Number(r.trained || 0) };
+    if (last != null) out.winback.push(row);
+    else if (CONTACTED.includes(String(r.status || ''))) out.new.push(row);
+    else continue;
+    if (!n3) out.unmatched++;
+  }
+  out.held.sort((a, b) => a.name.localeCompare(b.name));
   out.winback.sort((a, b) => b.trained - a.trained || a.name.localeCompare(b.name));
   out.new.sort((a, b) => a.name.localeCompare(b.name));
   return out;
@@ -98,28 +131,31 @@ async function stepsOf(db, seg, list) {
 
 /** Both cards with their step counts, and the chosen card's companies (with their step). */
 export async function clientWork(db, { seg = 'winback', size = 50, today } = {}) {
-  const Y = yearOf(today);
+  const cut = cutOff(today);
   const key = SEGMENTS[seg] ? seg : 'winback';
-  const all = await candidates(db, Y);
+  const all = await candidates(db, cut);
+  if (!all) return { seg: key, steps: STEPS, cards: [], total: 0, rows: [], cut, n3: false };
   const cards = [];
   let rows = [];
   for (const [k, s] of Object.entries(SEGMENTS)) {
     const step = await stepsOf(db, k, all[k]);
     const counts = Object.fromEntries(STEPS.map(([id]) => [id, 0]));
     for (const r of all[k]) counts[step.get(r.id) || 'send']++;
-    cards.push({ key: k, label: s.label, rule: s.rule(Y), total: all[k].length, steps: counts });
+    cards.push({ key: k, label: s.label, rule: s.rule(cut), total: all[k].length, steps: counts });
     if (k === key) rows = all[k].map((r) => ({ id: r.id, name: r.name, country: r.country, person: r.person, position: r.position,
       last: r.last, trained: r.trained, step: step.get(r.id) || 'send' }));
   }
   const n = Math.max(1, Math.min(500, Number(size) || 50));
-  return { seg: key, steps: STEPS, cards, total: rows.length, rows: rows.slice(0, n) };
+  return { seg: key, steps: STEPS, cards, total: rows.length, rows: rows.slice(0, n), cut, n3: true,
+    existing: all.existing, unmatched: all.unmatched, held: all.held };
 }
 
 /** The letter this company would get, filled with what Intake knows. A preview: nothing is sent. */
 export async function letterFor(db, { seg, id, today } = {}) {
   const key = SEGMENTS[seg] ? seg : null;
   if (!key) return { error: 'Which group?' };
-  const all = await candidates(db, yearOf(today));
+  const all = await candidates(db, cutOff(today));
+  if (!all) return { error: 'N3 cannot be read just now.' };
   const r = all[key].find((x) => x.id === Number(id));
   if (!r) return { error: 'This company is not in this group.' };
   const first = String(r.person || '').trim().split(/\s+/)[0] || '[first name]';

@@ -3961,7 +3961,9 @@ svg .m-flag-mark{transform-origin:0 100%}
 dialog.tc-work-letter{border:0;border-radius:14px;padding:18px 22px;max-width:620px;width:calc(100vw - 32px);background:var(--surface);color:var(--ink)}
 dialog.tc-work-letter::backdrop{background:rgba(10,36,99,.28)}
 .tc-work-letter .c-dialog-acts{display:flex;justify-content:flex-end;margin-top:12px}.tc-work-letter mark{background:rgba(255,196,0,.35);color:inherit}
-@media (max-width:760px){.tc-work-row{grid-template-columns:1fr auto}.tc-work-row>span{display:none}}
+.tc-work-out{margin:12px 2px 4px;color:var(--t2);font-size:14px}.tc-work-out a{color:var(--kit-mark);text-decoration:none}
+.tc-work-row.tc-work-look{grid-template-columns:1fr 2.4fr}.tc-work-looks{display:flex;flex-direction:column;gap:8px}.tc-work-looks>span{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto auto;align-items:center;gap:8px}.tc-work-looks small{color:var(--t3)}.tc-work-looks button{white-space:nowrap}
+@media (max-width:760px){.tc-work-row{grid-template-columns:1fr auto}.tc-work-row:not(.tc-work-look)>span{display:none}.tc-work-row.tc-work-look{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -13420,7 +13422,15 @@ let T_WORK = { seg: 'winback', shown: 50 };
 async function viewTcWork(arg) {
   if (arg === 'winback' || arg === 'new') T_WORK = { seg: arg, shown: 50 };
   const W = await api('/api/tc/client-work?seg=' + encodeURIComponent(T_WORK.seg) + '&size=' + T_WORK.shown);
+  if (!W.n3) { $('#view').innerHTML = `<div class="kpage kb tc-work"><p class="c-crumb">${tcDivName()} · Client work</p>
+    <h2 class="tc-work-h">Send-outs</h2><div class="c-empty">N3 cannot be read just now, so the lists wait. Try again in a minute.</div></div>`; return; }
   const name = Object.fromEntries(W.steps);
+  const since = W.cut.slice(8, 10) + '.' + W.cut.slice(5, 7) + '.' + W.cut.slice(0, 4);
+  // his rule 19.12.2026: existing clients are left out; a look-alike N3 name waits for a person's check
+  const look = (h) => `<div class="tc-work-row tc-work-look"><a href="#/tc/company/${Number(h.id)}"><b>${esc(h.name)}</b><small>Intake</small></a>
+      <span class="tc-work-looks">${h.looks.map((l) => `<span><b>${esc(l.n3Name)}</b><small>N3 · last seafarer ${esc(l.last.slice(8, 10) + '.' + l.last.slice(5, 7) + '.' + l.last.slice(0, 4))}</small>
+        <button class="btn sm" onclick="tcWorkSame(${esc(JSON.stringify(String(l.n3Id)))}, ${Number(h.id)}, true)">Same company</button>
+        <button class="btn sm ghost" onclick="tcWorkSame(${esc(JSON.stringify(String(l.n3Id)))}, ${Number(h.id)}, false)">Not this</button></span>`).join('')}</span></div>`;
   const card = (c) => `<a class="c-sheet tc-work-card${c.key === W.seg ? ' on' : ''}" href="#/tc/work/${esc(c.key)}">
       <span class="tc-work-top"><b>${esc(c.label)}</b><span class="tc-work-n">${tcN(c.total)}</span></span><small>${esc(c.rule)}</small>
       <span class="tc-work-steps">${W.steps.map(([k, l]) => `<span class="tc-work-chip">${esc(l)} ${tcN(c.steps[k] || 0)}</span>`).join('')}</span></a>`;
@@ -13434,10 +13444,18 @@ async function viewTcWork(arg) {
     <p class="c-crumb">${tcDivName()} · Client work</p>
     <h2 class="tc-work-h">Send-outs</h2>
     <div class="tc-work-cards">${W.cards.map(card).join('')}</div>
+    <p class="tc-work-out">Existing clients left out: <b>${tcN(W.existing)}</b> (a seafarer with us since ${esc(since)})${W.held.length
+      ? ` · <a href="#" onclick="T_WORK.look = !T_WORK.look; viewTcWork(); return false">To check: <b>${tcN(W.held.length)}</b></a>` : ''}</p>
+    ${T_WORK.look && W.held.length ? `<section class="c-sheet tc-mine-card"><div class="tcgo-bh"><h2>To check · ${tcN(W.held.length)}</h2></div>
+      ${W.held.map(look).join('')}</section>` : ''}
     <section class="c-sheet tc-mine-card"><div class="tcgo-bh"><h2>${esc(cur.label)} · ${tcN(W.total)}</h2></div>
       ${W.rows.map(row).join('') || '<div class="c-empty">No company in this group.</div>'}
       ${W.total > W.rows.length ? `<button class="btn ghost tc-work-more" onclick="T_WORK.shown += 50; viewTcWork()">Show 50 more of ${tcN(W.total - W.rows.length)}</button>` : ''}
     </section></div>`;
+}
+async function tcWorkSame(n3Id, tcId, same) {
+  await post('/api/tc/n3-links/decide', { n3Id: String(n3Id), tcId: Number(tcId), same: same === true });
+  viewTcWork();
 }
 async function tcWorkLetter(seg, id) {
   const L = await api('/api/tc/client-work/letter?seg=' + encodeURIComponent(seg) + '&id=' + Number(id));

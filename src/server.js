@@ -72,6 +72,7 @@ import * as areas from './areas.js';
 import { clipOfPath, listClips, saveClip, BadClip, MAX_B64, MAX_VTT, clipInfo, clipVtt, clipBytes, pieceRange } from './helpvideos.js';
 import * as tc from './tc.js';
 import { divisionCallStats, markCalledBack } from './tccalls.js';
+import { decidePair } from './tcn3.js';
 import * as godemo from './godemo.js';
 import * as tcgomail from './tcgomail.js';
 import * as tctickets from './tctickets.js';
@@ -4588,6 +4589,13 @@ const handleRequest = async (req, res) => {
     // their step counts, the chosen group's companies, and one company's letter as a preview. GET only: nothing is sent from here.
     if (p === '/api/tc/client-work' && req.method === 'GET') {
       return json(res, 200, await tcclientwork.clientWork(db, { seg: url.searchParams.get('seg') || 'winback', size: Number(url.searchParams.get('size') || 50) }));
+    }
+    // A person's answer on an N3 look-alike (his rule 19.12.2026; src/tcn3.js decidePair): "Same company" links it, "Not this" never again
+    if (p === '/api/tc/n3-links/decide' && req.method === 'POST') {
+      const b = await body(req);
+      const r = await decidePair(db, { n3Id: b.n3Id, tcId: b.tcId, same: b.same === true, by: await actorOf(req, b) });
+      if (r.error) return json(res, r.error === 'not found' ? 404 : 400, r);
+      return json(res, 200, r);
     }
     if (p === '/api/tc/client-work/letter' && req.method === 'GET') {
       const L = await tcclientwork.letterFor(db, { seg: url.searchParams.get('seg'), id: Number(url.searchParams.get('id')) });
