@@ -139,7 +139,8 @@ export function looksLikeJunk(text, cfg = CFG.intakeFilter) {
 // lead that never typed the programme into a message still reads as a lead with its
 // interest preselected. Read with the same words as a message, or by its code. A value
 // that names none of our programmes suggests nothing: it is never guessed into one.
-export function extractFrom({ channel, text, provided = {}, answeredProgramme = null }) {
+// phoneText (21.12.2026): where a phone may be read, when it is not the whole text (an email: src/emailtext.js ownWrittenText)
+export function extractFrom({ channel, text, provided = {}, answeredProgramme = null, phoneText = null }) {
   const sig = signalsIn(text);
   if (!sig.programmeValue && answeredProgramme) {
     const code = programmeFromAnswer(answeredProgramme);
@@ -163,7 +164,7 @@ export function extractFrom({ channel, text, provided = {}, answeredProgramme = 
     if (m) add('email', m[0], 'extracted');
   }
   if (!provided.phone) {
-    const m = t.match(PHONE_RE);
+    const m = (phoneText === null ? t : String(phoneText)).match(PHONE_RE);
     if (m) add('phone', m[0].replace(/[\s().-]/g, ''), 'extracted');
   }
 

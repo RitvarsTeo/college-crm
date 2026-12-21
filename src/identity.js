@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sharedNumbersState, SHARED_MIN } from './sharednumbers.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -120,10 +121,22 @@ export async function contactMatcher(db, contacts) {
   const { people, extra } = Array.isArray(contacts)
     ? await candidates(db, contacts)
     : { people: await db.prepare(`SELECT ${PEOPLE_COLS} FROM people`).all(), extra: await extraContacts(db) };
+  // SHARED NUMBERS (21.12.2026, src/sharednumbers.js): a number 3 or more people hold, counted over the people read here
+  // (every holder of an asked number is among them), or one the daily check found on 3 or more people or cards, is no
+  // evidence either: left out like our own numbers
+  const dailyShared = new Set(((await sharedNumbersState(db)) || { list: [] }).list.map((x) => x.tail));
+  const allPhonesOf = (r) => [r.phone, ...((extra.get(r.id) || {}).phones || [])].map(normPhone).filter((x) => x.length > 5);
+  const isShared = (ph) => {
+    const t = ph.slice(-PHONE_TAIL);
+    if (t.length < PHONE_TAIL) return false;
+    if (dailyShared.has(t)) return true;
+    return people.filter((r) => allPhonesOf(r).some((x) => x.endsWith(t))).length >= SHARED_MIN;
+  };
   return ({ email, phone, name } = {}, { exclude } = {}) => {
     // our own address is never evidence of who somebody is (19.10.2026): it is left out, as if no email was given
     const e = isOwnAddress(email) ? '' : normEmail(email);
-    const ph = isOwnPhone(phone) ? '' : normPhone(phone);
+    let ph = isOwnPhone(phone) ? '' : normPhone(phone);
+    if (ph && isShared(ph)) ph = '';
     const n = normName(name);
     if (!e && !ph && !n) return [];
     const emailsOf = (r) => [r.email, ...((extra.get(r.id) || {}).emails || [])].map(normEmail).filter(Boolean);

@@ -733,3 +733,11 @@ test('(j) the other divisions\' calls (division_calls, his pick 17.12.2026): a t
   assert.ok(names.includes('division_calls'));
   assert.doesNotMatch(SERVER, /division_calls/, 'a route that shows these calls comes with its own area gate and guard');
 });
+
+test('(e) shared numbers (21.12.2026): the daily check reaches admins only; a user never gets the numbers', async (t) => {
+  const s = await startWithAreas();
+  t.after(() => { s.child.kill(); });
+  const watch = async (who) => (await fetch(s.base + '/api/calls/watch', { headers: { accept: 'application/json', cookie: s.cookie(who) } })).json();
+  assert.equal('shared' in (await watch('academy')), false, 'an Academy user is not told');
+  assert.equal('shared' in (await watch('admin')), true, 'an admin is');
+});

@@ -20,9 +20,10 @@ import { SIS_HOLDS_SQL, SIS_DRAFT_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { REAL_PEOPLE } from './realpeople.js';
 import { rangesSql } from './yearscope.js';
 import { markFor, markedWhy, contactKeys, MARKS, phoneThread, emailKey } from './phonefilter.js';
-import { emailBodyFor, isEmailChannel, cleanEmailBody, emailShown } from './emailtext.js';
+import { emailBodyFor, isEmailChannel, cleanEmailBody, emailShown, ownWrittenText } from './emailtext.js';
 import { n3Names } from './n3dir.js';
 import { afterOurReply, afterTheirAnswer, linkThreadMail, afterForwardToAgent } from './mailauto.js';   // Academy email automation (24.11.2026)
+import { sharedForWrite } from './sharednumbers.js';
 
 // the email automation never stops mail from being stored: a failure there is logged and the mail is kept
 async function automation(what, fn) {
@@ -365,6 +366,7 @@ export async function receive(db, item) {
   if (item.email) provided.email = item.email;
   if (item.phone) provided.phone = item.phone;
   const read = extractFrom({ channel: item.channel, text: item.body, provided,
+    phoneText: isEmailChannel(item.channel) ? ownWrittenText(item.body || '') : null,
     answeredProgramme: item.answers && item.answers.form_programme });
 
   // Obvious junk is stored, so nothing disappears, but it never reaches the
@@ -1028,6 +1030,7 @@ export async function qualify(db, id, { qualification, personId, createPerson, b
   for (const f of fields) {
     if (f.field === 'email' && isOwnAddress(f.value)) continue;   // our own address never reaches a person (19.10.2026)
     if (f.field === 'phone' && isOwnPhone(f.value)) continue;     // nor our own number (21.12.2026)
+    if (f.field === 'phone' && await sharedForWrite(db, f.value, { personId: pid, inboundId: id })) continue;   // nor a shared one
     const provenance = f.provenance === 'extracted' && confirm.has(f.field) ? 'confirmed' : f.provenance;
     await db.prepare(`INSERT INTO field_values
       (person_id, inbound_id, field, value, provenance, recorded_at, recorded_by, confirmed_at, confirmed_by)
@@ -1161,6 +1164,7 @@ async function applyToPerson(db, personId, field, value, opts = {}) {
   if (!column) return;
   if (column === 'email' && isOwnAddress(value)) return;   // our own address is never a person's (19.10.2026)
   if (column === 'phone' && isOwnPhone(value)) return;     // nor our own number (21.12.2026)
+  if (column === 'phone' && await sharedForWrite(db, value, { personId })) return;   // nor a number 3 or more hold (src/sharednumbers.js)
   const cur = await db.prepare(`SELECT ${column} v FROM people WHERE id = ?`).get(personId);
   if (!cur) return;
   const empty = cur.v === null || cur.v === '';

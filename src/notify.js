@@ -22,6 +22,7 @@ import { REAL_PEOPLE } from './realpeople.js';
 import { SIS_DRAFT_SQL } from './lifecycle.js';
 import { IN_TOUCH_STEPS } from './intake.js';
 import { phoneWatch, adminAddresses, lastSignOfLife } from './phonewatch.js';
+import { sharedNumbersCheck } from './sharednumbers.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FULL_CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -241,18 +242,44 @@ export async function stillTrue(db, row) {
 // (5) THE PHONE IS SILENT (his pick 17.12.2026, src/phonewatch.js): no pushed call event for 2 hours of working time = one
 // email to the admins (not the Admissions list), once per silence (the key is the last event's time), the same day only
 // (maxAgeHours makes a late one stale). notify.on false = none.
+// the admins: config accounts, and the active sign-in users whose first name is an admin's (an admin with no config account
+// still gets it). HIS RULE 17.12.2026: an alarm goes to Ritvars only, never Aigars or Marina (the bars stay for admins).
+async function alarmTo(db) {
+  const admins = new Set((CONFIG_ADMINS || []).map((a) => String(a).toLowerCase()));
+  const users = (await db.prepare("SELECT email, display_name FROM crm_users WHERE active = 1").all())
+    .filter((u) => u.email && admins.has(String(u.display_name || '').trim().split(/\s+/)[0].toLowerCase())).map((u) => String(u.email).toLowerCase());
+  return [...new Set([...adminAddresses(), ...users])].filter((a) => /^ritvars\./.test(a)).join(', ');
+}
+
+// (6) SHARED NUMBERS (his rule 21.12.2026, src/sharednumbers.js): the daily self-check; each number newly found on 3 or more
+// people or cards queues ONE email, counts only, never the number (the number is on the Admin bar, behind sign-in).
+export async function queueSharedNumbers(db, { now = new Date(), cfg, env = process.env } = {}) {
+  const list = await sharedNumbersCheck(db, { now });
+  if (!list || !list.length || !settings(cfg).on) return 0;
+  const to = await alarmTo(db);
+  if (!to) return 0;
+  const href = (appOrigin(env) || DEFAULT_ORIGIN) + '/#/';
+  let n = 0;
+  for (const x of list) {
+    const line = `A phone number is on ${x.people} ${x.people === 1 ? 'person' : 'people'} and ${x.cards} Inbox ${x.cards === 1 ? 'card' : 'cards'}. Intake no longer uses it to tell who somebody is and never writes it onto a person. Whose is it? The number is on the Admin bar on Home.`;
+    const html = '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px">'
+      + '<p style="margin:0 0 18px">' + esc(line) + '</p>'
+      + '<a href="' + esc(href) + '" style="display:inline-block;background:#0a2463;color:#ffffff;text-decoration:none;'
+      + 'padding:10px 18px;border-radius:6px;font-weight:600">Open Intake</a></div>';
+    const r = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
+      VALUES (?,?,?,?,?,?,?,?,?,'queued',0) ON CONFLICT (dedupe_key) DO NOTHING`)
+      .run('sharedNumber:' + x.tail, 'sharedNumber', null, null, to, 'Intake · Shared number: whose is it?', html, line + '\n\nOpen Intake: ' + href, now.toISOString());
+    n += Number(r.changes) > 0 ? 1 : 0;
+  }
+  return n;
+}
+
 export async function queuePhoneSilent(db, { now = new Date(), cfg, env = process.env } = {}) {
   const s = settings(cfg);
   if (!s.on) return false;
   const w = await phoneWatch(db, { now });
   if (!w.push.silent) return false;
-  // the admins: config accounts, and the active sign-in users whose first name is an admin's (an admin with no config
-  // account still gets it)
-  const admins = new Set((CONFIG_ADMINS || []).map((a) => String(a).toLowerCase()));
-  const users = (await db.prepare("SELECT email, display_name FROM crm_users WHERE active = 1").all())
-    .filter((u) => u.email && admins.has(String(u.display_name || '').trim().split(/\s+/)[0].toLowerCase())).map((u) => String(u.email).toLowerCase());
-  // HIS RULE 17.12.2026: this alarm goes to Ritvars only, never Aigars or Marina (the bar on Home and Calls stays for admins)
-  const to = [...new Set([...adminAddresses(), ...users])].filter((a) => /^ritvars\./.test(a)).join(', ');
+  const to = await alarmTo(db);
   if (!to) return false;
   const since = shortTime(w.push.lastAt, now);
   const line = `Intake has had no call event from the phone system since ${since} (${Math.floor(w.push.workMinutes / 60)} h of working time). Calls since then are not in Intake. The phone system's own call list is ${w.pull.down ? 'not readable either' : 'readable'}.`;
@@ -317,6 +344,7 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
 export async function notifyTick(db, opts = {}) {
   const found = { message: await detectWaiting(db, opts), overdue: await detectOverdue(db, opts) };
   try { found.phoneSilent = await queuePhoneSilent(db, opts); } catch { found.phoneSilent = false; console.error('[notify] phone watch failed'); }
+  try { found.sharedNumbers = await queueSharedNumbers(db, opts); } catch { found.sharedNumbers = 0; console.error('[notify] shared numbers check failed'); }
   return { found, ...(await drain(db, opts)) };
 }
 

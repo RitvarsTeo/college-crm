@@ -4754,12 +4754,17 @@ async function cPhoneWatchMount(where) {
   const head = document.querySelector('#view .khead, #view .c-head');
   if (html && head && !document.querySelector('#view .c-pwatch')) head.insertAdjacentHTML('afterend', html);
 }
+const fmtSharedTail = (t) => String(t || '').replace(/^(\d{4})(\d{4})$/, '$1 $2');
 function cPhoneWatchBar(W, where) {
   const lines = [];
   if (W && W.push && W.push.silent) lines.push(`<p><b>No calls coming in from the phone system</b> since ${esc(fmtDateTime(W.push.lastAt))} (${Number(Math.floor(W.push.workMinutes / 60))} h of working time). Calls since then are not in Intake yet.</p>`);
   if (where === 'calls' && W && W.pull && W.pull.down) {
     const why = /CONNECT_TIMEOUT|timed out/i.test(W.pull.error || '') ? 'the connection times out' : 'it does not answer';
     lines.push(`<p><b>The phone system's call list</b> (the safety net that fills gaps) cannot be read since ${esc(fmtDate(W.pull.since))}: ${esc(why)}. When it can, Intake reads it again from that day.</p>`);
+  }
+  // SHARED NUMBERS (21.12.2026): admins only (the server sends it only to them), each number with its counts
+  if (where === 'home' && W && W.shared && W.shared.numbers > 0) {
+    lines.push(`<p><b>Shared number: whose is it?</b> ${W.shared.list.slice(0, 5).map((x) => `${esc(fmtSharedTail(x.tail))} is on ${Number(x.people)} ${x.people === 1 ? 'person' : 'people'} and ${Number(x.cards)} Inbox ${x.cards === 1 ? 'card' : 'cards'}`).join('; ')}. Intake does not use ${W.shared.numbers === 1 ? 'it' : 'them'} to tell who somebody is.</p>`);
   }
   if (where === 'calls' && W && W.pull && W.pull.relayFresh) lines.push(`<p><b>The phone system's call list</b> was read by the office computer at ${esc(fmtDateTime(W.pull.relayAt))}.</p>`);
   return lines.length ? `<div class="c-pwatch" role="status">${lines.join('')}</div>` : '';

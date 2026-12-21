@@ -206,6 +206,15 @@ export function cleanEmailBody(text, { subjectFirstLine = false, depth = 0 } = {
   return out;
 }
 
+// WHERE A SENDER'S PHONE MAY BE READ (his rule 21.12.2026, "MAKE A SAFEGUARD"): only the lines the person wrote, above
+// any sign-off or "-- " line and above the quoted history. A number in a signature (ours or theirs) or in a quoted message
+// is never taken as the sender's phone: our own lines had been read out of our quoted replies onto 62 people.
+export function ownWrittenText(text) {
+  const lines = cleanEmailBody(text, { subjectFirstLine: true }).split('\n');
+  const stop = lines.findIndex((l) => SIGN_OFF.test(l) || /^\s*--\s*$/.test(l));
+  return (stop >= 0 ? lines.slice(0, stop) : lines).join('\n').trim();
+}
+
 // What a reader shows: the cleaned text, else (cleaning left nothing) the first lines of the original.
 export function emailShown(text, opts = {}) {
   const clean = cleanEmailBody(text, opts);
