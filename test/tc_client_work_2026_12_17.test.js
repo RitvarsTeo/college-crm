@@ -15,7 +15,7 @@ async function seed() {
   const yr = (company, year, n) => db.prepare(`INSERT INTO tc_company_courses (company_id, year, attendees, recorded_at) VALUES (?,?,?,?)`).run(company, year, n, T);
   await co(1, 'Example Shipping', 'contacted'); await ct(1, '', 'office@example.test'); await ct(1, 'Anna Example', 'anna@example.test'); await yr(1, 2023, 40); await yr(1, 2022, 10);
   await co(2, 'Sample Marine', 'contacted'); await ct(2, 'Peter Sample', 'peter@example.test'); await yr(2, 2025, 5);   // trained last year: not win-back
-  await co(3, 'Demo Offshore', 'not_contacted'); await ct(3, 'Liga Demo', 'liga@example.test');                       // never contacted: not new
+  await co(3, 'Demo Offshore', 'not_contacted'); await ct(3, 'Liga Demo', 'liga@example.test');                       // never contacted, never trained: new (his pick 21.12, any status)
   await co(4, 'Test Crew', 'met'); await ct(4, 'Oskars Test', 'oskars@example.test');                                 // new client
   await co(5, 'Example Rig', 'contacted'); await ct(5, 'No Mail', '');                                              // no email: in no group
   await co(6, 'Old Example', 'contacted'); await ct(6, 'Marta Old', 'marta@example.test'); await yr(6, 2019, 3);       // too long ago
@@ -34,22 +34,23 @@ async function seed() {
   return db;
 }
 
-test('his rule 19.12: win-back = trained, no seafarer in 12 months (N3); new = contacted, never trained; existing and look-alikes in neither; email needed', async () => {
+test('his rule 19.12: win-back = trained, no seafarer in 12 months (N3); new = never trained, any status (his pick 21.12); existing and look-alikes in neither; email needed', async () => {
   const db = await seed();
   const W = await clientWork(db, { seg: 'winback', today: '2026-12-17' });
   assert.equal(W.cut, '2025-12-17', 'the 12 months roll from today');
-  assert.deepEqual(W.cards.map((c) => [c.key, c.total]), [['winback', 3], ['new', 1]]);
+  assert.deepEqual(W.cards.map((c) => [c.key, c.total]), [['winback', 3], ['new', 2]]);
   assert.equal(W.cards[0].rule, 'trained with us, no seafarer since 17.12.2025, a contact with email');
   assert.deepEqual(W.rows.map((r) => [r.name, r.last, r.trained, r.step]), [['Example Shipping', 2023, 50, 'send'], ['Old Example', 2019, 3, 'send'],
     ['Lapsed Tankers', 2025, 0, 'send']]);
   assert.equal(W.existing, 1, 'Sample Marine sent a seafarer in June 2026: an existing client, in neither list');
   assert.ok(!W.rows.some((r) => r.name === 'Sample Marine'));
   assert.deepEqual(W.held.map((h) => [h.name, h.looks.map((l) => [l.n3Name, l.last])]), [['Lookalike Lines', [['N8', '2026-10-01']]]], 'a look-alike waits for a person');
-  assert.equal(W.unmatched, 3, 'Example Shipping, Old Example and Test Crew have no N3 link');
+  assert.equal(W.unmatched, 4, 'Example Shipping, Old Example, Demo Offshore and Test Crew have no N3 link');
   assert.ok(!('email' in W.rows[0]), 'no address goes to the page');
   assert.equal(W.rows[0].person, 'Anna Example', 'a named contact before a nameless office address');
   const N = await clientWork(db, { seg: 'new', today: '2026-12-17' });
-  assert.deepEqual(N.rows.map((r) => r.name), ['Test Crew']);
+  assert.deepEqual(N.rows.map((r) => r.name), ['Demo Offshore', 'Test Crew'], 'not contacted yet shows too (his pick 21.12)');
+  assert.equal(N.cards[1].rule, 'never trained with us, a contact with email');
   assert.deepEqual(W.steps, STEPS);
 });
 
@@ -70,7 +71,7 @@ test('the step follows what happened: letter out, their reply, a meeting; never 
   const s = await step();
   assert.equal(s.meeting, 1); assert.equal(s.send, 2);
   // the other group is untouched by a win-back letter
-  assert.equal((await clientWork(db, { seg: 'new', today: '2026-12-17' })).cards[1].steps.send, 1);
+  assert.equal((await clientWork(db, { seg: 'new', today: '2026-12-17' })).cards[1].steps.send, 2);
 });
 
 test('the letter is a filled preview; what Intake cannot know stays in brackets; nothing is sent', async () => {

@@ -9,7 +9,8 @@
 //   existing = a linked N3 company has a seafarer starting since the cut-off (future bookings too): in neither list, counted
 //   held     = a look-alike N3 company that sent someone since the cut-off waits for a person's check: in neither list, listed
 //   winback  = trained with us (N3, or tc_company_courses attendees > 0), nothing since the cut-off, a contact with an email
-//   new      = never trained, already contacted (status contacted / to_contact / met / focus), and a contact with an email
+//   new      = never trained (so no seafarer in the 12 months either) and a contact with an email, WHATEVER the company's
+//              status, not contacted included (HIS PICK 21.12.2026 "Yes, show": the outreach research contacts must show)
 // Each company's step comes from what happened, never from a click: a letter of this send-out out (tc_sendout_letters, written
 // by the send when it is wired; nothing sends from this file), then a reply from that company's contact (tc_mail in), then a
 // meeting logged on the company (tc_activities digital_meeting / physical_meeting) after the first letter.
@@ -22,7 +23,7 @@ export const STEPS = [['send', 'To send'], ['l1', 'Letter 1 sent'], ['l2', 'Lett
 
 export const SEGMENTS = {
   winback: { label: 'Win-back', rule: (cut) => `trained with us, no seafarer since ${dmy(cut)}, a contact with email` },
-  new: { label: 'New clients', rule: () => 'contacted, never trained, a contact with email' },
+  new: { label: 'New clients', rule: () => 'never trained with us, a contact with email' },
 };
 const dmy = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 /** Today minus 12 months, as YYYY-MM-DD (29.02 rolls to 01.03). */
@@ -31,7 +32,6 @@ export function cutOff(today) {
   d.setUTCFullYear(d.getUTCFullYear() - 1);
   return d.toISOString().slice(0, 10);
 }
-const CONTACTED = ['contacted', 'to_contact', 'met', 'focus'];
 
 // The letters: the owner's soft door-openers (TC Outreach 2026-12-16 letters_draft.md, agreed 11.12.2026). {..} that Intake
 // cannot fill stays visible in brackets, so nobody can miss it.
@@ -86,8 +86,7 @@ async function candidates(db, cut) {
     const row = { id, name: r.name, country: cleanCountry(r.country), person: r.person || '', position: r.position || '',
       contactId: Number(r.contact_id), email: String(r.email || '').trim().toLowerCase(), last, lastSent: n3, trained: Number(r.trained || 0) };
     if (last != null) out.winback.push(row);
-    else if (CONTACTED.includes(String(r.status || ''))) out.new.push(row);
-    else continue;
+    else out.new.push(row);   // his pick 21.12: any status
     if (!n3) out.unmatched++;
   }
   out.held.sort((a, b) => a.name.localeCompare(b.name));
