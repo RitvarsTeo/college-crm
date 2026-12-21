@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractFrom, looksLikeJunk, signalsIn } from './extract.js';
 import { logEvent, MANUAL, AUTOMATIC } from './history.js';
-import { duplicateCheck, contactMatcher, onlyStrong, onePersonFor, isOwnAddress } from './identity.js';
+import { duplicateCheck, contactMatcher, onlyStrong, onePersonFor, isOwnAddress, isOwnPhone } from './identity.js';
 import { localDate, localMidnight } from './bizday.js';
 import { SIS_HOLDS_SQL, SIS_DRAFT_SQL, AGENT_HOLDS_SQL } from './lifecycle.js';
 import { REAL_PEOPLE } from './realpeople.js';
@@ -1027,6 +1027,7 @@ export async function qualify(db, id, { qualification, personId, createPerson, b
   const fields = await db.prepare('SELECT * FROM field_values WHERE inbound_id = ?').all(id);
   for (const f of fields) {
     if (f.field === 'email' && isOwnAddress(f.value)) continue;   // our own address never reaches a person (19.10.2026)
+    if (f.field === 'phone' && isOwnPhone(f.value)) continue;     // nor our own number (21.12.2026)
     const provenance = f.provenance === 'extracted' && confirm.has(f.field) ? 'confirmed' : f.provenance;
     await db.prepare(`INSERT INTO field_values
       (person_id, inbound_id, field, value, provenance, recorded_at, recorded_by, confirmed_at, confirmed_by)
@@ -1159,6 +1160,7 @@ async function applyToPerson(db, personId, field, value, opts = {}) {
   const column = map[field];
   if (!column) return;
   if (column === 'email' && isOwnAddress(value)) return;   // our own address is never a person's (19.10.2026)
+  if (column === 'phone' && isOwnPhone(value)) return;     // nor our own number (21.12.2026)
   const cur = await db.prepare(`SELECT ${column} v FROM people WHERE id = ?`).get(personId);
   if (!cur) return;
   const empty = cur.v === null || cur.v === '';

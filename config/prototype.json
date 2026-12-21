@@ -1098,6 +1098,8 @@
     "_studentWords": "Only words a person already on a course writes about it. Not 'exam' or 'classes': somebody applying asks about the entrance exam (iestājeksāmens) and when classes start."
   },
   "phoneFilter": {
+    "ownNumbers": ["+371 67399999", "+371 23111114"],
+    "_ownNumbers": "21.12.2026: our own public lines (the main line, the Higher Education line). Never evidence of who somebody is, never written onto a person (src/identity.js isOwnPhone).",
     "decided": "Ritvars 01.10.2026: there will be filtration before calls become New Leads; build it now. An unknown caller still goes to New Leads, where staff assess interest; nobody is a lead until a person qualifies them.",
     "filterArchivedAs": [
       "Spam",

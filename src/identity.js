@@ -38,6 +38,16 @@ export function isOwnAddress(email, cfg = CFG) {
 // +37120423829, 37120423829 and 20423829 by three different systems.
 const PHONE_TAIL = 8;
 
+// OUR OWN NUMBERS (21.12.2026: our two public lines had been read out of email signatures onto 42 and 30 people). A number
+// in config phoneFilter.ownNumbers is never evidence of who somebody is: it is left out of matching, as if no phone was
+// given, and it is never written onto a person (src/intake.js), the same rule as our own addresses.
+export function isOwnPhone(phone, cfg = CFG) {
+  const tail = String(phone || '').replace(/\D/g, '').slice(-PHONE_TAIL);
+  if (tail.length < PHONE_TAIL) return false;
+  const own = ((cfg && cfg.phoneFilter && cfg.phoneFilter.ownNumbers) || []).map((x) => String(x).replace(/\D/g, '').slice(-PHONE_TAIL));
+  return own.includes(tail);
+}
+
 // EVERY contact a person has (Q77, 04.10 -> 07.10.2026): the email and phone on the profile, plus
 // every email or phone that reached them since - one a colleague typed when making a caller into a
 // lead, or the address of a message attached to them. Matching on the profile alone is how a person
@@ -68,7 +78,7 @@ const chunks = (xs) => { const out = []; for (let i = 0; i < xs.length; i += CHU
 
 async function candidates(db, contacts) {
   const emails = [...new Set(contacts.map((c) => (isOwnAddress(c.email) ? '' : normEmail(c.email))).filter(Boolean))].map(likeEmail);
-  const phones = [...new Set(contacts.map((c) => normPhone(c.phone)).filter((p) => p.length > 5))].map(likePhone);
+  const phones = [...new Set(contacts.map((c) => (isOwnPhone(c.phone) ? '' : normPhone(c.phone))).filter((p) => p.length > 5))].map(likePhone);
   const names = new Set(contacts.map((c) => normName(c.name)).filter(Boolean));
   const ids = new Set();
   const people = new Map();
@@ -113,11 +123,11 @@ export async function contactMatcher(db, contacts) {
   return ({ email, phone, name } = {}, { exclude } = {}) => {
     // our own address is never evidence of who somebody is (19.10.2026): it is left out, as if no email was given
     const e = isOwnAddress(email) ? '' : normEmail(email);
-    const ph = normPhone(phone);
+    const ph = isOwnPhone(phone) ? '' : normPhone(phone);
     const n = normName(name);
     if (!e && !ph && !n) return [];
     const emailsOf = (r) => [r.email, ...((extra.get(r.id) || {}).emails || [])].map(normEmail).filter(Boolean);
-    const phonesOf = (r) => [r.phone, ...((extra.get(r.id) || {}).phones || [])].map(normPhone).filter((x) => x.length > 5);
+    const phonesOf = (r) => [r.phone, ...((extra.get(r.id) || {}).phones || [])].filter((x) => !isOwnPhone(x)).map(normPhone).filter((x) => x.length > 5);
     const hitEmail = (r) => Boolean(e) && emailsOf(r).includes(e);
     const hitPhone = (r) => ph.length > 5 && phonesOf(r).some((x) => x.endsWith(ph.slice(-PHONE_TAIL)));
     const hitName = (r) => Boolean(n) && normName(r.name) === n;
