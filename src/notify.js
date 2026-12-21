@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { oauthClient, tokenUrl, googleCodeOf, withCode, loadGmailRefreshToken } from '../lib/gmail.js';
-import { GMAIL_API } from '../lib/notify.js';
+import { GMAIL_API, RECIPIENTS as FEEDBACK_TO } from '../lib/notify.js';
 import { appOrigin } from './apporigin.js';
 import { localDate, localDateTime, todayStart } from './bizday.js';
 import { REAL_PEOPLE } from './realpeople.js';
@@ -23,6 +23,7 @@ import { SIS_DRAFT_SQL } from './lifecycle.js';
 import { IN_TOUCH_STEPS } from './intake.js';
 import { phoneWatch, adminAddresses, lastSignOfLife } from './phonewatch.js';
 import { sharedNumbersCheck } from './sharednumbers.js';
+import { isWeekend, hoursOutsideWeekend } from './weekend.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FULL_CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -310,6 +311,8 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
   const s = settings(cfg);
   const out = { on: s.on, sent: 0, cancelled: 0, stale: 0, failed: 0, waiting: 0, notConnected: false, why: '' };
   if (!s.on) { out.why = 'notifications are off in config'; return out; }
+  // NO NOTIFICATIONS ON WEEKENDS (his words 21.12.2026, src/weekend.js): nothing is claimed or sent; the rows wait for Monday
+  if (isWeekend(now)) { out.held = true; out.why = 'weekend: held until Monday'; return out; }
   const sender = send || eduSender({ db, env, fetchImpl });
   const oldest = new Date(now.getTime() - s.maxAgeHours * 3600000).toISOString();
   const rows = await db.prepare(`SELECT * FROM notify_outbox WHERE status = 'queued' ORDER BY id LIMIT ?`).all(PER_RUN);
@@ -318,7 +321,8 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
     if (!Number(claim.changes)) continue;
     const set = (status, detail = null, sentAt = null, tries = row.tries) => db.prepare(
       'UPDATE notify_outbox SET status = ?, detail = ?, sent_at = ?, tries = ? WHERE id = ?').run(status, detail, sentAt, tries, row.id);
-    if (row.created_at < oldest) { await set('stale', 'older than ' + s.maxAgeHours + ' hours'); out.stale++; continue; }
+    // its age leaves the weekend out, so what was held on Saturday is still fresh on Monday morning
+    if (row.created_at < oldest && hoursOutsideWeekend(row.created_at, now) > s.maxAgeHours) { await set('stale', 'older than ' + s.maxAgeHours + ' hours'); out.stale++; continue; }
     if (!(await stillTrue(db, row))) { await set('cancelled', 'answered or done before it was sent'); out.cancelled++; continue; }
     const to = String(row.to_list || '').split(/\s*,\s*/).filter(isAddress).length ? row.to_list : s.to.join(', ');
     if (!to) { await set('queued', 'nobody to send to'); out.waiting++; out.why = 'nobody to send to'; continue; }
@@ -338,6 +342,18 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
   if (out.notConnected) console.log('[notify] ' + NOT_FOR_SENDING + '; ' + rows.length + ' waiting');
   else if (out.why) console.log('[notify] ' + out.why);
   return out;
+}
+
+/** The feedback email on a weekend (21.12.2026): kept in the outbox, sent from edu@ with the Monday run. */
+export async function holdFeedback(db, item, { now = new Date() } = {}) {
+  const text = [`New feedback #${item.id} from ${item.by || 'somebody'} (${item.kind || 'feedback'}), ${item.at || now.toISOString()}`, '',
+    String(item.body || ''), '', `Screen: ${item.path || 'not recorded'}`, item.origin ? `Open it: ${item.origin}/#/feedback` : ''].join('\n');
+  const r = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
+    VALUES (?,?,?,?,?,?,?,?,?,'queued',0) ON CONFLICT (dedupe_key) DO NOTHING`)
+    .run('feedback:' + item.id, 'feedback', null, String(item.id), FEEDBACK_TO.join(', '), `Intake feedback from ${item.by || 'somebody'}`,
+      '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px;white-space:pre-wrap">' + esc(text) + '</div>',
+      text, now.toISOString());
+  return Number(r.changes) > 0;
 }
 
 /** One scheduled run (api/cron/gmail-poll.js, after the mail and replies are read): find (1) and (2), then send. */

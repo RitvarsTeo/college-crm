@@ -34,6 +34,7 @@ import { sisAdmissionDate, handTyped } from './sisdates.js';
 import { localDate } from './bizday.js';
 import { intakeProgramme, unknownProgramme } from './programmes.js';
 import { sisEventOf, queueSis } from './notify.js';
+import { callBackOwner, rememberOutgoing } from './callbackroute.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -194,8 +195,12 @@ export async function storeCall(db, r, mode, at, out, { historyOnly = false, eve
       const p = await db.prepare('SELECT status, owner FROM people WHERE id = ?').get(personId);
       const open = await db.prepare('SELECT COUNT(*) n FROM tasks WHERE person_id = ? AND label = ? AND done_at IS NULL').get(personId, CALL_BACK_STEP);
       if (p && !Number(open.n)) {
+        // HIS RULE 21.12.2026 (src/callbackroute.js): to whoever has their open business, a role, with the reason on History
+        const to = await callBackOwner(db, personId, { queue: r.queue, callerNum: r.caller_num });
         await db.prepare('INSERT INTO tasks (person_id,label,due_at,owner,created_at) VALUES (?,?,?,?,?)')
-          .run(personId, CALL_BACK_STEP, r.created_at, p.owner || 'Admissions', at);
+          .run(personId, CALL_BACK_STEP, r.created_at, to.owner, at);
+        await logEvent(db, { personId, kind: 'note', direction: 'note', at, origin: AUTOMATIC, actor: 'Intake',
+          subject: `Call back for ${to.owner}: ${to.reason}` });
         out.callBack++;
       }
     }
@@ -370,6 +375,8 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
   const bf = await readBackfill(db, bfName);
   const backfilling = Boolean(bf) && !bf.done && fromMs < bf.until;
   let backfillSkipped = 0;
+  // who called them last (src/callbackroute.js), before any missed call of this post makes a Call back
+  if (mode === 'live') out.outgoingKept = await rememberOutgoing(db, calls);
   for (const r of rows) {
     const t = Date.parse(r.created_at);
     if (backfilling && t < bf.until) { backfillSkipped++; continue; }   // the back-fill is for the other divisions only

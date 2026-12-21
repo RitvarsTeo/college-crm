@@ -9,6 +9,7 @@ import { sendMail } from '../../lib/notify.js';
 import { cronDb } from '../../src/crondb.js';
 import { meterFlush } from '../../src/meter.js';
 import { egressAlarm } from '../../src/egressreport.js';
+import { isWeekend } from '../../src/weekend.js';
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
   try {
     const db = await cronDb(process.env, 'cron:egress-report');
     await meterFlush(db, { force: true });
-    const out = await egressAlarm(db, { to: (CFG.egressAlarm && CFG.egressAlarm.to) || [], send: (mail) => sendMail(db, mail) });
+    const out = await egressAlarm(db, { to: (CFG.egressAlarm && CFG.egressAlarm.to) || [], send: (mail) => (isWeekend() ? { ok: false, why: 'weekend: held until Monday' } : sendMail(db, mail)) });
     console.log(`[egress] month from ${out.from}: ${(out.total / 1e9).toFixed(2)} GB; sent ${out.sent.join(',') || '-'}${out.skipped.length ? '; ' + out.skipped.join('; ') : ''}`);
     sendJson(res, 200, { job: 'egress-report', ...out });
   } catch {

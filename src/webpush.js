@@ -19,6 +19,7 @@
 
 import crypto from 'node:crypto';
 import { isOperator, popsUp, filteredCaller, seesLine, adminNames, viewerFor } from './callpop.js';
+import { isWeekend } from './weekend.js';
 
 export const VAPID_ENV = ['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
 const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -77,8 +78,9 @@ export async function targetsFor(db, ev, users = []) {
 
 // Knock. Never throws: a call event is stored whatever the push services answer. A subscription
 // the push service says is gone (404, 410) is deleted.
-export async function knock(db, ev, { env = process.env, users = null, fetchImpl = fetch, timeoutMs = 3000 } = {}) {
+export async function knock(db, ev, { env = process.env, users = null, fetchImpl = fetch, timeoutMs = 3000, now = new Date() } = {}) {
   if (!pushConfigured(env)) return { sent: 0, skipped: 'push is not configured' };
+  if (isWeekend(now)) return { sent: 0, skipped: 'weekend: no notifications (src/weekend.js)' };
   if (!popsUp(ev.queue)) return { sent: 0, skipped: 'this button does not pop up' };
   try { if (await filteredCaller(db, ev.callerNum)) return { sent: 0, skipped: 'a marked number (Supplier or vendor, Internal, Spam)' }; } catch { /* knock anyway */ }
   if (!users) {

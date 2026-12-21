@@ -1172,6 +1172,13 @@ CREATE TABLE IF NOT EXISTS call_routes (
 );
 -- DIVISION CALLS (his pick 17.12.2026 "Calls in TC menu"): Training Centre and Energy calls, one row per call, in a table of
 -- their own so no Academy query can see them (src/divisioncalls.js). division = tc | energy.
+-- WHO CALLED THEM LAST (his rule 21.12.2026, src/callbackroute.js): the newest outgoing call of the call list to each number,
+-- the last 8 digits and our extension only, so a missed call's Call back goes to the line that has the person's business.
+CREATE TABLE IF NOT EXISTS last_out_call (
+  number_tail TEXT PRIMARY KEY,
+  extension TEXT NOT NULL,
+  called_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS division_calls (
   call_id TEXT PRIMARY KEY,
   division TEXT NOT NULL CHECK (division IN ('tc', 'energy')),

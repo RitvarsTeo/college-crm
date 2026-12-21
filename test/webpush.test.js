@@ -16,6 +16,7 @@ const SW = fs.readFileSync(path.join(ROOT, 'src', 'sw.js'), 'utf8');
 const APP = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
 const Q = '1001*Q-ADMISSION';
 
+const MONDAY = new Date('2026-12-21T10:00:00Z');   // knock is silent on weekends (src/weekend.js); a fixed weekday
 // a throwaway key pair, made here; nothing real
 function keys() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -64,7 +65,7 @@ test('a ring knocks on every colleague; an answer only on whoever answered; an e
   const db = await withSubs();
   const { env } = keys();
   const ring = recorder();
-  await knock(db, { event: 'ringing' }, { env, users: ['Ieva', 'Laura'], fetchImpl: ring.f });
+  await knock(db, { event: 'ringing' }, { env, now: MONDAY, users: ['Ieva', 'Laura'], fetchImpl: ring.f });
   assert.deepEqual(ring.calls.map((c) => c.url).sort(), ['https://push.example/ieva', 'https://push.example/laura']);
   const c = ring.calls[0].opts;
   assert.equal(c.method, 'POST');
@@ -73,10 +74,10 @@ test('a ring knocks on every colleague; an answer only on whoever answered; an e
   assert.match(c.headers.Authorization, /^vapid t=/);
   assert.equal(c.body, undefined, 'the knock carries no data');
   const ans = recorder();
-  await knock(db, { event: 'answered', operator: 'Ieva Kalnina' }, { env, users: ['Ieva', 'Laura'], fetchImpl: ans.f });
+  await knock(db, { event: 'answered', operator: 'Ieva Kalnina' }, { env, now: MONDAY, users: ['Ieva', 'Laura'], fetchImpl: ans.f });
   assert.deepEqual(ans.calls.map((x) => x.url), ['https://push.example/ieva']);
   const end = recorder();
-  await knock(db, { event: 'ended' }, { env, users: ['Ieva'], fetchImpl: end.f });
+  await knock(db, { event: 'ended' }, { env, now: MONDAY, users: ['Ieva'], fetchImpl: end.f });
   assert.equal(end.calls.length, 0);
 });
 
@@ -84,11 +85,11 @@ test('a browser the push service says is gone is forgotten; a failing push never
   const db = await withSubs();
   const { env } = keys();
   const gone = recorder(410);
-  const r = await knock(db, { event: 'ringing' }, { env, users: [], fetchImpl: gone.f });
+  const r = await knock(db, { event: 'ringing' }, { env, now: MONDAY, users: [], fetchImpl: gone.f });
   assert.equal(r.gone, 2);
   assert.equal(Number((await db.prepare('SELECT COUNT(*) n FROM push_subscriptions').get()).n), 0);
   const db2 = await withSubs();
-  const boom = await knock(db2, { event: 'ringing' }, { env, users: [], fetchImpl: async () => { throw new Error('offline'); } });
+  const boom = await knock(db2, { event: 'ringing' }, { env, now: MONDAY, users: [], fetchImpl: async () => { throw new Error('offline'); } });
   assert.equal(boom.failed, 2);
 });
 

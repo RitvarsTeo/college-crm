@@ -78,7 +78,8 @@ import * as tcgomail from './tcgomail.js';
 import * as tctickets from './tctickets.js';
 import * as tcimport from './tcimport.js';
 import { REAL_PEOPLE } from './realpeople.js';
-import { outboxStatus } from './notify.js';
+import { outboxStatus, holdFeedback } from './notify.js';
+import { isWeekend } from './weekend.js';
 import * as samepeople from './samepeople.js';
 import * as tcweek from './tcweek.js';
 import * as tcgoogle from './tcgoogle.js';
@@ -4850,8 +4851,10 @@ const handleRequest = async (req, res) => {
         at: nowIso(),
       });
       // Saved first; the email is after it and can never fail the feedback (04.10.2026).
-      const mailed = await notify.sendFeedbackEmail(db, { id: saved.id, kind: readKind(b.kind), body: readBody(b.body),
-        path: readPath(b.path), by: await actorOf(req, b), at: nowIso(), screenshot: saved.screenshot, origin: originOf(req) });
+      const item = { id: saved.id, kind: readKind(b.kind), body: readBody(b.body),
+        path: readPath(b.path), by: await actorOf(req, b), at: nowIso(), screenshot: saved.screenshot, origin: originOf(req) };
+      // NO NOTIFICATIONS ON WEEKENDS (21.12.2026, src/weekend.js): kept in the outbox, sent with the Monday run
+      const mailed = isWeekend() ? { ok: false, held: await holdFeedback(db, item) } : await notify.sendFeedbackEmail(db, item);
       return json(res, 200, { ok: true, ...saved, emailed: mailed.ok });
     }
 

@@ -191,8 +191,9 @@ test('with the fake sender, queued rows go sent, once; a stale row is never sent
   assert.equal(f.sent.length, 2);
   assert.equal((await outboxStatus(db, { cfg: CFG })).line, '');
 
-  // queued two days ago and never sent: stale, not sent now
-  await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, ref, to_list, subject, html, created_at, status) VALUES ('old', 'sisNew', 'R', '', 's', 'h', ?, 'queued')`).run(ago(48 * 60));
+  // queued on Thursday and never sent: stale, not sent now (21.12.2026: the weekend is left out of the age, so NOW, a Monday,
+  // minus two days would be Saturday and still fresh; Thursday is two working days old)
+  await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, ref, to_list, subject, html, created_at, status) VALUES ('old', 'sisNew', 'R', '', 's', 'h', ?, 'queued')`).run(ago(96 * 60));
   const late = await drain(db, { now: NOW, cfg: CFG, env: ENV, send: f.send });
   assert.equal(late.stale, 1);
   assert.equal(f.sent.length, 2);
