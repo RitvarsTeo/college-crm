@@ -67,3 +67,39 @@ test('the missed call answered on another leg of the same call: its own Call bac
     caller_num: '+37120000001', state: 'ANSWER', destination_num: '206', duration: '40', duration_talk: '30' }], { at: NOW.toISOString() });
   assert.equal(n, 1, 'the step was made from this very call, a minute after it started');
 });
+
+// HIS ANSWER 21.12.2026 "Yes (Recommended)": spoken with them, then within 10 minutes a missed call from them made the step
+async function spokenSetup(missedAt) {
+  const db = await openDb(':memory:');
+  await db.prepare(`INSERT INTO people (id, name, email, phone, status, owner, created_at) VALUES ('p1', 'P One', 'p1@example.com', '+37120000001', 'Admitted', 'Admissions', '2026-12-01T00:00:00Z')`).run();
+  for (const [i, m] of missedAt.entries()) {
+    await db.prepare(`INSERT INTO pbx_calls (uniqueid, called_at, queue, caller_num, picked_up, person_id, inserted_at) VALUES (?, ?, '1001*Q-COORDINATORS', '+37120000001', 0, 'p1', ?)`).run('m' + i, m, m);
+    await db.prepare(`INSERT INTO tasks (person_id, label, due_at, owner, created_at) VALUES ('p1', 'Call back', ?, 'Admissions', ?)`).run(m, new Date(Date.parse(m) + 60000).toISOString());
+  }
+  return db;
+}
+test('spoken 3 minutes before the missed call: its Call back closes, and the outcome says so', async () => {
+  const db = await spokenSetup(['2026-12-21T09:03:00Z']);
+  assert.equal(await closeCallBacksFromList(db, [out('s1', '2026-12-21 09:00:00', 'ANSWER', 114)], { at: NOW.toISOString() }), 1);
+  const t = await db.prepare("SELECT outcome FROM tasks WHERE label = 'Call back'").get();
+  assert.equal(t.outcome, 'Closed by Intake: spoken 21.12 11:00, minutes before the missed call (phone system call list)');
+});
+test('a missed call more than 10 minutes after the talk, or a later second one, keeps its step open', async () => {
+  const late = await spokenSetup(['2026-12-21T09:15:00Z']);
+  assert.equal(await closeCallBacksFromList(late, [out('s2', '2026-12-21 09:00:00', 'ANSWER', 114)], { at: NOW.toISOString() }), 0);
+  const again = await spokenSetup(['2026-12-21T09:03:00Z', '2026-12-21T11:30:00Z']);
+  assert.equal(await closeCallBacksFromList(again, [out('s3', '2026-12-21 09:00:00', 'ANSWER', 114)], { at: NOW.toISOString() }), 0);
+  assert.equal(Number(await open(again)), 2, 'the later missed call is a new question');
+});
+test('through the relay: the talk at the end of one post, the missed call in the next, the step still closes', async () => {
+  const { relayCalls } = await import('../src/sync.js');
+  const db = await openDb(':memory:');
+  await db.prepare(`INSERT INTO people (id, name, email, phone, status, owner, created_at) VALUES ('p1', 'P One', 'p1@example.com', '+37120000001', 'Admitted', 'Admissions', '2026-12-01T00:00:00Z')`).run();
+  const post = (from, to, calls) => quiet(() => relayCalls(db, { from, to, now: NOW, env: ENV, backfillRun: 99, calls }));
+  await post('2026-12-21T08:45:00Z', '2026-12-21T09:00:00Z', [out('e1', '2026-12-21 08:58:00', 'ANSWER', 60)]);
+  await db.prepare(`INSERT INTO tasks (person_id, label, due_at, owner, created_at) VALUES ('p1', 'Call back', '2026-12-21T09:03:00Z', 'Admissions', '2026-12-21T09:03:00Z')`).run();
+  const r = await post('2026-12-21T09:00:00Z', '2026-12-21T09:15:00Z', [{ uniqueid: 'e2', created_at: '2026-12-21 09:02:00', destination: 'incoming',
+    queue: '1001*Q-COORDINATORS', caller_num: '+37120000001', state: 'NOANSWER', duration: '40', duration_talk: '0' }]);
+  assert.equal(r.callBackClosed, 1);
+  assert.equal(Number(await open(db)), 0);
+});

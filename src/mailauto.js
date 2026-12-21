@@ -320,13 +320,14 @@ export async function closeOnFinish(db, personId, status, { by = BY, at = nowIso
 /** CLOSE STEPS FROM A REAL EVENT (his picks F1/F2/F5, 17.12.2026: "tasks close and stages move automatically from the
  *  correspondence, never by hand"). The open steps of `labels` made before `before` close as of `doneAt`, one History line
  *  by Intake each with Undo (the TASK_CLOSED line undoIntake reverses). Returns how many closed. */
-export async function closeSteps(db, personId, { labels, before, doneAt = before, how, at = nowIso() } = {}) {
+export async function closeSteps(db, personId, { labels, before, after = null, doneAt = before, how, at = nowIso() } = {}) {
   if (!personId || !before || !labels || !labels.length) return 0;
   const open = await db.prepare(`SELECT id, label, created_at FROM tasks WHERE person_id = ? AND done_at IS NULL
     AND label IN (${labels.map(() => '?').join(',')}) ORDER BY id`).all(personId, ...labels);
   let n = 0;
   for (const t of open) {
     if (!t.created_at || Date.parse(t.created_at) >= Date.parse(before)) continue;   // a step made after the event stays
+    if (after && Date.parse(t.created_at) <= Date.parse(after)) continue;            // and, when asked, one made before a time
     await db.prepare('UPDATE tasks SET done_at = ?, outcome = ? WHERE id = ? AND done_at IS NULL').run(doneAt, CLOSED_OUTCOME(how), t.id);
     await logEvent(db, { personId, kind: 'task', direction: 'note', at, origin: AUTOMATIC, actor: BY,
       subject: `Done: ${t.label}`, body: `${how} ${dm(doneAt)} - set by Intake`,

@@ -15,7 +15,7 @@
 
 import { receive, bringBack, activePersonFor, CALL_BACK_STEP, confirmedBySystem, CONFIG, newPersonId, ownerFor, emailFilterWhy, purgeLineBodies, recordReplyRead, emailRuleOnWaiting, recordSentMail, recordMailbox, setAsideByMachine } from './intake.js';
 import * as staffMail from './staffmail.js';
-import { closeCallBacksFromList } from './callbackclose.js';
+import { closeCallBacksFromPost } from './callbackclose.js';
 import { closeAnswered, closeOnFinish, catchUpAnswered, catchUpFollowUps, closeSteps, ANSWERED_LABEL, CALL_BACK_LABEL } from './mailauto.js';
 import { TC_MAILBOX, FIRST_DAYS as TC_MAIL_DAYS, recordTcMail } from './tcmail.js';
 import { processTcMail } from './tcmailauto.js';
@@ -377,7 +377,7 @@ export async function relayCalls(db, { calls, from, to, now = new Date(), env = 
     await storeCall(db, r, mode, at, out, { historyOnly: Boolean(outage) && t >= outage.from && t < outage.to });
   }
   // his rule 21.12.2026: a connected call of any line, in or out, any length, closes that person's open Call back steps
-  if (mode === 'live') out.callBackClosed = await closeCallBacksFromList(db, calls, { at });
+  if (mode === 'live') out.callBackClosed = await closeCallBacksFromPost(db, calls, { toMs, at });
   if (backfilling) {
     const cursor = Math.max(bf.cursor, Math.min(toMs, bf.until));
     const calls2 = { ...bf.calls };
