@@ -1,15 +1,15 @@
 // THE TRAINING CENTRE AND ENERGY CALLS PAGE (his pick 18.12.2026 "Calls in TC menu": TC lines only, Energy its own; and
-// "yes, add a Called back button for TC"). Read side of division_calls (filled by the phone pipeline, src/divisioncalls.js)
+// "yes, add a Called back button for TC"; 21.12.2026 "Yes, Energy too"). Read side of division_calls (filled by the phone pipeline, src/divisioncalls.js)
 // plus the Called back marks in their own table, division_call_marks (call_id, called_back_at, called_back_by). A mark
 // whose call is gone (the Academy took it later and the row was forgotten) simply does not show: every read starts from
-// division_calls. Only the Training Centre marks calls (Energy only if he says). Never an Academy table.
+// division_calls. The Training Centre and Energy both mark their own missed calls (his pick 21.12). Never an Academy table.
 import { localDate } from './bizday.js';
 import { personFor } from './phoneext.js';
 
 const TZ = 'Europe/Riga';
 const hourOf = (iso) => Number(new Date(iso).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', hourCycle: 'h23' }).slice(0, 2));
 export const FORWARDED_RE = /^\+?\d{7,}$/;
-export const MARKS_FOR = Object.freeze(['tc']);   // which division has the Called back button (his pick: TC)
+export const MARKS_FOR = Object.freeze(['tc', 'energy']);   // which divisions have the Called back button (his picks 18.12 TC, 21.12 Energy too)
 
 function median(a) {
   const s = a.filter((v) => Number.isFinite(v)).sort((x, y) => x - y);
@@ -36,12 +36,14 @@ export async function divisionCallStats(db, { division = 'tc', period: p = 'all'
     .filter((r) => (!from || r.day >= from) && (!to || r.day < to));
   const answered = rows.filter((r) => Number(r.answered) === 1);
   // time to answer = ring time: the call's length minus the talk, for an answered call whose end is known
-  const rings = answered.map((r) => (r.ended_at && Number.isFinite(Number(r.talk_sec)) ? (new Date(r.ended_at) - new Date(r.at)) / 1000 - Number(r.talk_sec) : NaN))
-    .filter((s) => Number.isFinite(s) && s >= 0);
+  const ringOf = (r) => { if (Number(r.answered) !== 1 || !r.ended_at || !Number.isFinite(Number(r.talk_sec))) return NaN;
+    const s = (new Date(r.ended_at) - new Date(r.at)) / 1000 - Number(r.talk_sec); return s >= 0 ? s : NaN; };
+    const rings = answered.map(ringOf).filter((s) => Number.isFinite(s));
   const days = new Map(), hours = Array(24).fill(0), who = new Map(), names = new Map();
   for (const r of rows) {
-    if (!days.has(r.day)) days.set(r.day, { d: r.day, total: 0, answered: 0 });
+    if (!days.has(r.day)) days.set(r.day, { d: r.day, total: 0, answered: 0, rings: [] });
     const d = days.get(r.day); d.total++; if (Number(r.answered) === 1) d.answered++;
+    const ring = ringOf(r); if (Number.isFinite(ring)) d.rings.push(ring);
     hours[hourOf(r.at)]++;
   }
   for (const r of answered) {
@@ -61,22 +63,22 @@ export async function divisionCallStats(db, { division = 'tc', period: p = 'all'
     from: from || first, to: to ? localDate(new Date(new Date(to + 'T00:00:00Z') - 86400000)) : today,
     total: rows.length, answered: answered.length, answerSec: rings.length ? Math.round(median(rings)) : null,
     missedOpen: marks ? missed.filter((m) => !m.calledBackAt).length : null,
-    days: [...days.values()], hours, byWho: [...who.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
+    days: [...days.values()].map(({ rings: rg, ...d }) => ({ ...d, ringSec: rg.length ? Math.round(median(rg)) : null })), hours, byWho: [...who.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n),
     missed,
   };
 }
 
-/** The Called back button on a missed Training Centre call: who and when, once. A call that is not a missed TC call is refused. */
+/** The Called back button on a missed Training Centre or Energy call: who and when, once. Any other call is refused. */
 export async function markCalledBack(db, callId, { by, at = new Date().toISOString() } = {}) {
   const id = String(callId || '').slice(0, 200);
   if (!id) return { error: 'not a call' };
   const c = await db.prepare('SELECT division, answered FROM division_calls WHERE call_id = ?').get(id);
   if (!c) return { error: 'not found' };
-  if (!MARKS_FOR.includes(c.division)) return { error: 'not a Training Centre call' };
+  if (!MARKS_FOR.includes(c.division)) return { error: 'not a Training Centre or Energy call' };
   if (Number(c.answered) === 1) return { error: 'this call was answered' };
   const had = await db.prepare('SELECT called_back_at, called_back_by FROM division_call_marks WHERE call_id = ?').get(id);
   if (had) return { ok: true, calledBackAt: had.called_back_at, calledBackBy: had.called_back_by, already: true };
-  const who = String(by || '').slice(0, 120) || 'Training Centre';
+  const who = String(by || '').slice(0, 120) || (c.division === 'energy' ? 'Energy' : 'Training Centre');
   try {
     await db.prepare('INSERT INTO division_call_marks (call_id, called_back_at, called_back_by) VALUES (?,?,?)').run(id, at, who);
   } catch {   // two clicks at once: the first one stands

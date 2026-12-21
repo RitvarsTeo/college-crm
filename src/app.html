@@ -3289,6 +3289,12 @@ svg .m-flag-mark{transform-origin:0 100%}
   .tcr-li small{display:block;color:var(--t3);font-size:12.5px}.tcr-li:hover{background:rgba(41,168,223,.08)}.tcr-d{color:var(--t2);font-size:13px}
   .tcr-lh{cursor:default;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--t3)}.tcr-lh:hover{background:none}
   @media (max-width:900px){.tcr-row{grid-template-columns:minmax(0,1fr)}}
+  /* Calls (his pick 21.12.2026 A): the missed calls, each with the caller's number and Called back */
+  .tc-calls .cm-b{margin-bottom:18px}.tcc-who{cursor:default}.tcc-who:hover{background:none}
+  .tcc-mr{display:grid;grid-template-columns:92px max-content minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:13.5px}
+  .tcc-t{color:var(--t2);font-variant-numeric:tabular-nums}.tcc-num{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tcc-line{color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tcc-done{color:var(--t2);font-size:12.5px;text-align:right;line-height:1.3;white-space:nowrap}.tcc-done small{display:block;color:var(--t3)}
+  @media (max-width:760px){.tcc-mr{grid-template-columns:minmax(0,1fr) auto}.tcc-t{grid-column:1/-1}.tcc-line{display:none}}
   @media (max-width:760px){.tc-rep .khead{flex-direction:column;align-items:flex-start;gap:10px}.tcr-h{flex-wrap:wrap;gap:6px}.tcr-wks{height:210px;gap:4px}.tcr-pair{height:170px;gap:2px}.tcr-pair i{width:8px}.tcr-kpis{grid-template-columns:1fr 1fr}.tcr-k b{font-size:28px}
     .tcr-bar{grid-template-columns:110px 1fr 90px}.tcr-li{grid-template-columns:minmax(0,1fr) 56px 56px;padding:10px 12px}.tcr-li>span:last-child{display:none}}
   /* his words 18.12.2026 "more contrast here as well" and, on the first try, "Not enoigh contrast. there is no difference actually":
@@ -12986,6 +12992,7 @@ function tcInstallNav() {
     <a href="${week ? '#/tc/week' : '#/tc/next'}" data-c="tc-plan" title="My week, the Season and the Grand Opening">${C_ICON.plan}<span>Plan</span></a>
     <a href="#/tc/companies" data-c="tc-companies" title="The companies and the Client book">${T_ICON.co}<span>Clients</span></a>
     <a href="#/tc/reports" data-c="tc-reports" title="The emails in figures">${C_ICON.rep}<span>Reports</span></a>
+    <a href="#/tc/calls" data-c="tc-calls" title="Telephone calls: answered, time to answer, missed calls called back">${C_ICON.calls}<span>Calls</span></a>
     <a href="#/tc/help" data-c="tc-help" class="c-navfoot">${C_ICON.help}<span>Help center</span></a></div>`);
   // From Client Hub (board 4 R2, as in the owner's picked picture): shown only while contacts wait to be placed;
   // style display, because the menu's display:flex outranks [hidden]
@@ -12999,7 +13006,7 @@ function tcInstallNav() {
     <button type="button" data-t="more" aria-haspopup="dialog" aria-expanded="false" onclick="tcMore(true)">${C_ICON.more}<span>More</span></button></div>
     <div class="cmore" id="tMore" hidden><div class="cmore-back" onclick="tcMore(false)"></div>
     <div class="cmore-sheet" role="dialog" aria-modal="true" aria-label="More">
-      ${more('#/tc/inbox', C_ICON.inbox || C_ICON.home, 'Inbox')}${more('#/tc/reports', C_ICON.rep, 'Reports')}${more('#/tc/door', TC_DOOR_ICON, 'Check-in at the door')}${more('#/tc/help', C_ICON.help, 'Help')}</div></div>`);
+      ${more('#/tc/inbox', C_ICON.inbox || C_ICON.home, 'Inbox')}${more('#/tc/reports', C_ICON.rep, 'Reports')}${more('#/tc/calls', C_ICON.calls, 'Calls')}${more('#/tc/door', TC_DOOR_ICON, 'Check-in at the door')}${more('#/tc/help', C_ICON.help, 'Help')}</div></div>`);
 }
 // the phone's door (patch 164, his pick B "in More"): a phone in a hand, at the entrance
 // his icon pick 17.12.2026: check-in = an arrow into a door (was a phone shape)
@@ -13074,6 +13081,7 @@ async function tcRoute(hash) {
     else if (place === 'next') await viewTcNext();
     else if (place === 'book') await viewTcBook();
     else if (place === 'reports') await viewTcReports();   // Reports, his pick 18.12.2026 A figures on top
+    else if (place === 'calls') await viewTcCalls();   // Calls, his pick 21.12.2026 A sliding cards
     else if (place === 'people') await viewTcPeople();   // the People list, his pick 18.12.2026
     else if (place === 'work' && !T_DIV) await viewTcWork(arg);   // Client work, his pick 17.12.2026
     else if (place === 'week' && typeof viewTcWeek === 'function') await viewTcWeek(arg);       // lane TC-WEEK 3
@@ -14482,6 +14490,69 @@ function tcDrawReports() {
     <div class="tcr-row">
       <section class="c-sheet tcr-box"><div class="tcr-h"><h3>By person in charge</h3></div><div class="tcr-tr tcr-th" aria-hidden="true"><span>Person in charge</span><span>Companies</span><span>From them</span><span>From us</span></div>${pics || '<div class="c-empty">No person in charge recorded.</div>'}</section>
       <section class="c-sheet tcr-box"><div class="tcr-h"><h3>Most emails</h3><button type="button" class="tcr-all" onclick="tcRepOpen('cos', 0)">All ${tcN(D.companies.length)} →</button></div><div class="tcr-tr tcr-tr3 tcr-th" aria-hidden="true"><span>Company</span><span>Emails</span><span>From them</span></div>${most}</section></div>`}
+  </div>`;
+  tctMotion($('#view'));
+}
+// CALLS (his picks 21.12.2026 on _pictures/tc_calls_2026-12-21: "A - sliding cards", "Yes, Energy too" = Called back on
+// Energy as well, "Yes, show it" = the caller's number on each missed call). The division's own calls (src/tccalls.js): the
+// Academy Calls cards you slide (Answered, Time to answer, Answered per day, Busiest hour), then Answered by and Missed calls.
+let T_CALLS = { period: 'all', data: null, i: 1, all: false, since: {} };
+const TC_CALL_KEYS = ['pct', 'wait', 'perday', 'hour'];
+async function viewTcCalls() {
+  const qs = new URLSearchParams({ period: T_CALLS.period });
+  if (T_DIV) qs.set('div', T_DIV);
+  T_CALLS.data = await api('/api/tc/calls?' + qs.toString());
+  if (T_CALLS.data.period === 'all') T_CALLS.since[T_DIV] = T_CALLS.data.from;
+  tcDrawCalls();
+}
+function tcCallsPeriod(p) { T_CALLS.period = p; T_CALLS.all = false; viewTcCalls(); }
+function tcCallsGo(j) { const n = TC_CALL_KEYS.length; T_CALLS.i = ((j % n) + n) % n; tcDrawCalls(); }
+async function tcCalledBack(id) {
+  try { await post('/api/tc/calls/' + encodeURIComponent(id) + '/called-back', {}); } catch (e) { alert(e.message); return; }
+  await viewTcCalls();
+}
+function tcCallCard(k, D) {
+  const days = D.days, L = days.map((x) => cCmDdmm(x.d)), Dd = days.map((x) => x.d), T = Dd.map(cCmDdd);
+  const hours = []; for (let h = 8; h <= 17; h++) hours.push(h);
+  const hh = (h) => String(h).padStart(2, '0');
+  if (k === 'pct') return { big: D.total ? Math.round((100 * D.answered) / D.total) + '%' : '-', label: 'Answered', sub: `${tcN(D.answered)} answered · ${tcN(D.total - D.answered)} missed`,
+    chart: cCmBars(days.map((x) => (x.total ? Math.round((100 * x.answered) / x.total) : null)), L, { title: 'Share of calls answered, per day', days: Dd, tips: T, unit: '%', top: 100 }) };
+  if (k === 'wait') return { big: D.answerSec == null ? '-' : D.answerSec + ' s', label: 'Time to answer', sub: 'median ring before pick-up',
+    chart: cCmBars(days.map((x) => x.ringSec), L, { title: 'Ring before answer, per day', days: Dd, tips: T, unit: ' s', median: D.answerSec }) };
+  if (k === 'perday') return { big: days.length ? String(Math.round((10 * D.answered) / days.length) / 10) : '-', label: 'Answered per day', sub: 'average, days with calls',
+    chart: cCmBars(days.map((x) => x.answered), L, { title: 'Answered calls per day', days: Dd, tips: T }) };
+  let bh = null; hours.forEach((h) => { if (D.hours[h] && (bh == null || D.hours[h] > D.hours[bh])) bh = h; });
+  return { big: bh == null ? '-' : hh(bh) + ':00', label: 'Busiest hour', sub: bh == null ? '' : `${tcN(D.hours[bh])} calls in that hour, all days`,
+    chart: cCmBars(hours.map((h) => D.hours[h] || 0), hours.map(hh), { title: 'Calls per hour of the day', tips: hours.map((h) => `${hh(h)}:00-${hh(h + 1)}:00`), every: true }) };
+}
+function tcDrawCalls() {
+  const D = T_CALLS.data, i = T_CALLS.i, n = TC_CALL_KEYS.length;
+  const dmy = (s) => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
+  const seg = [['all', T_CALLS.since[T_DIV] ? `Since ${cCmDdmm(T_CALLS.since[T_DIV])}` : 'All'], ['month', 'This month'], ['last', 'Last month']]
+    .map(([p, l]) => `<button type="button" class="${T_CALLS.period === p ? 'on' : ''}" onclick="tcCallsPeriod(${esc(JSON.stringify(String(p)))})">${esc(l)}</button>`).join('');
+  const head = `<div class="khead"><div><h1>Calls</h1><p class="c-crumb" style="margin:0">${tcDivName()} · calls ${D.from ? `from ${dmy(D.from)}` : ''} to ${D.period === 'last' ? dmy(D.to) : 'today'}</p></div><div class="tcr-seg" role="group" aria-label="Period">${seg}</div></div>`;
+  if (!D.total) { $('#view').innerHTML = `<div class="kpage kb tc-rep tc-calls">${head}<div class="c-sheet"><div class="c-empty">No calls in this period.</div></div></div>`; return; }
+  const card = (k, side) => { const c = tcCallCard(k, D);
+    return `<div class="cm-card${side ? ' side' : ''}"${side ? ` role="button" tabindex="0" onclick="tcCallsGo(${Number(TC_CALL_KEYS.indexOf(k))})"` : ''}><div class="cm-big">${esc(c.big)}</div>`
+      + `<div class="cm-lbl">${esc(c.label)}</div><div class="cm-sub">${esc(c.sub)}</div>${c.chart}</div>`; };
+  const wmax = Math.max(1, ...D.byWho.map((w) => w.n));
+  const who = D.byWho.map((w) => `<div class="tcr-bar tcc-who"><span>${esc(w.name)}</span><s style="width:${Math.round((100 * w.n) / wmax)}%"></s><small>${tcN(w.n)} ${w.n === 1 ? 'call' : 'calls'}</small></div>`).join('');
+  const shown = T_CALLS.all ? D.missed : D.missed.slice(0, 8);
+  const when = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: 'Europe/Riga', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+  const missed = shown.map((m) => `<div class="tcc-mr"><span class="tcc-t">${esc(when(m.at))}</span><span class="tcc-num">${m.callerNum ? cPhoneHtml(m.callerNum) : '<span class="c-gap-soft">no number</span>'}</span>`
+    + `<span class="tcc-line">${esc(m.line || '')}</span>`
+    + (m.calledBackAt ? `<span class="tcc-done">Called back · ${esc(m.calledBackBy || '')}<small>${esc(when(m.calledBackAt))}</small></span>`
+      : D.marks ? `<button type="button" class="btn sm" onclick="tcCalledBack(${esc(JSON.stringify(String(m.id)))})">Called back</button>` : '<span></span>') + '</div>').join('');
+  const more = D.missed.length > 8 ? `<button type="button" class="tcr-all" onclick="T_CALLS.all=!T_CALLS.all;tcDrawCalls()">${T_CALLS.all ? 'Fewer' : `All ${tcN(D.missed.length)} →`}</button>` : '';
+  $('#view').innerHTML = `<div class="kpage kb tc-rep tc-calls">${head}
+    <div class="cm-b" tabindex="-1" onkeydown="if(event.key==='ArrowLeft')tcCallsGo(T_CALLS.i-1);if(event.key==='ArrowRight')tcCallsGo(T_CALLS.i+1)" ontouchstart="T_CALLS.tx=event.touches[0].clientX" ontouchend="const dx=event.changedTouches[0].clientX-(T_CALLS.tx||0);if(Math.abs(dx)>40)tcCallsGo(T_CALLS.i+(dx<0?1:-1))">
+      <div class="cm-row">${card(TC_CALL_KEYS[(i + n - 1) % n], true)}${card(TC_CALL_KEYS[i], false)}${card(TC_CALL_KEYS[(i + 1) % n], true)}</div>
+      <div class="cm-nav"><button type="button" class="cm-arrow" aria-label="Previous" onclick="tcCallsGo(T_CALLS.i-1)">‹</button>
+        <div class="cm-dots">${TC_CALL_KEYS.map((k, j) => `<button type="button" class="${j === i ? 'on' : ''}" aria-label="${esc(tcCallCard(k, D).label)}" onclick="tcCallsGo(${Number(j)})"></button>`).join('')}</div>
+        <button type="button" class="cm-arrow" aria-label="Next" onclick="tcCallsGo(T_CALLS.i+1)">›</button></div></div>
+    <div class="tcr-row">
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>Answered by</h3></div>${who || '<div class="c-empty">No answered calls in this period.</div>'}</section>
+      <section class="c-sheet tcr-box"><div class="tcr-h"><h3>Missed calls</h3>${more}</div>${missed || '<div class="c-empty">No missed calls in this period.</div>'}</section></div>
   </div>`;
   tctMotion($('#view'));
 }

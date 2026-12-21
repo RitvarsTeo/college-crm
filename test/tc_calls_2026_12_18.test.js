@@ -34,20 +34,22 @@ test('the figures: calls, answered, time to answer (call length minus talk), who
   assert.equal(e.total, 2, 'Energy sees only its own calls');
   assert.deepEqual(e.byWho, [{ name: 'Forwarded', n: 1 }], 'his pick 19.12: an outside number shows as Forwarded, never the number');
   assert.ok(!JSON.stringify(e.byWho).includes('62444442'));
-  assert.equal(e.marks, false); assert.equal(e.missedOpen, null, 'no Called back on Energy until he says');
-  assert.ok(!('calledBackAt' in e.missed[0]));
+  assert.equal(e.marks, true); assert.equal(e.missedOpen, 1, 'his pick 21.12 "Yes, Energy too": Energy has the Called back button');
+  assert.equal(e.missed[0].calledBackAt, null); assert.equal(e.missed[0].callerNum, '+37120000004', 'his pick 21.12: the caller\'s number is shown');
+  assert.deepEqual(s.days.map((d) => d.ringSec).filter((x) => x != null).sort(), [20, 40], 'time to answer per day');
   const last = await divisionCallStats(db, { division: 'tc', period: 'last', now: NOW });
   assert.equal(last.total, 0, 'nothing last month');
 });
 
-test('Called back: a missed TC call only, once, with who and when; answered, Energy and unknown calls refused', async () => {
+test('Called back: a missed TC or Energy call, once, with who and when; answered and unknown calls refused', async () => {
   const db = await seeded();
   const r = await markCalledBack(db, 'm1', { by: 'Anna', at: '2026-12-18T12:00:00Z' });
   assert.deepEqual(r, { ok: true, calledBackAt: '2026-12-18T12:00:00Z', calledBackBy: 'Anna' });
   const again = await markCalledBack(db, 'm1', { by: 'Bob' });
   assert.equal(again.already, true); assert.equal(again.calledBackBy, 'Anna', 'the first mark stands');
   assert.equal((await markCalledBack(db, 'a1', { by: 'Anna' })).error, 'this call was answered');
-  assert.equal((await markCalledBack(db, 'e1', { by: 'Anna' })).error, 'not a Training Centre call');
+  assert.equal((await markCalledBack(db, 'e1', { by: '' })).calledBackBy, 'Energy', 'an Energy missed call takes the mark too');
+  assert.equal((await markCalledBack(db, 'f1', { by: 'Anna' })).error, 'this call was answered');
   assert.equal((await markCalledBack(db, 'nope', { by: 'Anna' })).error, 'not found');
   const s = await divisionCallStats(db, { division: 'tc', now: NOW });
   assert.equal(s.missedOpen, 0); assert.equal(s.missed[0].calledBackBy, 'Anna');
