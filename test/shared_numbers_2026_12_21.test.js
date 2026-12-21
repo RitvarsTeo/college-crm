@@ -64,18 +64,33 @@ test('(2) a phone in a signature or a quoted message is never the sender\'s', as
   assert.equal((await db.prepare("SELECT value FROM field_values WHERE inbound_id = ? AND field = 'phone'").get(own.id)).value, '+37120000008', 'a number they wrote still counts');
 });
 
-test('(3) the daily self-check: once a day, counts for the Admin bar, one email per number with counts and no number', async () => {
+test('(3) the daily self-check: ONE digest with counts, only when the set grew; 13 numbers never mean 13 emails', async () => {
+  const db = await openDb(':memory:');
+  const env = { ...process.env };
+  const cfg = { on: true, to: ['x@example.org'] };
+  for (let n = 0; n < 13; n++) for (const id of ['a', 'b', 'c']) await person(db, `${id}${n}`, '+371 2999' + String(1000 + n));
+  const digests = () => db.prepare("SELECT subject, plain FROM notify_outbox WHERE event IN ('sharedNumbers', 'sharedNumber')").all();
+  await queueSharedNumbers(db, { now: new Date('2026-12-21T09:00:00Z'), env, cfg });
+  const st = await sharedNumbersState(db);
+  assert.equal(st.numbers, 13); assert.equal(st.people, 39);
+  assert.equal(await sharedNumbersCheck(db, { now: new Date('2026-12-21T15:00:00Z') }), null, 'not twice the same day');
+  let rows = await digests();
+  assert.equal(rows.length, 1, 'one email for 13 numbers');
+  assert.match(rows[0].plain, /^13 shared numbers, 39 people, 0 Inbox cards/);
+  assert.equal(/2999/.test(rows[0].plain), false, 'never a number');
+  await queueSharedNumbers(db, { now: new Date('2026-12-22T09:00:00Z'), env, cfg });
+  assert.equal((await digests()).length, 1, 'the next day, nothing new: no email');
+  for (const id of ['a', 'b', 'c']) await person(db, id + 'new', '+371 29995555');
+  await queueSharedNumbers(db, { now: new Date('2026-12-23T09:00:00Z'), env, cfg });
+  rows = await digests();
+  assert.equal(rows.length, 2, 'the set grew: one more digest');
+  assert.match(rows[1].plain, /^14 shared numbers/);
+});
+
+test('(3) after release 280: the numbers it already mailed one by one are not mailed again', async () => {
   const db = await openDb(':memory:');
   for (const id of ['a', 'b', 'c']) await person(db, id, AGENCY);
-  const env = { ...process.env };
-  const now = new Date('2026-12-21T09:00:00Z');
-  await queueSharedNumbers(db, { now, env, cfg: { on: true, to: ['x@example.org'] } });
-  const st = await sharedNumbersState(db);
-  assert.equal(st.numbers, 1); assert.equal(st.people, 3);
-  assert.equal(await sharedNumbersCheck(db, { now: new Date('2026-12-21T15:00:00Z') }), null, 'not twice the same day');
-  const rows = await db.prepare("SELECT subject, plain FROM notify_outbox WHERE event = 'sharedNumber'").all();
-  assert.equal(rows.length, 1, 'one email (the admin from config)');
-  await queueSharedNumbers(db, { now: new Date('2026-12-22T09:00:00Z'), env, cfg: { on: true, to: ['x@example.org'] } });
-  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM notify_outbox WHERE event = 'sharedNumber'").get()).n, 1, 'the next day: still once per number');
-  for (const r of rows) { assert.match(r.subject, /Shared number: whose is it\?/); assert.equal(/2999/.test(r.plain), false, 'never the number'); }
+  await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, to_list, subject, html, created_at, status) VALUES ('sharedNumber:29990000', 'sharedNumber', 'x@example.org', 's', 'h', '2026-12-21T14:30:00Z', 'sent')`).run();
+  assert.equal(await queueSharedNumbers(db, { now: new Date('2026-12-22T09:00:00Z'), env: { ...process.env }, cfg: { on: true, to: ['x@example.org'] } }), 0);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM notify_outbox WHERE event = 'sharedNumbers'").get()).n, 0);
 });

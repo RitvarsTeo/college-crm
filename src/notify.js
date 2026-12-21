@@ -252,27 +252,38 @@ async function alarmTo(db) {
   return [...new Set([...adminAddresses(), ...users])].filter((a) => /^ritvars\./.test(a)).join(', ');
 }
 
-// (6) SHARED NUMBERS (his rule 21.12.2026, src/sharednumbers.js): the daily self-check; each number newly found on 3 or more
-// people or cards queues ONE email, counts only, never the number (the number is on the Admin bar, behind sign-in).
+// (6) SHARED NUMBERS (his rule 21.12.2026, src/sharednumbers.js): the daily self-check sends at most ONE email a day, a digest
+// with counts only ("13 shared numbers, 16 people, 48 cards"), and only when the set GREW since the last digest (21.12.2026,
+// his words "why did i receive so many notifications": release 280 sent one email per number). The numbers already mailed are
+// remembered in sync_state; the per-number emails of 280 count as mailed, so nothing is sent again.
+export const SHARED_MAILED = 'shared_numbers_mailed';
 export async function queueSharedNumbers(db, { now = new Date(), cfg, env = process.env } = {}) {
   const list = await sharedNumbersCheck(db, { now });
   if (!list || !list.length || !settings(cfg).on) return 0;
+  const st = await db.prepare('SELECT detail FROM sync_state WHERE name = ?').get(SHARED_MAILED);
+  let mailed;
+  try { mailed = new Set(st ? JSON.parse(st.detail || '[]') : []); } catch { mailed = new Set(); }
+  if (!st) for (const r of await db.prepare("SELECT dedupe_key FROM notify_outbox WHERE event = 'sharedNumber'").all()) mailed.add(String(r.dedupe_key).replace(/^sharedNumber:/, ''));
+  const grew = list.some((x) => !mailed.has(x.tail));
+  const remember = () => db.prepare(`INSERT INTO sync_state (name, value, ran_at, detail) VALUES (?, ?, ?, ?)
+    ON CONFLICT (name) DO UPDATE SET value = excluded.value, ran_at = excluded.ran_at, detail = excluded.detail`)
+    .run(SHARED_MAILED, String(mailed.size), now.toISOString(), JSON.stringify([...mailed]));
+  if (!grew) { if (!st) await remember(); return 0; }
   const to = await alarmTo(db);
   if (!to) return 0;
+  const people = list.reduce((n, x) => n + x.people, 0), cards = list.reduce((n, x) => n + x.cards, 0);
   const href = (appOrigin(env) || DEFAULT_ORIGIN) + '/#/';
-  let n = 0;
-  for (const x of list) {
-    const line = `A phone number is on ${x.people} ${x.people === 1 ? 'person' : 'people'} and ${x.cards} Inbox ${x.cards === 1 ? 'card' : 'cards'}. Intake no longer uses it to tell who somebody is and never writes it onto a person. Whose is it? The number is on the Admin bar on Home.`;
-    const html = '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px">'
-      + '<p style="margin:0 0 18px">' + esc(line) + '</p>'
-      + '<a href="' + esc(href) + '" style="display:inline-block;background:#0a2463;color:#ffffff;text-decoration:none;'
-      + 'padding:10px 18px;border-radius:6px;font-weight:600">Open Intake</a></div>';
-    const r = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
-      VALUES (?,?,?,?,?,?,?,?,?,'queued',0) ON CONFLICT (dedupe_key) DO NOTHING`)
-      .run('sharedNumber:' + x.tail, 'sharedNumber', null, null, to, 'Intake · Shared number: whose is it?', html, line + '\n\nOpen Intake: ' + href, now.toISOString());
-    n += Number(r.changes) > 0 ? 1 : 0;
-  }
-  return n;
+  const line = `${list.length} shared ${list.length === 1 ? 'number' : 'numbers'}, ${people} ${people === 1 ? 'person' : 'people'}, ${cards} Inbox ${cards === 1 ? 'card' : 'cards'}. Intake does not use them to tell who somebody is. Whose are they? See the Admin bar on Home.`;
+  const html = '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px">'
+    + '<p style="margin:0 0 18px">' + esc(line) + '</p>'
+    + '<a href="' + esc(href) + '" style="display:inline-block;background:#0a2463;color:#ffffff;text-decoration:none;'
+    + 'padding:10px 18px;border-radius:6px;font-weight:600">Open Intake</a></div>';
+  const r = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
+    VALUES (?,?,?,?,?,?,?,?,?,'queued',0) ON CONFLICT (dedupe_key) DO NOTHING`)
+    .run('sharedNumbers:' + localDate(now), 'sharedNumbers', null, null, to, 'Intake · Shared numbers: whose are they?', html, line + '\n\nOpen Intake: ' + href, now.toISOString());
+  for (const x of list) mailed.add(x.tail);
+  await remember();
+  return Number(r.changes) > 0 ? 1 : 0;
 }
 
 export async function queuePhoneSilent(db, { now = new Date(), cfg, env = process.env } = {}) {
@@ -294,6 +305,47 @@ export async function queuePhoneSilent(db, { now = new Date(), cfg, env = proces
     .run('phoneSilent:' + w.push.lastAt, 'phoneSilent', null, w.push.lastAt, to, 'Intake · No calls coming in from the phone system',
       html, line + '\n\nOpen Calls in Intake: ' + href, now.toISOString());
   return Number(r.changes) > 0;
+}
+
+export const FLOOD_PER_DAY = 3;
+const dayStartIso = (now) => { const [y, m, d] = localDate(now).split('-').map(Number); return new Date(Date.parse(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00Z`) - 36 * 3600000).toISOString(); };
+async function sentToday(db, event, to, now) {
+  const rows = await db.prepare(`SELECT sent_at FROM notify_outbox WHERE status = 'sent' AND event = ? AND to_list = ? AND sent_at >= ?`).all(event, to, dayStartIso(now));
+  return rows.filter((r) => localDate(new Date(r.sent_at)) === localDate(now)).length;
+}
+// THE DIGEST: every row over the limit, one email per event and recipient, at most one a day; still-true rows only. A row over
+// the limit after today's digest waits for tomorrow's.
+async function sendDigests(db, { now, sender }) {
+  const over = await db.prepare(`SELECT * FROM notify_outbox WHERE status = 'over' ORDER BY id`).all();
+  const groups = new Map();
+  for (const row of over) { const k = row.event + '|' + row.to_list; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(row); }
+  let n = 0;
+  for (const [, rows] of groups) {
+    const { event, to_list: to } = rows[0];
+    const key = `digest:${event}:${to}:${localDate(now)}`;
+    if (await db.prepare('SELECT id FROM notify_outbox WHERE dedupe_key = ?').get(key)) continue;   // today's digest went already
+    const live = [];
+    for (const row of rows) {
+      if (await stillTrue(db, row)) live.push(row);
+      else await db.prepare("UPDATE notify_outbox SET status = 'cancelled', detail = 'answered or done before the digest' WHERE id = ? AND status = 'over'").run(row.id);
+    }
+    if (!live.length) continue;
+    const subject = `Intake · ${live.length} more: ${String(live[0].subject || '').replace(/^Intake · /, '')}`;
+    const plain = live.map((r) => '- ' + String(r.subject || '').replace(/^Intake · /, '')).join('\n');
+    const html = '<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#0a2463;max-width:520px"><ul style="margin:0;padding-left:18px">'
+      + live.map((r) => '<li>' + esc(String(r.subject || '').replace(/^Intake · /, '')) + '</li>').join('') + '</ul></div>';
+    const ins = await db.prepare(`INSERT INTO notify_outbox (dedupe_key, event, person_id, ref, to_list, subject, html, plain, created_at, status, tries)
+      VALUES (?,?,?,?,?,?,?,?,?,'sending',0) ON CONFLICT (dedupe_key) DO NOTHING`).run(key, 'digest', null, event, to, subject, html, plain, now.toISOString());
+    if (!Number(ins.changes)) continue;
+    let r;
+    try { r = await sender({ to, subject, html, plain }); } catch { r = { ok: false }; }
+    if (r && r.ok) {
+      await db.prepare("UPDATE notify_outbox SET status = 'sent', sent_at = ? WHERE dedupe_key = ?").run(now.toISOString(), key);
+      for (const row of live) await db.prepare("UPDATE notify_outbox SET status = 'digested', sent_at = ? WHERE id = ? AND status = 'over'").run(now.toISOString(), row.id);
+      n++;
+    } else await db.prepare('DELETE FROM notify_outbox WHERE dedupe_key = ?').run(key);   // not sent: the next run tries again
+  }
+  return n;
 }
 
 async function saveRun(db, now, out) {
@@ -327,6 +379,9 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
     const to = String(row.to_list || '').split(/\s*,\s*/).filter(isAddress).length ? row.to_list : s.to.join(', ');
     if (!to) { await set('queued', 'nobody to send to'); out.waiting++; out.why = 'nobody to send to'; continue; }
     if (to !== row.to_list) await db.prepare('UPDATE notify_outbox SET to_list = ? WHERE id = ?').run(to, row.id);
+    // THE FLOOD GUARD (21.12.2026): at most FLOOD_PER_DAY emails of one event to one recipient a Riga day; the rest go into
+    // one digest (below), never one by one
+    if (await sentToday(db, row.event, to, now) >= FLOOD_PER_DAY) { await set('over', 'over ' + FLOOD_PER_DAY + ' today: goes in one digest'); out.over = (out.over || 0) + 1; continue; }
     let r;
     try { r = await sender({ to, subject: row.subject, html: row.html, plain: row.plain || '' }); } catch { r = { ok: false, retry: true, why: 'no answer' }; }
     if (r && r.ok) { await set('sent', null, now.toISOString()); out.sent++; continue; }
@@ -338,6 +393,7 @@ export async function drain(db, { now = new Date(), env = process.env, cfg, send
     else { await set('queued', (r && r.why) || 'not sent', null, tries); out.waiting++; }
     out.why = (r && r.why) || 'not sent';
   }
+  if (!out.notConnected) out.digests = await sendDigests(db, { now, sender });
   if (out.notConnected || out.sent) await saveRun(db, now, out);   // what the status line reads: proven sent, or refused
   if (out.notConnected) console.log('[notify] ' + NOT_FOR_SENDING + '; ' + rows.length + ' waiting');
   else if (out.why) console.log('[notify] ' + out.why);
