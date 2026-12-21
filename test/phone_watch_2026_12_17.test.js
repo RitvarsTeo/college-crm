@@ -78,3 +78,35 @@ test('the phone-silent email goes to Ritvars only, never another admin', async (
   assert.ok(to.length >= 1 && to.every((a) => /^ritvars\./.test(a)), 'only Ritvars');
   assert.ok(!/aigars|marina/i.test(row.to_list));
 });
+
+// 21.12.2026: the alarm went out at 09:40 UTC while TeleGroup pushed Training Centre / Energy calls all along (call_routes)
+// and the office PC read the call list; only the Academy lines were quiet. Any sign of life counts.
+test('no alarm while any push (any line) or a relay read is within the window; alarm only when all three are quiet', async () => {
+  const now = new Date('2026-12-21T09:40:58Z');
+  const db = await openDb(':memory:');
+  await ev(db, '2026-12-21T07:36:00Z');                 // the last Academy event: 2 h 04 of working time before
+  assert.equal((await phoneWatch(db, { now })).push.silent, true, 'Academy only, nothing else: silent');
+  await db.prepare("INSERT INTO call_routes (call_id, queue, at) VALUES ('r1', 'NOVIKONTAS', '2026-12-21T09:24:02Z')").run();
+  const w = await phoneWatch(db, { now });
+  assert.equal(w.push.silent, false, 'a Training Centre push 16 min ago: calls are coming in');
+  assert.equal(w.push.lastAt, '2026-12-21T09:24:02Z');
+  assert.equal(w.push.academyAt, '2026-12-21T07:36:00Z');
+  assert.equal(await queuePhoneSilent(db, { now, cfg: CFG }), false, 'no email');
+
+  const db2 = await openDb(':memory:');
+  await ev(db2, '2026-12-21T07:36:00Z');
+  await db2.prepare("INSERT INTO sync_state (name, value, ran_at) VALUES ('pbx_relay', '2026-12-21T09:30:00Z', '2026-12-21T09:30:00Z')").run();
+  assert.equal((await phoneWatch(db2, { now })).push.silent, false, 'the office PC read the call list 11 min ago');
+});
+
+test('an email queued during a silence is cancelled when a push of any line arrives before it goes', async () => {
+  const now = new Date('2026-12-21T09:40:58Z');
+  const db = await openDb(':memory:');
+  if (!adminAddresses().length) return;   // no admin address in this config: nothing to send to
+  await ev(db, '2026-12-21T07:36:00Z');
+  assert.equal(await queuePhoneSilent(db, { now, cfg: CFG }), true);
+  await db.prepare("INSERT INTO call_routes (call_id, queue, at) VALUES ('r2', 'NOVIKONTAS ENERGY LV', '2026-12-21T09:41:30Z')").run();
+  const { stillTrue } = await import('../src/notify.js');
+  const row = await db.prepare("SELECT * FROM notify_outbox WHERE event = 'phoneSilent'").get();
+  assert.equal(await stillTrue(db, row), false, 'a push of any line came back: the email is not sent');
+});

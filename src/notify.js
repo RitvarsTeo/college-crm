@@ -21,7 +21,7 @@ import { localDate, localDateTime, todayStart } from './bizday.js';
 import { REAL_PEOPLE } from './realpeople.js';
 import { SIS_DRAFT_SQL } from './lifecycle.js';
 import { IN_TOUCH_STEPS } from './intake.js';
-import { phoneWatch, adminAddresses } from './phonewatch.js';
+import { phoneWatch, adminAddresses, lastSignOfLife } from './phonewatch.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const FULL_CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
@@ -222,7 +222,7 @@ export function eduSender({ db, env = process.env, fetchImpl = fetch }) {
 }
 
 /** Still worth sending? A reply or a done step since it was queued cancels it. */
-async function stillTrue(db, row) {
+export async function stillTrue(db, row) {
   if (row.event === 'message') {
     const i = await db.prepare('SELECT state, first_reply_at FROM inbound WHERE id = ?').get(Number(row.ref));
     return Boolean(i && i.state === 'new' && !i.first_reply_at);
@@ -231,9 +231,9 @@ async function stillTrue(db, row) {
     const t = await db.prepare('SELECT done_at FROM tasks WHERE id = ?').get(Number(row.ref));
     return Boolean(t && !t.done_at);
   }
-  if (row.event === 'phoneSilent') {   // the pushes came back before it went: no email
-    const n = await db.prepare("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'").get();
-    return !(n && n.t && n.t > String(row.ref));
+  if (row.event === 'phoneSilent') {   // a sign of life came back before it went (any push, or a relay read): no email
+    const n = await lastSignOfLife(db);
+    return !(n.lastAt && Date.parse(n.lastAt) > Date.parse(String(row.ref)));
   }
   return true;
 }

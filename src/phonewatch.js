@@ -53,9 +53,22 @@ export function workMinutesBetween(fromIso, toIso, off = holidays()) {
 
 /** The watch, read only: { push: { lastAt, workMinutes, silent }, pull: { down, since, error, lastTry } }. */
 export const RELAY_FRESH_MINUTES = 30;
+// THE LAST SIGN OF LIFE (21.12.2026: the alarm went out at 09:40 UTC while TeleGroup was pushing all along; only the
+// Academy lines had no call for 2 working hours, and Training Centre / Energy pushes land in call_routes, not call_events).
+// Calls ARE coming in when any of these is recent: an Academy pushed event, a pushed event of any line (call_routes), or a
+// read of the call list by the office PC relay (pbx_relay). The alarm counts from the newest of the three.
+export async function lastSignOfLife(db) {
+  const one = async (sql) => { const r = await db.prepare(sql).get(); return r && r.t ? String(r.t) : null; };
+  const pushAt = await one("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'");
+  const routeAt = await one('SELECT MAX(at) AS t FROM call_routes');
+  const relayAt = await one("SELECT ran_at AS t FROM sync_state WHERE name = 'pbx_relay'");
+  const all = [pushAt, routeAt, relayAt].filter((x) => Number.isFinite(Date.parse(x)));
+  const lastAt = all.length ? all.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)) : null;
+  return { lastAt, pushAt, routeAt, relayAt };
+}
 export async function phoneWatch(db, { now = new Date() } = {}) {
-  const last = await db.prepare("SELECT MAX(received_at) AS t FROM call_events WHERE source = 'provider'").get();
-  const lastAt = last && last.t ? last.t : null;
+  const sign = await lastSignOfLife(db);
+  const lastAt = sign.lastAt;
   const workMinutes = lastAt ? workMinutesBetween(lastAt, now.toISOString()) : 0;
   const down = await db.prepare('SELECT value, ran_at, detail FROM sync_state WHERE name = ?').get(PBX_DOWN);
   let error = null;
@@ -66,7 +79,8 @@ export async function phoneWatch(db, { now = new Date() } = {}) {
   const relayAt = relay && relay.ran_at ? relay.ran_at : null;
   const relayFresh = Boolean(relayAt) && now.getTime() - Date.parse(relayAt) <= RELAY_FRESH_MINUTES * 60000;
   return {
-    push: { lastAt, workMinutes, silent: Boolean(lastAt) && workMinutes >= SILENT_WORK_MINUTES },
+    push: { lastAt, workMinutes, silent: Boolean(lastAt) && workMinutes >= SILENT_WORK_MINUTES,
+      academyAt: sign.pushAt, routeAt: sign.routeAt },
     pull: { down: Boolean(down && down.value) && !relayFresh, since: down ? down.value : null, error, lastTry: down ? down.ran_at : null,
       relayAt, relayFresh },
   };

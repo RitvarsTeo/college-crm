@@ -32,7 +32,9 @@ test('a main-line call that rings a Training Centre extension is a TC call: answ
   assert.equal(r.division, 'tc'); assert.equal(r.queue, '1001*Q-NOVIKONTAS'); assert.equal(r.extension, '400'); assert.equal(r.line, 'Sertifikacija');
   assert.equal(Number(r.answered), 1); assert.equal(Number(r.talk_sec), 112); assert.ok(r.ended_at); assert.equal(r.source, 'push');
   assert.equal(await n(db, 'call_events'), 0); assert.equal(await n(db, 'pbx_calls'), 0);
-  assert.equal((await phoneWatch(db, { now: NOW })).push.lastAt, null, 'a TC call never feeds the Academy phone watch');
+  const w = await phoneWatch(db, { now: NOW });
+  assert.equal(w.push.academyAt, null, 'a TC call is never an Academy call event');
+  assert.ok(w.push.lastAt, 'but it is a sign of life for the phone alarm (21.12.2026: TeleGroup is pushing)');
 });
 
 test('Energy is its own; a missed main-line call no college extension took is the main line\'s division; LT is kept out', async () => {
