@@ -10,6 +10,14 @@ import { sendMail } from '../../lib/notify.js';
 import { cronDb } from '../../src/crondb.js';
 import { sendReminders } from '../../src/tcgopass.js';
 import { autoWaiver, openCounts } from '../../src/tcmylist.js';
+import { isWeekend } from '../../src/weekend.js';
+
+// NO NOTIFICATIONS ON WEEKENDS (his words 21.12.2026, src/weekend.js): on Saturday and Sunday (Riga) the reminders are not run at
+// all (a refused send would be marked done and never tried again); the first weekday run decides by its own rules
+export async function remindersRun(db, { now = new Date(), send } = {}) {
+  if (isWeekend(now)) return { ok: true, sent: 0, why: 'weekend: no notifications' };
+  return sendReminders(db, (code) => openCounts(db, code), send);
+}
 
 export default async function handler(req, res) {
   const method = req.method || 'GET';
@@ -18,7 +26,7 @@ export default async function handler(req, res) {
   if (!auth.ok) { sendJson(res, auth.status, { error: auth.error }); return; }
   try {
     const db = await cronDb(process.env, 'cron:go-reminders');
-    const out = await sendReminders(db, (code) => openCounts(db, code), (mail) => sendMail(db, mail));
+    const out = await remindersRun(db, { send: (mail) => sendMail(db, mail) });
     const waiver = await autoWaiver(db);
     sendJson(res, 200, { job: 'go-reminders', ...out, autoWaiver: waiver });
   } catch (err) {
