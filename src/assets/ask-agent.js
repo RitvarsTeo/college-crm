@@ -296,7 +296,7 @@
     return a;
   }
   function addAnswer(log, ans) {
-    const a = card(ans.ok ? 'Ask Intake Agent' : 'Not backed by Intake data', ans.text);
+    const a = card(ans.ok ? 'Intake Agent' : 'Not backed by Intake data', ans.text);
     if (ans.figures && ans.figures.length) {
       const figs = el('div', 'cd-figs');
       for (const f of ans.figures) {
@@ -305,8 +305,9 @@
         b.addEventListener('click', () => {
           const old = a.querySelector('.cd-ppl'); if (old) { old.remove(); return; }
           const ul = el('ul', 'cd-ppl');
-          if (!f.people.length) ul.appendChild(el('li', null, 'No list behind this figure.'));
+          if (!f.people.length && !f.notShown) ul.appendChild(el('li', null, 'No list behind this figure.'));
           for (const p of f.people) { const li = el('li'); const k = el('a', null, p.name); k.href = '#/person/' + encodeURIComponent(p.id); li.appendChild(k); li.appendChild(document.createTextNode(' · ' + (p.stage || ''))); ul.appendChild(li); }
+          if (f.notShown) ul.appendChild(el('li', 'cd-from', f.notShown + (f.people.length ? ' more' : '') + ' not on your queue'));
           a.appendChild(ul);
         });
         figs.appendChild(b);
@@ -333,7 +334,7 @@
       wait.remove(); addAnswer(log, r.answer);
       S.convo.push({ role: 'user', text: q }, { role: 'assistant', text: r.answer.text });
     } catch (e) {
-      wait.remove(); log.appendChild(card('Ask Intake Agent', (e && e.message) || 'That did not work. Try again.'));
+      wait.remove(); log.appendChild(card('Intake Agent', (e && e.message) || 'That did not work. Try again.'));
     } finally {
       S.busy = false; log.scrollTop = log.scrollHeight;
       setTimeout(() => { if (S.outer && !S.busy) setPose('idle'); }, TALK_AFTER_MS);
@@ -370,7 +371,7 @@
     const x = el('button', 'cd-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', closeChat);
     head.appendChild(face); head.appendChild(t); head.appendChild(x);
     const log = el('div', 'cd-log'); log.setAttribute('aria-live', 'polite');
-    log.appendChild(card('Ask Intake Agent', 'Ask me about admissions: who waits longest, where people get stuck, first replies, missing SIS documents, the funnel.'));
+    log.appendChild(card('Intake Agent', 'Ask me about admissions: who waits longest, where people get stuck, first replies, the funnel.'));
     const form = el('form', 'cd-form');
     const ta = el('textarea'); ta.placeholder = 'Ask about admissions'; ta.setAttribute('aria-label', 'Your question'); ta.maxLength = 4000;
     if (prefill) ta.value = prefill;

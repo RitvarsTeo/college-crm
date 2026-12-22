@@ -2,11 +2,15 @@
 // "Ask Intake Agent"). A question about admissions, answered by Claude from SEVEN FIXED READ-ONLY TOOLS. No free SQL,
 // nothing is written except the ask_log row (and a Feedback row when the user hands over a suggestion).
 //
-// FAILS CLOSED, the same two gates as src/agent.js:
-//   ANTHROPIC_API_KEY      not set = 503 "not connected", no client is built, no call is made.
-//   AGENT_PERSONAL_DATA=on without it no applicant name, address, phone or message text reaches the API: the tools send
-//                          counts, days and fixed labels only. A question that holds an email address or a phone
-//                          number is refused before any call.
+// FAILS CLOSED:
+//   ANTHROPIC_API_KEY  not set = 503 "not connected", no client is built, no call is made.
+//   THE ACCESS LEVEL   (HIS PICK 22.12.2026 "par limeniem ok!"), from the signed-in session's crm_users id, never from
+//                      the request (config agent.askAccess). It replaces AGENT_PERSONAL_DATA for Ask:
+//     creator     everything: names, contact details, notes and message text; a question may hold an address or a phone.
+//     management  every figure and names; no contact details, notes or message text.
+//     user        every figure; names only of the people on their own queue (their role is the owner); nothing else.
+//   An unknown or missing id = user. Below the creator, a question holding an email address or a phone number is refused
+//   before any call, and a tool result that holds one is not sent.
 // Every count the model may show is a REF: an opaque token the server made for one tool row. The model cites the ref and
 // its value; the server checks the value against that row and only then attaches the people behind it (person ids never
 // go to the API). Any number in the text that no tool returned = the answer is refused (checkAnswer).
@@ -33,6 +37,26 @@ const OPEN_STAGES = () => (CFG.stages || []).map((s) => s.id).filter((s) => !CLO
 const ALL_STAGES = () => (CFG.stages || []).map((s) => s.id);
 const CHANNELS = () => Object.keys(CFG.channels || {});
 const OWNERS = () => new Set(CFG.owners || []);
+const ACCESS = () => (CFG.agent && CFG.agent.askAccess) || {};
+
+// ------------------------------------------------------------------ the access level --
+export const LEVELS = ['creator', 'management', 'user'];
+/** The level of a crm_users id (from the server session). Anything not listed, or no id, is a user. */
+export function levelOf(userId) {
+  const id = String(userId || '');
+  if (!id) return 'user';
+  if ((ACCESS().creator || []).includes(id)) return 'creator';
+  if ((ACCESS().management || []).includes(id)) return 'management';
+  return 'user';
+}
+/** What a level may see. names: all | queue (people whose owner is their role) | none. */
+export function grantOf(level) {
+  if (level === 'creator') return { names: 'all', contacts: true, notes: true, personalQuestion: true, keepAnswer: true };
+  if (level === 'management') return { names: 'all', contacts: false, notes: false, personalQuestion: false, keepAnswer: false };
+  return { names: 'queue', contacts: false, notes: false, personalQuestion: false, keepAnswer: false };
+}
+const nameAllowed = (ctx, owner) => ctx.grant.names === 'all' || (ctx.grant.names === 'queue' && !!ctx.queue && owner === ctx.queue);
+const nameOf = (ctx, p) => (nameAllowed(ctx, p.owner) ? { name: p.name } : {});
 const MISSING_DOC = ['missing', 'requested_again'];
 
 // ------------------------------------------------------------------ small helpers --
@@ -75,7 +99,7 @@ export const TOOLS = [
     input_schema: { type: 'object', additionalProperties: false, properties: { years: YEARS_ARG } } },
   { name: 'owner_load', description: 'Per owner: open people and overdue next steps.',
     input_schema: { type: 'object', additionalProperties: false, properties: { years: YEARS_ARG } } },
-  { name: 'sis_documents_missing', description: 'Which SIS documents are still missing most, per stage (read from the SIS feed).',
+  { name: 'sis_documents_missing', description: 'Only when asked about SIS documents: which are still missing, per stage (read from the SIS feed; the SIS handles them, not Intake).',
     input_schema: { type: 'object', additionalProperties: false, properties: { years: YEARS_ARG } } },
   { name: 'funnel', description: 'Arrivals, reached Submitted application and Admitted, per arrival month and per first channel.',
     input_schema: { type: 'object', additionalProperties: false, properties: { years: YEARS_ARG, channel: { type: 'string', description: 'One channel id, optional.' } } } },
@@ -149,7 +173,7 @@ const RUN = {
       const next = await db.prepare(`SELECT label, due_at FROM tasks WHERE person_id = ? AND done_at IS NULL ORDER BY due_at LIMIT 1`).get(p.id);
       const ref = ctx.refs.add('stuck_by_stage', p.d, [p.id]);
       ctx.stories.set(ref, p.id);
-      rows.push({ ref, daysSinceLastContact: p.d, ...(ctx.personal ? { name: p.name } : {}),
+      rows.push({ ref, daysSinceLastContact: p.d, ...nameOf(ctx, p),
         lastEvent: ev ? { kind: ev.kind, channel: CHANNELS().includes(ev.channel) ? ev.channel : null, direction: ev.direction, on: ymd(ev.occurred_at) } : null,
         nextStep: next ? { step: (CFG.nextActions || []).includes(next.label) ? next.label : 'a next step', due: ymd(next.due_at),
           overdue: Date.parse(next.due_at) < ctx.now.getTime() } : null });
@@ -233,15 +257,18 @@ const RUN = {
   async person_story(db, a, ctx) {
     const id = ctx.stories.get(a.ref);
     if (!id) return { error: 'No such person in this answer. Use a ref from stuck_by_stage.' };
-    const p = await db.prepare(`SELECT pe.id, pe.name, pe.status, pe.created_at, pe.last_contact_at FROM ${REAL_PEOPLE} pe WHERE pe.id = ?`).get(id);
+    const p = await db.prepare(`SELECT pe.id, pe.name, pe.email, pe.phone, pe.notes, pe.owner, pe.status, pe.created_at, pe.last_contact_at
+      FROM ${REAL_PEOPLE} pe WHERE pe.id = ?`).get(id);
     if (!p) return { error: 'No such person.' };
-    const ev = await db.prepare(`SELECT kind, channel, direction, occurred_at, field, new_value FROM events WHERE person_id = ?
+    const ev = await db.prepare(`SELECT kind, channel, direction, occurred_at, field, new_value, subject, body FROM events WHERE person_id = ?
       ORDER BY occurred_at DESC LIMIT 30`).all(id);
     const tasks = await db.prepare('SELECT label, due_at FROM tasks WHERE person_id = ? AND done_at IS NULL ORDER BY due_at').all(id);
-    return { ref: a.ref, ...(ctx.personal ? { name: p.name } : {}), stage: p.status, daysInIntake: daysSince(p.created_at, ctx.now),
+    return { ref: a.ref, ...nameOf(ctx, p), ...(ctx.grant.contacts ? { email: p.email || null, phone: p.phone || null } : {}),
+      ...(ctx.grant.notes ? { notes: p.notes || null } : {}), stage: p.status, daysInIntake: daysSince(p.created_at, ctx.now),
       daysSinceLastContact: daysSince(p.last_contact_at || p.created_at, ctx.now),
       events: ev.map((e) => ({ kind: e.kind, channel: CHANNELS().includes(e.channel) ? e.channel : null, direction: e.direction, on: ymd(e.occurred_at),
-        ...(e.kind === 'status' && ALL_STAGES().includes(e.new_value) ? { toStage: e.new_value } : {}) })),
+        ...(e.kind === 'status' && ALL_STAGES().includes(e.new_value) ? { toStage: e.new_value } : {}),
+        ...(ctx.grant.notes && (e.subject || e.body) ? { subject: e.subject || null, text: String(e.body || '').slice(0, 2000) } : {}) })),
       openSteps: tasks.map((t) => ({ step: (CFG.nextActions || []).includes(t.label) ? t.label : 'a next step', due: ymd(t.due_at) })) };
   },
 };
@@ -251,7 +278,7 @@ export async function runTool(db, name, raw, ctx) {
   const v = validateArgs(name, raw, { defaultYears: ctx.years || [] });
   if (v.error) return { error: v.error, args: raw };
   const result = await RUN[name](db, v.args, ctx);
-  if (!ctx.personal && looksPersonal(result)) return { error: 'The result held something personal; it was not sent.', args: v.args };
+  if (!ctx.grant.contacts && looksPersonal(result)) return { error: 'The result held something personal; it was not sent.', args: v.args };
   return { result, args: v.args };
 }
 
@@ -267,7 +294,7 @@ export const ANSWER_SCHEMA = {
 };
 
 export const ASK_SYSTEM = `You are Ask Intake Agent, inside Intake, the admissions tool of Novikontas Academy, a maritime college.
-Staff ask you about admissions: who waits, where people get stuck, response times, workload, missing SIS documents, the funnel.
+Staff ask you about admissions: who waits, where people get stuck, response times, workload, the funnel.
 The goal is a median of ${TARGET_DAYS} days from first contact to admission.
 
 Rules:
@@ -278,6 +305,9 @@ Rules:
 - You only read. You never change anything in Intake. If the user asks you to change something, say that a person does it on the
   screen, and offer to pass it on as a suggestion.
 - Plain, short English, a few sentences. No jargon, no headings. Name stages as Intake names them.
+- SIS documents belong to the SIS, not to Intake (his rule 22.12.2026). Use sis_documents_missing only when the user asks about them:
+  give the status truthfully and plainly, say it is handled in the SIS, and never suggest it or treat it as Intake's work.
+- A row without a name is a person this user may not see by name: give the count and the days, never guess a name.
 - followups: up to 3 short next questions the user may want to ask.`;
 
 function numbersIn(v, out = new Set()) {
@@ -338,20 +368,23 @@ export function readQuestion(body) {
  * the API is logged.
  */
 // The client comes from src/agent.js (the one module that reaches the Claude API); makeClient is for tests only.
-export async function ask(db, body, { user = {}, env = process.env, client = null, makeClient = undefined, now = new Date(), years = [],
-  clock = () => Date.now() } = {}) {
+// level and queue come from the server session only (levelOf / the user's role); missing = user with no queue.
+export async function ask(db, body, { user = {}, level = 'user', queue = null, env = process.env, client = null, makeClient = undefined,
+  now = new Date(), years = [], clock = () => Date.now() } = {}) {
   const st = agentState(env);
+  const lv = LEVELS.includes(level) ? level : 'user';
+  const grant = grantOf(lv);
   if (!st.connected) return { status: 503, error: NOT_CONNECTED };
   const q = readQuestion(body);
   if (q.error) return { status: 400, error: q.error };
-  const log = { at: now.toISOString(), userEmail: user.email || null, role: user.role || null, question: q.question, tools: [], model: DRAFT_MODEL() };
-  if (!st.personal && (looksPersonal(q.question) || looksPersonal(q.history))) {
+  const log = { at: now.toISOString(), userEmail: user.email || null, role: lv, question: q.question, tools: [], model: DRAFT_MODEL() };
+  if (!grant.personalQuestion && (looksPersonal(q.question) || looksPersonal(q.history))) {
     log.refusedReason = 'personal data in the question';
     await logAsk(db, log);
     return { status: 400, error: 'Ask without an email address or a phone number: personal data is not sent to the Agent.' };
   }
   const refs = refBook();
-  const ctx = { refs, stories: new Map(), personal: st.personal, now, years: yearsOf(years) };
+  const ctx = { refs, stories: new Map(), grant, queue: queue || null, now, years: yearsOf(years) };
   const results = [];
   const c = client || await clientFor(env, makeClient, { timeout: CALL_TIMEOUT_MS });
   const messages = [...q.history.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: q.question }];
@@ -359,7 +392,7 @@ export async function ask(db, body, { user = {}, env = process.env, client = nul
   let input = 0, output = 0;
   const finish = async (answer, extra = {}) => {
     Object.assign(log, { inputTokens: input, outputTokens: output, ok: answer.ok, refusedReason: answer.ok ? null : (extra.reason || 'refused'),
-      answerText: st.personal && answer.ok ? answer.text : null, model: (resp && resp.model) || log.model });
+      answerText: grant.keepAnswer && answer.ok ? answer.text : null, model: (resp && resp.model) || log.model });
     await logAsk(db, log);
     return { status: 200, answer };
   };
@@ -405,12 +438,13 @@ export async function ask(db, body, { user = {}, env = process.env, client = nul
   return finish({ ok: true, text: String(parsed.text || ''), figures, followups: (parsed.followups || []).slice(0, 3).map((x) => String(x).slice(0, 200)), tools });
 }
 
-/** The names behind a figure, for the screen only (never sent to the API). */
-export async function namesOf(db, ids) {
+/** The names behind a figure, for the screen only (never sent to the API), cut to what the level may see. */
+export async function namesOf(db, ids, { level = 'user', queue = null } = {}) {
   const list = [...new Set((ids || []).map(String))].slice(0, 200);
   if (!list.length) return [];
-  const rows = await db.prepare(`SELECT id, name, status FROM people WHERE id IN (${list.map(() => '?').join(',')})`).all(...list);
-  return rows.map((r) => ({ id: r.id, name: r.name, stage: r.status }));
+  const ctx = { grant: grantOf(LEVELS.includes(level) ? level : 'user'), queue };
+  const rows = await db.prepare(`SELECT id, name, status, owner FROM people WHERE id IN (${list.map(() => '?').join(',')})`).all(...list);
+  return rows.filter((r) => nameAllowed(ctx, r.owner)).map((r) => ({ id: r.id, name: r.name, stage: r.status }));
 }
 
 // ------------------------------------------------------------------ a suggestion --

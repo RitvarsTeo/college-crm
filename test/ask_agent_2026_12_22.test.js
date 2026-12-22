@@ -7,12 +7,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { openDb } from '../src/db.js';
-import { ask, runTool, validateArgs, checkAnswer, refBook, askLog, readQuestion, suggestionBody, TOOLS, REFUSED, SUGGESTION_MARK } from '../src/ask.js';
+import { ask, levelOf, grantOf, namesOf, runTool, validateArgs, checkAnswer, refBook, askLog, readQuestion, suggestionBody, TOOLS, REFUSED, SUGGESTION_MARK } from '../src/ask.js';
 import { NOT_CONNECTED } from '../src/agent.js';
 import { ROOT } from './security_helpers.js';
 
 const KEY = { ANTHROPIC_API_KEY: 'test-key-not-real' };
-const GATE = { ...KEY, AGENT_PERSONAL_DATA: 'on' };
 const NOW = new Date('2026-12-22T10:00:00Z');
 const ago = (days) => new Date(NOW.getTime() - days * 86400000).toISOString();
 const SECRET = { name: 'Quilla Examplewood', email: 'quilla.e@example.test', phone: '+37129990011' };
@@ -36,7 +35,7 @@ async function seeded() {
     .run(ago(3), ago(3), JSON.stringify([{ kind: 'passport', label: 'Passport', state: 'missing' }, { kind: 'photo', label: 'Photo', state: 'accepted' }]));
   return db;
 }
-const ctxOf = (personal = false, years = [2026]) => ({ refs: refBook(), stories: new Map(), personal, now: NOW, years });
+const ctxOf = (level = 'user', queue = null, years = [2026]) => ({ refs: refBook(), stories: new Map(), grant: grantOf(level), queue, now: NOW, years });
 
 // a fake SDK: plays a script of answers, keeps every request
 function fake(script) {
@@ -113,7 +112,7 @@ test('NO KEY = not connected: 503, no client built, no call, nothing logged', as
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM ask_log').get()).n, 0);
 });
 
-test('KEY WITHOUT THE GATE: no name, address, phone or message text reaches the API; the figure carries the people; one log row', async () => {
+test('USER LEVEL, no queue: no name, address, phone or message text reaches the API; the figure carries the people; one log row', async () => {
   const db = await seeded();
   const f = fake([toolUse('stuck_by_stage', { stage: 'Contacted', limit: 5 }), toolUse('stage_waits', {}, 'tu2'), (req) => {
     const res = lastResult(req);
@@ -138,7 +137,8 @@ test('KEY WITHOUT THE GATE: no name, address, phone or message text reaches the 
   const log = await askLog(db);
   assert.equal(log.length, 1);
   assert.equal(log[0].ok, true);
-  assert.equal(log[0].answer, null, 'gate off: the answer text is not kept');
+  assert.equal(log[0].answer, null, 'below the creator the answer text is not kept');
+  assert.equal(log[0].role, 'user');
   assert.deepEqual(log[0].tools.map((t) => [t.name, t.args]), [['stuck_by_stage', { years: [2026], stage: 'Contacted', limit: 5 }], ['stage_waits', { years: [2026] }]]);
   assert.equal(log[0].inputTokens, 900 + 900 + 1500);
 });
@@ -162,7 +162,7 @@ test('checkAnswer: an invented number, a foreign ref or a wrong value is refused
   assert.match((await askLog(db))[0].refused, /47/);
 });
 
-test('a question holding an email or a phone number is refused before any call when the gate is off', async () => {
+test('a question holding an email or a phone number is refused before any call below the creator', async () => {
   const db = await seeded();
   const f = fake([final({ text: 'x', figures: [], followups: [] })]);
   const r = await ask(db, { question: `Where is ${SECRET.email}?` }, { env: KEY, makeClient: f.make, now: NOW });
@@ -171,13 +171,13 @@ test('a question holding an email or a phone number is refused before any call w
   assert.equal((await askLog(db))[0].refused, 'personal data in the question');
 });
 
-test('WITH THE GATE: names may go to the model and the answer text is kept in the log', async () => {
+test('CREATOR: names may go to the model and the answer text is kept in the log', async () => {
   const db = await seeded();
   const f = fake([toolUse('stuck_by_stage', { stage: 'Contacted', limit: 1 }), (req) => {
     const row = lastResult(req).rows[0];
     return final({ text: `${row.name} has waited ${row.daysSinceLastContact} days.`, figures: [{ value: row.daysSinceLastContact, ref: row.ref, label: 'days' }], followups: [] });
   }]);
-  const r = await ask(db, { question: 'Who waits longest?' }, { env: GATE, makeClient: f.make, now: NOW, years: [2026] });
+  const r = await ask(db, { question: 'Who waits longest?' }, { env: KEY, level: 'creator', makeClient: f.make, now: NOW, years: [2026] });
   assert.equal(r.answer.ok, true);
   assert.ok(JSON.stringify(f.calls[1]).includes(SECRET.name));
   assert.equal((await askLog(db))[0].answer, `${SECRET.name} has waited 30 days.`);
@@ -288,4 +288,113 @@ test('the cadet: the phone peek takes the free height nearest the middle, and no
 test('the chat header is the face and the label only (his ask 22.12: no subtitle line)', () => {
   const src = fs.readFileSync(new URL('../src/assets/ask-agent.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /changes nothing/);
+});
+
+
+// ---------------------------------------------------------------- the access levels (HIS PICK 22.12.2026) --
+const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'prototype.json'), 'utf8'));
+const ACC = CFG.agent.askAccess;
+
+test('levels: one creator, three management ids from config; any other id, or none, is a user', () => {
+  assert.equal(ACC.creator.length, 1);
+  assert.equal(ACC.management.length, 3);
+  assert.equal(levelOf(ACC.creator[0]), 'creator');
+  for (const id of ACC.management) assert.equal(levelOf(id), 'management');
+  for (const id of ['', null, undefined, 'u-unknown', 'creator', 'management', ACC.creator[0] + ' ', ACC.creator[0].toUpperCase()]) assert.equal(levelOf(id), 'user', String(id));
+});
+
+async function storyFor(db, level, queue) {
+  const ctx = ctxOf(level, queue);
+  const stuck = await runTool(db, 'stuck_by_stage', { stage: 'Contacted', limit: 10 }, ctx);
+  const byDays = Object.fromEntries(stuck.result.rows.map((r) => [r.daysSinceLastContact, r]));
+  const p1 = byDays[30];                          // p1, Admissions, holds the address, phone and message
+  const story = await runTool(db, 'person_story', { ref: p1.ref }, ctx);
+  return { stuck, rows: stuck.result.rows, p1row: p1, p3row: byDays[20], story };
+}
+
+test('levels: what each one gets from the tools (names, contact details, notes and message text)', async () => {
+  const db = await seeded();
+  await db.prepare("UPDATE people SET notes = 'a private note' WHERE id = 'p1'").run();
+  // creator: everything
+  const c = await storyFor(db, 'creator', null);
+  assert.equal(c.story.result.name, SECRET.name);
+  assert.equal(c.story.result.email, SECRET.email);
+  assert.equal(c.story.result.phone, SECRET.phone);
+  assert.equal(c.story.result.notes, 'a private note');
+  assert.ok(JSON.stringify(c.story.result.events).includes('private message'));
+  assert.equal(c.p3row.name, 'Cyra Placeholder');
+  // management: every name, nothing else
+  const m = await storyFor(db, 'management', null);
+  assert.equal(m.story.result.name, SECRET.name);
+  assert.equal(m.p3row.name, 'Cyra Placeholder');
+  for (const v of [SECRET.email, SECRET.phone, 'private note', 'private message']) assert.ok(!JSON.stringify([m.stuck, m.story]).includes(v), 'management: ' + v);
+  // user on the Admissions queue: the Admissions person by name, the Marketing one by figures only
+  const u = await storyFor(db, 'user', 'Admissions');
+  assert.equal(u.p1row.name, SECRET.name);
+  assert.equal(u.p3row.name, undefined);
+  assert.ok(Number.isInteger(u.p3row.daysSinceLastContact));
+  for (const v of [SECRET.email, SECRET.phone, 'private note', 'private message', 'Cyra']) assert.ok(!JSON.stringify([u.stuck, u.story]).includes(v), 'user: ' + v);
+  // a user with no queue: figures only
+  const n = await storyFor(db, 'user', null);
+  for (const v of [SECRET.name, 'Bram', 'Cyra', SECRET.email, 'private']) assert.ok(!JSON.stringify([n.stuck, n.story]).includes(v), 'no queue: ' + v);
+  // every level gets all seven tools
+  for (const lv of ['creator', 'management', 'user']) for (const t of TOOLS) {
+    const r = await runTool(db, t.name, t.name === 'stuck_by_stage' ? { stage: 'Contacted' } : t.name === 'person_story' ? { ref: 'zz1' } : {}, ctxOf(lv, 'Admissions'));
+    assert.ok(r.result || /ref/.test(r.error), lv + ' ' + t.name + ' ' + r.error);
+  }
+});
+
+test('levels: the names under a figure on the screen are cut the same way', async () => {
+  const db = await seeded();
+  const ids = ['p1', 'p2', 'p3'];
+  assert.equal((await namesOf(db, ids, { level: 'creator' })).length, 3);
+  assert.equal((await namesOf(db, ids, { level: 'management' })).length, 3);
+  assert.deepEqual((await namesOf(db, ids, { level: 'user', queue: 'Admissions' })).map((x) => x.id).sort(), ['p1', 'p2']);
+  assert.equal((await namesOf(db, ids, { level: 'user' })).length, 0);
+  assert.equal((await namesOf(db, ids)).length, 0, 'no level = user with no queue');
+  assert.equal((await namesOf(db, ids, { level: 'creator ', queue: 'Admissions' })).length, 2, 'an unknown level = user');
+});
+
+test('levels: the level comes from the server only; a body or a bad value cannot raise it, and a personal question is for the creator only', async () => {
+  const db = await seeded();
+  const play = () => fake([toolUse('stuck_by_stage', { stage: 'Contacted', limit: 5 }), final({ text: 'ok', figures: [], followups: [] })]);
+  const f1 = play();
+  await ask(db, { question: 'Who waits?', level: 'creator', grant: { names: 'all' }, queue: 'Admissions' }, { env: KEY, makeClient: f1.make, now: NOW, years: [2026] });
+  for (const v of [SECRET.name, 'Bram', 'Cyra']) assert.ok(!JSON.stringify(f1.calls).includes(v), 'body cannot raise: ' + v);
+  const f2 = play();
+  await ask(db, { question: 'Who waits?' }, { env: KEY, level: 'admin', makeClient: f2.make, now: NOW, years: [2026] });
+  assert.ok(!JSON.stringify(f2.calls).includes('Bram'), 'an unknown level is a user');
+  const q = { question: `Where is ${SECRET.email}?` };
+  for (const lv of ['management', 'user']) { const f = play(); const r = await ask(db, q, { env: KEY, level: lv, makeClient: f.make, now: NOW }); assert.equal(r.status, 400, lv); assert.equal(f.made, 0); }
+  const fc = play();
+  const rc = await ask(db, q, { env: KEY, level: 'creator', makeClient: fc.make, now: NOW });
+  assert.equal(rc.status, 200);
+  assert.equal(fc.made, 1);
+  assert.equal((await askLog(db)).at(0).role, 'creator');
+});
+
+test('levels: the route reads the level and the queue from the signed session only', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+  const route = src.slice(src.indexOf("p === '/api/ask')"), src.indexOf("p === '/api/ask/state'"));
+  assert.match(route, /const level = askAgent\.levelOf\(me \? me\.id : null\);/);
+  assert.match(route, /const queue = me \? roleOf\(me\.name\) : null;/);
+  assert.doesNotMatch(route, /b\.(level|queue|grant|role)|x-acting-as|searchParams/);
+  assert.match(route, /namesOf\(db, f\.ids, \{ level, queue \}\)/);
+});
+
+test('the answer bubbles read "Intake Agent"; the chat header and the menu keep "Ask Intake Agent"', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'assets', 'ask-agent.js'), 'utf8');
+  assert.doesNotMatch(src, /card\('Ask Intake Agent'|card\(ans\.ok \? 'Ask Intake Agent'/);
+  assert.match(src, /card\(ans\.ok \? 'Intake Agent'/);
+  assert.match(src, /el\('b', null, 'Ask Intake Agent'\)/);
+  assert.match(src, /el\('span', null, 'Ask Intake Agent'\)/);
+});
+
+test('SIS documents are the SIS\'s (his rule 22.12): never offered, answered only when asked', async () => {
+  const { ASK_SYSTEM } = await import('../src/ask.js');
+  const js = fs.readFileSync(path.join(ROOT, 'src', 'assets', 'ask-agent.js'), 'utf8');
+  assert.doesNotMatch(js, /SIS/, 'the greeting does not offer SIS documents');
+  assert.doesNotMatch(ASK_SYSTEM.split('\n')[1], /SIS/, 'not in the list of what staff ask');
+  assert.match(ASK_SYSTEM, /only when the user asks about them/);
+  assert.match(TOOLS.find((t) => t.name === 'sis_documents_missing').description, /^Only when asked/);
 });

@@ -2832,16 +2832,24 @@ const handleRequest = async (req, res) => {
       const b = await body(req, 64 * 1024);
       const me = await currentUser(req);
       const who = await actorOf(req, b);
-      const r = await askAgent.ask(db, b, { user: { email: me ? me.email : who, role: me ? me.role : (isAdmin(who) ? 'admin' : 'user') },
+      // THE LEVEL (HIS PICK 22.12.2026) comes from the signed session's crm_users id only; nothing in the body or a header
+      // can raise it. No session (sign-in off) = user. The queue is the user's role as config lists it.
+      const level = askAgent.levelOf(me ? me.id : null);
+      const queue = me ? roleOf(me.name) : null;
+      const r = await askAgent.ask(db, b, { user: { email: me ? me.email : who }, level, queue,
         years: Array.isArray(b.years) ? b.years : [] });
       if (r.error) return json(res, r.status, { error: r.error });
       const figures = [];
-      for (const f of r.answer.figures) figures.push({ value: f.value, label: f.label, people: await askAgent.namesOf(db, f.ids) });
+      for (const f of r.answer.figures) {
+        const people = await askAgent.namesOf(db, f.ids, { level, queue });
+        figures.push({ value: f.value, label: f.label, people, notShown: Math.max(0, Math.min(200, f.ids.length) - people.length) });
+      }
       return json(res, 200, { answer: { ...r.answer, figures } });
     }
     if (req.method === 'GET' && p === '/api/ask/state') {
       const s = agent.agentState();
-      return json(res, 200, { connected: s.connected, personal: s.personal });
+      const me = await currentUser(req);
+      return json(res, 200, { connected: s.connected, level: askAgent.levelOf(me ? me.id : null) });
     }
     if (req.method === 'POST' && p === '/api/ask/suggest') {
       const b = await body(req, 16 * 1024);
