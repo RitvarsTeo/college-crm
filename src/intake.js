@@ -268,6 +268,7 @@ async function ownReplyJoins(db, item, at) {
 // edu@ reply (afterOurReply: the question is answered, the stage follows our reply -> Contacted, waiting moves to them).
 // No card for that person yet (we wrote first): nothing is made.
 const META_LABEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Messenger' };
+const META_CHAT = Object.keys(META_LABEL);
 async function ownMetaReply(db, item, at) {
   if (!item.threadKey) return { ownReply: true, noCard: true };
   const rows = await db.prepare(`SELECT id, state, received_at, person_id, first_reply_at FROM inbound
@@ -280,7 +281,7 @@ async function ownMetaReply(db, item, at) {
   const first = !home.first_reply_at && REPLY_STATES.includes(home.state) && Date.parse(at) > Date.parse(home.received_at);
   if (first) await recordReplyRead(db, { id: home.id, sentAt: at, checkedAt: nowIso(), personId: home.person_id });
   if (home.person_id) await logEvent(db, { personId: home.person_id, kind: 'channel', channel: item.channel, direction: 'out',
-    at, origin: AUTOMATIC, actor: 'Novikontas', subject: `Novikontas replied on ${label}`, body: item.body || '' });
+    at, origin: item.actor ? MANUAL : AUTOMATIC, actor: item.actor || 'Novikontas', subject: `Novikontas replied on ${label}`, body: item.body || '' });
   await automation('our reply', () => afterOurReply(db, { inboundId: home.id, personId: home.person_id, sentAt: at,
     how: `We replied on ${label}` }));
   return { joined: true, ownReply: true, id: Number(home.id), seq, firstReply: first };
@@ -644,6 +645,19 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
       const a = r.calls.find((c) => c.answered), b = r.calls.find((c) => c.calledBackAt);
       if (a) r.answered = { at: a.at, by: a.operator || a.answeredOn || 'phone' };
       else if (b) r.answered = { at: b.calledBackAt, by: b.calledBackBy || 'phone' };
+    }
+    // INSTAGRAM AND MESSENGER (22.12.2026): our reply is on the card (src/intake.js ownMetaReply); when it is newer than
+    // their last message the card is answered like an email answered in Gmail. metaReply is the Reply button's 24-hour
+    // window (HIS PICK B, src/metareply.js) and whether the Page token is there - a yes/no, never the token.
+    if (META_CHAT.includes(r.channel)) {
+      const ls = await db.prepare('SELECT kind, received_at FROM inbound_line WHERE inbound_id = ?').all(r.id);
+      const ours = ls.filter((l) => l.kind === 'reply').map((l) => l.received_at).sort().pop() || null;
+      const theirs = ls.filter((l) => l.kind !== 'reply').map((l) => l.received_at).sort().pop() || r.received_at;
+      r.ourReplyAt = ours;
+      if (!r.answered && r.state === 'new' && ours && ours > theirs) r.answered = { at: ours, by: 'Novikontas' };
+      const until = new Date(Date.parse(theirs) + 24 * 3600000).toISOString();
+      r.metaReply = { label: META_LABEL[r.channel], since: theirs, until, open: Date.parse(until) > Date.parse(now),
+        connected: Boolean(process.env.META_PAGE_ACCESS_TOKEN) };
     }
     r.aged = r.state === 'new' && !r.answered && due.lateAt <= now;                    // late: red (Q50)
     r.answerNow = r.state === 'new' && !r.answered && !r.aged && due.answerBy <= now;  // answer now: amber

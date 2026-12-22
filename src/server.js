@@ -31,6 +31,7 @@ import { applicationFunnel } from './applications.js';
 import { sisLiveCheck } from './sischeck.js';
 import { pbxLive } from '../lib/pbx.js';
 import { adapt, adaptAll, toIntake, hasAdapter, adapterIds, whatsappEchoes, metaEchoes } from './adapters.js';
+import { sendMetaReply } from './metareply.js';
 import { fixtureFor } from './fixtures.js';
 import { buildPayload, scenariosFor, allScenarios, CHANNEL_LABELS, META_GROUP } from './scenarios.js';
 import { report as buildReport, reportRows, boldRowsOf, periodOf, liveConversion, EXPORT_SECTIONS, DEFAULT_SECTIONS } from './reports.js';
@@ -3278,6 +3279,15 @@ const handleRequest = async (req, res) => {
     }
 
     // "Set aside: a way back" (07.10.2026). Every user, the same rule as Set aside.
+    // HIS PICK 22.12.2026 (B): Reply on Instagram / Messenger from the Inbox card (src/metareply.js). Signed in only (this
+    // path is not in the open allow-list); no Page token = nothing sent; outside Meta's 24 hours = nothing sent.
+    if (req.method === 'POST' && /^\/api\/intake\/\d+\/meta-reply$/.test(p)) {
+      const b = await body(req);
+      const r = await sendMetaReply(db, { inboundId: Number(p.split('/')[3]), text: b.text, by: await actorOf(req, b) });
+      if (r.error) return json(res, r.status || 400, { error: r.error, notConnected: Boolean(r.notConnected), window: r.window || null });
+      return json(res, 200, r);
+    }
+
     if (req.method === 'POST' && /^\/api\/intake\/\d+\/bring-back$/.test(p)) {
       const id = Number(p.split('/')[3]);
       const b = await body(req);

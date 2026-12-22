@@ -757,4 +757,15 @@ test('(e) document reminders are gone (HIS RULE 22.12.2026): a signed-in Academy
   }
   assert.deepEqual(got, { 'academy /api/reminders': 404, 'nobody /api/reminders': 401, 'academy /api/people/p1/reminder/fill': 404,
     'nobody /api/people/p1/reminder/fill': 401, 'academy /api/people/p1/reminder/snooze': 404, 'nobody /api/people/p1/reminder/snooze': 401 });
+test('(e) reply on Instagram / Messenger (22.12.2026): nobody signed in is refused; a signed-in Academy user gets through the gates', async (t) => {
+  const s = await startWithAreas();
+  t.after(() => { s.child.kill(); });
+  const call = async (who) => {
+    const r = await fetch(s.base + '/api/intake/999999/meta-reply', { method: 'POST', redirect: 'manual', headers: { origin: s.base,
+      'content-type': 'application/json', accept: 'application/json', ...(who ? { cookie: s.cookie(who) } : {}) }, body: JSON.stringify({ text: 'x' }) });
+    await r.arrayBuffer();
+    return r.status;
+  };
+  assert.equal(await call(null), 401, 'never without sign-in');
+  assert.equal(await call('academy'), 404, 'through every gate: no such card');
 });
