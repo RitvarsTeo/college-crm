@@ -77,7 +77,7 @@
   const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const still = () => store.getItem(KEY.still) === '1' || reduced();
   const hi = () => (window.devicePixelRatio || 1) >= 1.5;
-  const src = (pose, h) => `/assets/cadet-${pose}-${hi() ? h * 2 : h}.v1.webp`;
+  const src = (pose, h) => `/assets/cadet-${pose}-${hi() ? h * 2 : h}.v2.webp`;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const place = () => { const h = (location.hash || '#/home').split('?')[0].split('/')[1] || 'home'; return h === 'due' ? 'today' : h === 'journey' ? 'people' : h; };
   const academyPage = () => ['home', 'leads', 'today', 'people', 'admissions', 'reports', 'calls', 'person'].includes(place()) && !/^#\/tc/.test(location.hash || '');
@@ -365,7 +365,7 @@
     if (S.chat) { const ta = S.chat.querySelector('textarea'); if (prefill && ta) ta.value = prefill; return; }
     const c = el('section', 'cd-chat'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Ask Intake Agent');
     const head = el('div', 'cd-head');
-    const face = el('img'); face.alt = ''; face.src = `/assets/cadet-peek-${hi() ? 144 : 72}.v1.webp`;
+    const face = el('img'); face.alt = ''; face.src = `/assets/cadet-peek-${hi() ? 144 : 72}.v2.webp`;
     if (S.mode === 'off') face.removeAttribute('src');
     const t = el('div'); t.appendChild(el('b', null, 'Ask Intake Agent'));
     const x = el('button', 'cd-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', closeChat);
@@ -433,7 +433,7 @@
     build();
     if (S.mode === 'nap') {
       const tab = el('div', 'cd-nap'); tab.setAttribute('role', 'button'); tab.tabIndex = 0;
-      const im = el('img'); im.alt = ''; im.src = `/assets/cadet-nap-${hi() ? 192 : 96}.v1.webp`;
+      const im = el('img'); im.alt = ''; im.src = `/assets/cadet-nap-${hi() ? 192 : 96}.v2.webp`;
       im.addEventListener('error', () => im.remove());
       tab.appendChild(im); tab.appendChild(el('span', null, 'asleep for today · click to wake'));
       const wake = () => { store.removeItem(KEY.hideDay); restart(); };
@@ -441,7 +441,7 @@
       S.layer.appendChild(tab); return;
     }
     if (L.isPhone(innerWidth)) {
-      const pk = el('img', 'cd-peek'); pk.alt = 'Ask Intake Agent'; pk.src = `/assets/cadet-peek-${hi() ? 144 : 72}.v1.webp`;
+      const pk = el('img', 'cd-peek'); pk.alt = 'Ask Intake Agent'; pk.src = `/assets/cadet-peek-${hi() ? 144 : 72}.v2.webp`;
       pk.addEventListener('error', () => pk.remove()); pk.addEventListener('click', () => openChat());
       S.layer.appendChild(pk); S.peek = pk; peekSoon(); return;
     }

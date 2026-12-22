@@ -148,10 +148,11 @@ export const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 // The cadet's pictures, by exact name (tools/cadet_export.py writes exactly these): 7 poses at 160 px (1x and 2x), the
-// asleep tab at 96 px and the head-and-shoulders peek at 72 px.
+// asleep tab at 96 px and the head-and-shoulders peek at 72 px. v2 (HIS PICK 22.12 "v11 + barda zem lupas": the new face,
+// shorter sleeves): a new name, so the year-long immutable cache can never show the v1 shirt.
 export const CADET_FILES = new Set([
-  ...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((p) => [`cadet-${p}-160.v1.webp`, `cadet-${p}-320.v1.webp`]),
-  'cadet-nap-96.v1.webp', 'cadet-nap-192.v1.webp', 'cadet-peek-72.v1.webp', 'cadet-peek-144.v1.webp',
+  ...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((p) => [`cadet-${p}-160.v2.webp`, `cadet-${p}-320.v2.webp`]),
+  'cadet-nap-96.v2.webp', 'cadet-nap-192.v2.webp', 'cadet-peek-72.v2.webp', 'cadet-peek-144.v2.webp',
 ]);
 export const APP_MANIFEST = {
   id: '/',

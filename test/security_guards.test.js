@@ -810,8 +810,8 @@ test('(k) the app shell carries the agreed Content-Security-Policy; the cadet fi
   assert.equal(csp, want);
   for (const p of ['/index.html']) { const x = await fetch(s.base + p); await x.arrayBuffer(); assert.equal(x.headers.get('content-security-policy'), want, p); }
   // every cadet name in the server's list exists and is served as WebP; a near miss is 404 (no pattern, no path built)
-  const names = [...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((x) => [`cadet-${x}-160.v1.webp`, `cadet-${x}-320.v1.webp`]),
-    'cadet-nap-96.v1.webp', 'cadet-nap-192.v1.webp', 'cadet-peek-72.v1.webp', 'cadet-peek-144.v1.webp'];
+  const names = [...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((x) => [`cadet-${x}-160.v2.webp`, `cadet-${x}-320.v2.webp`]),
+    'cadet-nap-96.v2.webp', 'cadet-nap-192.v2.webp', 'cadet-peek-72.v2.webp', 'cadet-peek-144.v2.webp'];
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'src', 'assets')).filter((f) => /^cadet-/.test(f)).sort(), [...names].sort(), 'the files on disk are exactly the served list');
   for (const n of names) {
     const x = await fetch(`${s.base}/assets/${n}`);
@@ -820,7 +820,7 @@ test('(k) the app shell carries the agreed Content-Security-Policy; the cadet fi
     assert.match(x.headers.get('cache-control'), /immutable/);
     await x.arrayBuffer();
   }
-  for (const n of ['cadet-idle-161.v1.webp', 'cadet-idle-160.v2.webp', 'cadet-..-160.v1.webp', 'cadet-idle-160.v1.png']) {
+  for (const n of ['cadet-idle-161.v2.webp', 'cadet-idle-160.v1.webp', 'cadet-idle-160.v3.webp', 'cadet-..-160.v2.webp', 'cadet-idle-160.v2.png']) {
     const x = await fetch(`${s.base}/assets/${n}`); await x.arrayBuffer();
     assert.equal(x.status, 404, n);
   }

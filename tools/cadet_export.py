@@ -15,7 +15,7 @@ HEIGHT = 160            # the walking cadet on the page, in CSS pixels
 SLEEP_HEIGHT = 96       # the asleep-for-today tab
 PEEK_HEIGHT = 72        # the phone peek and the chat header
 BUDGET = 400 * 1024     # every cadet file together
-VERSION = 'v1'
+VERSION = 'v2'
 OUT = Path(__file__).resolve().parent.parent / 'src' / 'assets'
 
 
