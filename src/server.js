@@ -30,7 +30,7 @@ import { redactSis, fetchWebStats, WEB_RANGES } from '../lib/sis.js';
 import { applicationFunnel } from './applications.js';
 import { sisLiveCheck } from './sischeck.js';
 import { pbxLive } from '../lib/pbx.js';
-import { adapt, adaptAll, toIntake, hasAdapter, adapterIds, whatsappEchoes } from './adapters.js';
+import { adapt, adaptAll, toIntake, hasAdapter, adapterIds, whatsappEchoes, metaEchoes } from './adapters.js';
 import { fixtureFor } from './fixtures.js';
 import { buildPayload, scenariosFor, allScenarios, CHANNEL_LABELS, META_GROUP } from './scenarios.js';
 import { report as buildReport, reportRows, boldRowsOf, periodOf, liveConversion, EXPORT_SECTIONS, DEFAULT_SECTIONS } from './reports.js';
@@ -3728,6 +3728,9 @@ const handleRequest = async (req, res) => {
         if (channel === 'whatsapp') {
           for (const e of whatsappEchoes(payload)) { await countEcho((await recordWhatsAppEcho(db, e)).matched); echoes++; }
         }
+        // Messenger and Instagram (22.12.2026): our own replies come back as echoes; counted, never a card
+        const metaDm = channel === 'facebook' || channel === 'instagram' || channel === 'messenger';
+        if (metaDm) echoes += metaEchoes(payload);
         const evs = adaptAll(channel, payload);
         const done = [];
         for (const ev of evs) {
@@ -3745,6 +3748,9 @@ const handleRequest = async (req, res) => {
           // kept, set aside with that reason, and goes on the person's timeline when we know them.
           const mc = channel === 'mailchimp';
           const it = toIntake(ev);
+          // a person's next Messenger or Instagram message joins their card still waiting, one card per person like
+          // edu@ (22.12.2026: 33 cards were 3 people); a lead form stays a card of its own
+          if (metaDm && ev.extracted?.intent !== 'lead_form') it.joinOpenThread = true;
           const r = await receive(db, { ...it, source: simulated ? 'simulated' : 'provider',
             ...(mc ? { filterWhy: 'Mailchimp audience activity: a newsletter subscriber is not a lead' }
               : { attachTo: await knownPersonOf(it) }) });
@@ -3781,7 +3787,7 @@ const handleRequest = async (req, res) => {
         if (tilda) { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok'); }
         return json(res, 200, { ok: true, channel, externalEventId: first.externalEventId,
           outcome: first.outcome, inboundId: first.id ?? first.inboundId,
-          messages: done.length, all: done, verified: check.how, read: read.as });
+          messages: done.length, all: done, echoes, verified: check.how, read: read.as });
       } catch (err) {
         recordInbound(channel, null, 'error', err.message);
         if (err instanceof BadInbound) return json(res, 400, { error: err.message, detail: err.detail });

@@ -435,6 +435,7 @@ const pageDm = (channel) => (channel === 'facebook' ? 'messenger' : channel);
 // EVERY lead form and EVERY direct message in a Meta delivery.
 function metaAll(channel, raw) {
   const out = [];
+  let seen = false;
   for (const entry of raw.entry || []) {
     for (const change of entry.changes || []) {
       if (change.field === 'leadgen') out.push(metaLead(channel, change.value || {}, raw));
@@ -443,10 +444,33 @@ function metaAll(channel, raw) {
     // Its messaging[] events are Messenger conversations; its leadgen changes are Facebook lead forms.
     // Only the real webhook path splits them; adapt() (the Console simulator, the demo) keeps the
     // channel it is asked for.
-    for (const m of entry.messaging || []) out.push(metaDirect(pageDm(channel), m, raw));
+    // (22.12.2026) Only a message or a button press FROM the person is a card. Our own replies come back as echoes
+    // (is_echo) and reads, reactions and deliveries carry no message: none of those is an enquiry, and Meta still gets
+    // its 200 (a 400 makes Meta retry and in the end switch the webhook off).
+    for (const m of entry.messaging || []) {
+      seen = true;
+      if (isMetaEcho(m) || !(m.message || m.postback)) continue;
+      out.push(metaDirect(pageDm(channel), m, raw));
+    }
   }
-  if (!out.length) return [metaMessage(channel, raw)];   // let the old path raise the right error
+  if (!out.length && !seen) return [metaMessage(channel, raw)];   // let the old path raise the right error
   return out;
+}
+
+const isMetaEcho = (m) => Boolean(m && m.message && m.message.is_echo);
+/** Our own replies in a Messenger or Instagram delivery (sent from the Meta inbox or the app): counted, never a card. */
+export const metaEchoes = (raw) => ((raw && raw.entry) || []).reduce((n, e) => n + (e.messaging || []).filter(isMetaEcho).length, 0);
+
+// What a message without text says: "Sent a photo", "Sent 2 attachments (image, file)". Never the file itself.
+function metaWords(m) {
+  if (m.postback) return str(m.postback.title) || 'Pressed a button';
+  const text = str(m.message && m.message.text);
+  if (text) return text;
+  const at = ((m.message && m.message.attachments) || []).map((a) => String((a && a.type) || 'file'));
+  if (!at.length) return m.message && m.message.sticker_id ? 'Sent a sticker' : null;
+  const word = { image: 'a photo', video: 'a video', audio: 'a voice message', file: 'a file', share: 'a shared post',
+    story_mention: 'a story mention', ig_reel: 'a reel', reel: 'a reel', template: 'a card', fallback: 'a link' };
+  return at.length === 1 ? 'Sent ' + (word[at[0]] || 'an attachment') : `Sent ${at.length} attachments (${[...new Set(at)].join(', ')})`;
 }
 
 function metaLead(channel, v, raw) {
@@ -466,14 +490,16 @@ function metaLead(channel, v, raw) {
 
 function metaDirect(channel, m, raw) {
   return makeInbound(channel, {
-    externalEventId: need(m.message?.mid, channel, 'message id'),
+    externalEventId: need(m.message?.mid || m.postback?.mid, channel, 'message id'),
     externalPersonId: str(m.sender?.id),
-    externalContactId: str(m.recipient?.id),
+    // the PERSON is the thread (22.12.2026): it was the recipient, which on a message to us is our own account, so every
+    // person's messages shared one thread key
+    externalContactId: str(m.sender?.id),
     receivedAt: iso(m.timestamp) || now(),
     source: channel,
     senderName: str(m.sender?.name),
     senderHandle: str(m.sender?.username || m.sender?.id),
-    messageBody: str(m.message?.text),
+    messageBody: metaWords(m),
     raw,
   });
 }
