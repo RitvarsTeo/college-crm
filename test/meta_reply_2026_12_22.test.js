@@ -131,3 +131,20 @@ test('History: our Instagram reply reads "Novikontas replied on Instagram", neve
   const ev = await db.prepare(`SELECT count(*) AS n FROM events WHERE person_id = ? AND subject = 'Novikontas replied on Instagram'`).get(pid);
   assert.equal(Number(ev.n), 1, 'the later reply is in History once, as its own event');
 });
+
+test('short Riga dates on the card and the box (HIS PICK B): "12:54" today, "tomorrow 13:34", "21.12 12:54" on another day', async () => {
+  const fs = await import('node:fs'); const vm = await import('node:vm');
+  const APP = fs.readFileSync(new URL('../src/app.html', import.meta.url), 'utf8');
+  const grab = (start) => { const i = APP.indexOf(start); assert.ok(i >= 0, start); return APP.slice(i, APP.indexOf('\n', APP.indexOf(start.startsWith('function') ? '\n}' : ';\n', i) + 1)); };
+  const src = APP.slice(APP.indexOf("const TZ = 'Europe/Riga';"), APP.indexOf('// Today in RIGA.')) + '\n' + grab('const cTodayIso = ') + '\n' + grab('const cDay = ')
+    + '\n' + grab('const cDdMm = ') + '\n' + APP.slice(APP.indexOf('function cShortWhen(iso) {'), APP.indexOf('\n}', APP.indexOf('function cShortWhen(iso) {')) + 2) + '\nthis.f = cShortWhen;';
+  const ctx = {}; vm.runInNewContext(src, ctx);
+  const now = Date.now();
+  assert.match(ctx.f(new Date(now).toISOString()), /^\d\d:\d\d$/);
+  assert.match(ctx.f(new Date(now + 86400000).toISOString()), /^tomorrow \d\d:\d\d$/);
+  assert.equal(ctx.f('2026-06-01T21:30:00Z'), '02.06 00:30', 'Riga summer time, the next day after midnight');
+  assert.equal(ctx.f('2026-01-10T09:05:00Z'), '10.01 11:05', 'Riga winter time');
+  assert.equal(ctx.f(null), '');
+  assert.match(APP, /Novikontas replied \$\{esc\(cShortWhen\(r\.ourReplyAt\)\)\}/);
+  assert.match(APP, /'closed since'\}<\/span><b>\$\{esc\(cShortWhen\(m\.until\)\)\}/);
+});

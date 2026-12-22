@@ -6347,7 +6347,7 @@ function cInboxPool() {
     return `<div class="c-jp row ib-card c-rail c-rail-${C_ST_RAIL[st]}${open ? ' is-open' : ''}" data-id="${Number(r.id)}" tabindex="0" onclick="${toggle}" onkeydown="if(event.key==='Enter'){${toggle}}">
       <div class="ib-top"><b class="c-reach">${who(r)}</b></div>
       <small class="ib-ch" style="--src:${C_SRC_COLOUR[r.channel] || '#8a94a6'}"><i></i>${esc(channelLabel(r.channel))}</small>
-      ${r.ourReplyAt && !(r.answered && r.answered.by === 'Novikontas') ? `<span class="ib-replied">Novikontas replied ${esc(fmtDateTime(r.ourReplyAt))}</span>` : ''}
+      ${r.ourReplyAt && !(r.answered && r.answered.by === 'Novikontas') ? `<span class="ib-replied">Novikontas replied ${esc(cShortWhen(r.ourReplyAt))}</span>` : ''}
       ${r.channel === 'phone' && (r.calls || []).length ? cCallsHtml(r.calls) : r.bodyClean ? msgHtml(r) : formHtml(r) || `<div class="ib-msg">${esc(r.channel === 'phone' ? cCallLine(r.body) : (r.body || D.val(r, 'question') || ''))}</div>`}
       ${prog || kind || r.joins || (r.knownInN3 || []).length || (!live && r.mark && r.mark !== r.archive_reason) ? `<div class="ib-tags">${r.joins ? `<span class="ib-joins">Joins ${esc(r.joins.name)}</span>` : ''}${(r.knownInN3 || []).length ? `<span class="ib-n3">Known in N3: ${esc(r.knownInN3.join(', '))}</span>` : ''}${prog ? `<span class="ib-prog">${esc(prog)}</span>${['gmail', 'email'].includes(r.channel) ? '<span class="ib-from">from the email</span>' : ''}` : ''}${kind}${!live && r.mark && r.mark !== r.archive_reason ? `<span class="ib-kind ib-marktag">${esc(r.mark)}</span>` : ''}</div>` : ''}
       ${live && r.setAsideBefore ? `<div class="ib-before"><span>Set aside before: ${cAsideWhen(r.setAsideBefore)}</span>${cMarkCtl(r, D.marks)}</div>` : ''}
@@ -7013,6 +7013,13 @@ function cStateLine(st, detail, act, title) {
     detail ? `<span class="c-st-d">· ${esc(detail)}</span>` : ''}${act || ''}</div>`;
 }
 const cDdMm = (iso) => { const d = cDay(iso); return d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : ''; };
+// a time near now, short, in Riga (HIS PICK B 22.12.2026): "12:54" today, "tomorrow 13:34", "yesterday 09:10", else "21.12 12:54"
+function cShortWhen(iso) {
+  const d = cDay(iso); if (!d) return '';
+  const hm = fmtDateTime(iso).slice(11, 16), t = cTodayIso();
+  const shift = (n) => new Date(Date.parse(t + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+  return d === t ? hm : d === shift(1) ? `tomorrow ${hm}` : d === shift(-1) ? `yesterday ${hm}` : `${cDdMm(iso)} ${hm}`;
+}
 // a person's state from the next step: overdue by N days, due today, due on a date; no step: the SIS holds them, or no next step
 // A DRAFT IN THE SIS (Admissions 26.10.2026, the owner's pick B): the SIS says the form is started, their one form call is
 // done, and nothing came in from them since - they wait to submit, navy, never overdue (src/lifecycle.js SIS_DRAFT_SQL, the
@@ -7567,7 +7574,7 @@ function cMetaReplyBox(r, pid = null) {   // pid: drawn on the person page, whic
   const why = !m.connected ? `${m.label} replies are not connected yet.`
     : !m.open ? `${m.label} lets us answer for 24 hours after their last message. Answer from the ${m.label} app, or wait for them to write again.` : '';
   const can = m.connected && m.open;
-  return `<div class="c-reply ib-mreply" onclick="event.stopPropagation()"><div class="c-reply-ft"><span>Reply on</span><b>${esc(m.label)}</b><span class="c-reply-to">${m.open ? 'open until' : 'closed since'}</span><b>${esc(fmtDateTime(m.until))}</b></div>
+  return `<div class="c-reply ib-mreply" onclick="event.stopPropagation()"><div class="c-reply-ft"><span>Reply on</span><b>${esc(m.label)}</b><span class="c-reply-to">${m.open ? 'open until' : 'closed since'}</span><b>${esc(cShortWhen(m.until))}</b></div>
     <textarea id="cMetaText${id}" rows="3" maxlength="1000" ${can ? '' : 'disabled'} placeholder="${esc(why || 'Write a reply...')}" aria-label="Write a reply on ${esc(m.label)}"></textarea>
     <div class="c-reply-acts"><button class="btn sm" id="cMetaSend${id}" ${can ? '' : 'disabled'} onclick="cMetaSend(${id}, ${esc(JSON.stringify(String(pid ?? '')))})">Send on ${esc(m.label)}</button>${pid ? '' : `<button type="button" class="ib-aside" onclick="C_IP.reply=null;cInboxPool()">Cancel</button>`}<span id="cMetaErr${id}" class="c-hint"></span></div></div>`;
 }
