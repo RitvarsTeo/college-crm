@@ -1557,6 +1557,23 @@ CREATE TABLE IF NOT EXISTS agent_drafts (
 );
 CREATE INDEX IF NOT EXISTS agent_drafts_person ON agent_drafts (person_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS agent_drafts_dedupe ON agent_drafts (dedupe_key);
+-- ASK INTAKE AGENT (22.12.2026; src/ask.js): one row per question that reached the API or was refused before it. tools_json
+-- = the tools run, their checked arguments and row counts. answer_text is kept only with AGENT_PERSONAL_DATA=on.
+CREATE TABLE IF NOT EXISTS ask_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  user_email TEXT,
+  role TEXT,
+  question TEXT NOT NULL,
+  tools_json TEXT,
+  answer_text TEXT,
+  ok INTEGER NOT NULL DEFAULT 0,
+  refused_reason TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  model TEXT
+);
+CREATE INDEX IF NOT EXISTS ask_log_at ON ask_log (at);
 
 -- NOT USED SINCE 22.12.2026 (HIS RULE: no document reminders from Intake; kept, it held 0 rows). Was: DOCUMENT REMINDERS (Agent step 4, 17.12.2026): every reminder staff sent from edu@ (which SIS document
 -- kinds it named, who, when) and every Not now (until when). The count of 3 is per document kind.

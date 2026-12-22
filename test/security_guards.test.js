@@ -771,3 +771,93 @@ test('(e) reply on Instagram / Messenger (22.12.2026): nobody signed in is refus
   assert.equal(await call(null), 401, 'never without sign-in');
   assert.equal(await call('academy'), 404, 'through every gate: no such card');
 });
+
+// ------------------------------------------------------------------------------------------ (k)
+// ASK INTAKE AGENT (22.12.2026, src/ask.js + src/assets/ask-agent.js). The agent is behind the sign-in door and the
+// Academy area; its log is for admins; the cadet's files come through the one /assets/ door by exact name; the app shell
+// carries the agreed Content-Security-Policy; the cadet script talks to nobody but /api/ask and its own pictures.
+test('(k) Ask Intake Agent: no session = 401, Training Centre or no area = 403, the log is admin only', async (t) => {
+  const s = await startWithAreas({ ANTHROPIC_API_KEY: '', AGENT_PERSONAL_DATA: '' });
+  t.after(() => { s.child.kill(); });
+  const call = async (method, p, who, body = {}) => {
+    const r = await fetch(s.base + p, { method, redirect: 'manual', headers: { origin: s.base, 'content-type': 'application/json',
+      ...(who ? { cookie: s.cookie(who) } : {}) }, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) });
+    return { status: r.status, text: await r.text() };
+  };
+  for (const [m, p] of [['POST', '/api/ask'], ['GET', '/api/ask/state'], ['POST', '/api/ask/suggest'], ['GET', '/api/ask/log']]) {
+    assert.equal(areaOfApi(p), 'academy', p);
+    assert.ok(!OPEN_PAGES.includes(p) && !OPEN_API[p], p + ' is in no open list');
+    assert.equal((await call(m, p, null)).status, 401, p + ' no session');
+    for (const who of ['tc', 'none']) assert.equal((await call(m, p, who)).status, 403, `${p} ${who}`);
+  }
+  // fails closed: no key = 503 and the plain words, for anybody in Academy
+  const no = await call('POST', '/api/ask', 'academy', { question: 'Who waits longest?' });
+  assert.equal(no.status, 503);
+  assert.match(no.text, /not connected/);
+  assert.equal((await call('GET', '/api/ask/log', 'academy')).status, 403, 'a user may not read the log');
+  assert.equal((await call('GET', '/api/ask/log', 'admin')).status, 200, 'an admin may');
+});
+
+test('(k) the app shell carries the agreed Content-Security-Policy; the cadet files come by exact name only', async () => {
+  const s = await sharedServer();
+  const r = await fetch(s.base + '/');
+  await r.arrayBuffer();
+  const csp = r.headers.get('content-security-policy');
+  const want = ["default-src 'self'", "script-src 'self' 'unsafe-inline' https://connect.facebook.net", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob: https://*.facebook.com", "media-src 'self' blob:",
+    "connect-src 'self' https://*.facebook.com", "frame-src 'self' https://*.facebook.com", "worker-src 'self'", "manifest-src 'self'",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+  assert.equal(csp, want);
+  for (const p of ['/index.html']) { const x = await fetch(s.base + p); await x.arrayBuffer(); assert.equal(x.headers.get('content-security-policy'), want, p); }
+  // every cadet name in the server's list exists and is served as WebP; a near miss is 404 (no pattern, no path built)
+  const names = [...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((x) => [`cadet-${x}-160.v1.webp`, `cadet-${x}-320.v1.webp`]),
+    'cadet-nap-96.v1.webp', 'cadet-nap-192.v1.webp', 'cadet-peek-72.v1.webp', 'cadet-peek-144.v1.webp'];
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'src', 'assets')).filter((f) => /^cadet-/.test(f)).sort(), [...names].sort(), 'the files on disk are exactly the served list');
+  for (const n of names) {
+    const x = await fetch(`${s.base}/assets/${n}`);
+    assert.equal(x.status, 200, n);
+    assert.equal(x.headers.get('content-type'), 'image/webp');
+    assert.match(x.headers.get('cache-control'), /immutable/);
+    await x.arrayBuffer();
+  }
+  for (const n of ['cadet-idle-161.v1.webp', 'cadet-idle-160.v2.webp', 'cadet-..-160.v1.webp', 'cadet-idle-160.v1.png']) {
+    const x = await fetch(`${s.base}/assets/${n}`); await x.arrayBuffer();
+    assert.equal(x.status, 404, n);
+  }
+});
+
+test('(k) the cadet files: WebP with alpha, under 400 KB together; the cadet script names no other origin and sends no behaviour', () => {
+  const dir = path.join(ROOT, 'src', 'assets');
+  const files = fs.readdirSync(dir).filter((f) => /^cadet-.*\.webp$/.test(f));
+  let total = 0;
+  for (const f of files) {
+    const b = fs.readFileSync(path.join(dir, f));
+    total += b.length;
+    assert.equal(b.subarray(0, 4).toString(), 'RIFF', f);
+    assert.equal(b.subarray(8, 12).toString(), 'WEBP', f);
+    assert.equal(b.subarray(12, 16).toString(), 'VP8X', f + ' is the extended format');
+    assert.ok(b[20] & 0x10, f + ' carries alpha');
+  }
+  assert.ok(total < 400 * 1024, `the cadet files are ${Math.round(total / 1024)} KB`);
+  const js = read('src', 'assets', 'ask-agent.js');
+  const hosts = [...js.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => m[0]).filter((u) => u !== 'http://www.w3.org/2000/svg');
+  assert.deepEqual(hosts, [], 'no URL to another origin');
+  // the only network calls: the chat's two routes (through the app's own post()) and the pictures
+  assert.deepEqual([...js.matchAll(/post\('([^']+)'/g)].map((m) => m[1]).sort(), ['/api/ask', '/api/ask/suggest']);
+  assert.ok(!/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(js), 'no other request');
+  // what is kept in the browser: the four display settings, nothing about time on a page or hops
+  assert.deepEqual([...js.matchAll(/'(askCadet\.[a-zA-Z]+)'/g)].map((m) => m[1]).sort(), ['askCadet.hideDay', 'askCadet.never', 'askCadet.spot', 'askCadet.still']);
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(js), 'every text goes in as text (textContent), never as markup');
+  assert.ok(!/\son[a-z]+=/.test(js), 'no inline handler');
+  // reduced motion: no sway and no slide
+  assert.match(read('src', 'assets', 'ask-agent.css'), /@media \(prefers-reduced-motion:reduce\)\{\s*#cadet \.cd-i\.sway\{animation:none\}\s*#cadet \.cd-o,#cadet \.cd-peek\{transition:none!important\}/);
+});
+
+test('(k) Ask Intake Agent writes nothing but its log row and a marked Feedback row', () => {
+  const src = read('src', 'ask.js');
+  const writes = [...src.matchAll(/\b(INSERT INTO|UPDATE|DELETE FROM|DROP|ALTER|CREATE)\s+([a-z_]+)/gi)].map((m) => `${m[1].toUpperCase()} ${m[2]}`);
+  assert.deepEqual(writes, ['INSERT INTO ask_log']);
+  const route = SERVER.slice(SERVER.indexOf("p === '/api/ask/suggest'"), SERVER.indexOf("p === '/api/ask/log'"));
+  assert.match(route, /saveFeedback\(db, \{ kind: 'IDEA', body: s\.body/);
+  assert.ok(!/sendFeedbackEmail|holdFeedback/.test(route), 'no email from a suggestion');
+});

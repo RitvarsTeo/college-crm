@@ -94,6 +94,7 @@ import * as eduSend from './edusend.js';   // write from edu@ inside Intake (HIS
 import { waitingOnFor } from './waiting.js';   // Agent phase 0: waiting on whom (15.12.2026)
 import * as surveys from './surveys.js';       // Agent phase 0: the two surveys and their public answer page (15.12.2026)
 import * as agent from './agent.js';           // Agent phase 1: the weekly analyst and reply drafts, Claude API (15.12.2026)
+import * as askAgent from './ask.js';          // Ask Intake Agent: questions over seven fixed read-only tools (22.12.2026)
 import { TC_MAILBOX, makeInvite as tcMailInvite, checkInvite as tcMailCheck, useInvite as tcMailUse, mailThread as tcMailThread } from './tcmail.js';
 import * as tcadd from './tcadd.js';
 import * as tcs2send from './tcs2send.js';
@@ -125,6 +126,33 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // that disagrees with the product reads back as "Novikontas Academy CRM - Novikontas Intake".
 // One name (the owner, 01.10.2026: the product is Intake). start_url and scope are the whole site, so the Google sign-in round trip leaves
 // and comes back into the same window (a full-page redirect, no popup).
+// THE APP SHELL'S CONTENT SECURITY POLICY (his pick 22.12.2026, in the Ask Intake Agent release), written from a read of
+// everything the shell loads: its own files, the Google Fonts stylesheet and font files, and Meta's SDK for the WhatsApp
+// connect button (script, its frames and its calls to facebook.com). The page still uses inline scripts, styles and on*=
+// handlers, so 'unsafe-inline' stays; what this adds is: no other script host, no plugin, no foreign base or form target,
+// and nobody may frame the app.
+export const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://connect.facebook.net",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob: https://*.facebook.com",
+  "media-src 'self' blob:",
+  "connect-src 'self' https://*.facebook.com",
+  "frame-src 'self' https://*.facebook.com",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+// The cadet's pictures, by exact name (tools/cadet_export.py writes exactly these): 7 poses at 160 px (1x and 2x), the
+// asleep tab at 96 px and the head-and-shoulders peek at 72 px.
+export const CADET_FILES = new Set([
+  ...['idle', 'point', 'sleep', 'talk', 'think', 'walk', 'wave'].flatMap((p) => [`cadet-${p}-160.v1.webp`, `cadet-${p}-320.v1.webp`]),
+  'cadet-nap-96.v1.webp', 'cadet-nap-192.v1.webp', 'cadet-peek-72.v1.webp', 'cadet-peek-144.v1.webp',
+]);
 export const APP_MANIFEST = {
   id: '/',
   name: 'Novikontas Intake',
@@ -2151,7 +2179,7 @@ const handleRequest = async (req, res) => {
     if (PAGE_READ && (p === '/' || p === '/index.html')) {
       // never cached: the whole app is this one file, and a tester holding a cached
       // copy would keep reporting bugs that were fixed hours ago
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': APP_CSP });
       // withReturnScript: a hash link survives the Google sign-in. src/signinfirst.js.
       return res.end(withReturnScript(fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8')));
     }
@@ -2213,6 +2241,16 @@ const handleRequest = async (req, res) => {
       const mo = /^motion(-[a-z0-9]+)?\.(js|css)$/.exec(name);
       if (mo) {
         res.writeHead(200, { 'content-type': mo[2] === 'js' ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(fs.readFileSync(path.join(ROOT, 'src', 'assets', name)));
+      }
+      // ASK INTAKE AGENT (22.12.2026): the cadet's pictures (tools/cadet_export.py) by exact name; the version is in
+      // the name, so a browser may keep them for a year. Its script and style are read fresh, like motion.
+      if (CADET_FILES.has(name)) {
+        res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'public, max-age=31536000, immutable' });
+        return res.end(fs.readFileSync(path.join(ROOT, 'src', 'assets', name)));
+      }
+      if (name === 'ask-agent.js' || name === 'ask-agent.css') {
+        res.writeHead(200, { 'content-type': name.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(fs.readFileSync(path.join(ROOT, 'src', 'assets', name)));
       }
       const type = ALLOWED[name];
@@ -2786,6 +2824,36 @@ const handleRequest = async (req, res) => {
       const r = await agent.runAnalyst(db, { by: who });
       if (r.error) return json(res, r.status, { error: r.error });
       return json(res, r.status, { ok: r.status === 200, error: (r.run && r.run.error) || null, latest: await agent.latestRun(db) });
+    }
+    // ASK INTAKE AGENT (22.12.2026, src/ask.js). Behind the sign-in door and the area gate (Academy). Fails closed: no key =
+    // 503 and no call. It reads through seven fixed tools and writes only its ask_log row; a suggestion becomes one Feedback
+    // row. The log is for admins.
+    if (req.method === 'POST' && p === '/api/ask') {
+      const b = await body(req, 64 * 1024);
+      const me = await currentUser(req);
+      const who = await actorOf(req, b);
+      const r = await askAgent.ask(db, b, { user: { email: me ? me.email : who, role: me ? me.role : (isAdmin(who) ? 'admin' : 'user') },
+        years: Array.isArray(b.years) ? b.years : [] });
+      if (r.error) return json(res, r.status, { error: r.error });
+      const figures = [];
+      for (const f of r.answer.figures) figures.push({ value: f.value, label: f.label, people: await askAgent.namesOf(db, f.ids) });
+      return json(res, 200, { answer: { ...r.answer, figures } });
+    }
+    if (req.method === 'GET' && p === '/api/ask/state') {
+      const s = agent.agentState();
+      return json(res, 200, { connected: s.connected, personal: s.personal });
+    }
+    if (req.method === 'POST' && p === '/api/ask/suggest') {
+      const b = await body(req, 16 * 1024);
+      const s = askAgent.suggestionBody(b.text);
+      if (s.error) return json(res, 400, { error: s.error });
+      const saved = await saveFeedback(db, { kind: 'IDEA', body: s.body, path: readPath('#/ask'), screenshot: null, by: await actorOf(req, b), at: nowIso() });
+      return json(res, 200, { ok: true, id: saved.id });
+    }
+    if (req.method === 'GET' && p === '/api/ask/log') {
+      const me = await currentUser(req);
+      if (!(me ? me.role === 'admin' : isAdmin(await viewerOf(req, url)))) return json(res, 403, { error: 'Admins only.' });
+      return json(res, 200, { log: await askAgent.askLog(db) });
     }
     if (req.method === 'POST' && /^\/api\/people\/[^/]+\/draft$/.test(p)) {
       let id = '';
