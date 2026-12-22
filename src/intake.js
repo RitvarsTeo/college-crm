@@ -656,6 +656,11 @@ export async function listInbound(db, { state = 'new', now = nowIso(), range = n
       r.ourReplyAt = ours;
       if (!r.answered && r.state === 'new' && ours && ours > theirs) r.answered = { at: ours, by: 'Novikontas' };
       const until = new Date(Date.parse(theirs) + 24 * 3600000).toISOString();
+      // the card's title (22.12.2026): "Name (@username)" once Meta has told us (src/metareply.js nameMetaCard), else
+      // "Instagram user ...1234" - never the bare long number Meta sends
+      const handle = /^@/.test(r.contact_handle || '') ? r.contact_handle : null;
+      r.whoLabel = r.contact_name ? (handle && handle !== '@' + r.contact_name.replace(/^@/, '') && r.contact_name !== handle ? `${r.contact_name} (${handle})` : r.contact_name)
+        : `${META_LABEL[r.channel]} user${r.thread_key ? ' …' + String(r.thread_key).slice(-4) : ''}`;
       r.metaReply = { label: META_LABEL[r.channel], since: theirs, until, open: Date.parse(until) > Date.parse(now),
         connected: Boolean(process.env.META_PAGE_ACCESS_TOKEN) };
     }
@@ -1037,7 +1042,10 @@ export async function qualify(db, id, { qualification, personId, createPerson, b
 
   if (!pid && createPerson) {
     pid = newPersonId();
-    const name = named || contactName || item.contact_handle || 'Unknown contact';
+    // a bare Meta id (a long number) never names a person (22.12.2026): "Instagram user ...1234" instead
+    const handle = META_CHAT.includes(item.channel) && /^\d{6,}$/.test(String(item.contact_handle || ''))
+      ? `${META_LABEL[item.channel]} user …${String(item.contact_handle).slice(-4)}` : item.contact_handle;
+    const name = named || contactName || handle || 'Unknown contact';
     await db.prepare(`INSERT INTO people
       (id,name,email,phone,status,owner,source_channel,source_detail,created_at,last_contact_at,
        qualification,first_channel)
@@ -1234,8 +1242,19 @@ export async function messagesFor(db, personId) {
   const rows = await db.prepare(`SELECT id, channel, received_at, body FROM inbound WHERE person_id = ?`).all(personId);
   const out = [];
   for (const r of rows) {
-    const lines = await db.prepare(`SELECT id, received_at, body FROM inbound_line WHERE inbound_id = ? ORDER BY seq`).all(r.id);
-    const parts = lines.length ? lines.map((l) => ({ key: 'line-' + l.id, at: l.received_at, body: l.body }))
+    const lines = await db.prepare(`SELECT id, received_at, body, kind FROM inbound_line WHERE inbound_id = ? ORDER BY seq`).all(r.id);
+    // OUR OWN INSTAGRAM / MESSENGER REPLY (22.12.2026) is never "Wrote": it reads "Novikontas replied on Instagram", going
+    // out - once, so a reply already logged in History when it was sent (src/intake.js ownMetaReply) is not shown twice
+    if (META_CHAT.includes(r.channel)) {
+      for (const l of lines.filter((x) => x.kind === 'reply' && String(x.body || '').trim())) {
+        const subject = `Novikontas replied on ${META_LABEL[r.channel]}`;
+        const logged = await db.prepare(`SELECT 1 AS y FROM events WHERE person_id = ? AND subject = ? AND occurred_at = ?`).get(personId, subject, l.received_at);
+        if (!logged) out.push({ id: 'line-' + l.id, kind: 'channel', channel: r.channel, direction: 'out', origin: 'automatic',
+          occurred_at: l.received_at, subject, body: l.body, inbound_id: Number(r.id), actor: 'Novikontas' });
+      }
+    }
+    const theirs = META_CHAT.includes(r.channel) ? lines.filter((x) => x.kind !== 'reply') : lines;
+    const parts = theirs.length ? theirs.map((l) => ({ key: 'line-' + l.id, at: l.received_at, body: l.body }))
       : [{ key: 'msg-' + r.id, at: r.received_at, body: r.body }];
     for (const x of parts) {
       if (!String(x.body || '').trim()) continue;

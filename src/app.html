@@ -1873,7 +1873,7 @@ i.key{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align
   html.ui-c .c-reply-ft .c-reply-to{margin-left:auto}
   /* reply on Instagram / Messenger under the Inbox card (HIS PICK 22.12.2026, B) */
   html.ui-c .ib-card .ib-mreply{margin:4px 0 2px;padding-top:10px}
-  html.ui-c .ib-card .ib-mreply textarea:disabled{background:var(--rule);color:var(--t3)}
+  html.ui-c .ib-mreply textarea:disabled{background:var(--rule);color:var(--t3)}
   html.ui-c .ib-card .ib-replied{font-size:12px;color:var(--t3)}
   html.ui-c .ib-card .ib-acts .ib-reply{margin-left:6px}
   html.ui-c .ib-card .ib-acts:has(.ib-reply){flex-wrap:wrap;row-gap:6px} html.ui-c .ib-card .ib-acts:has(.ib-reply) .btn{white-space:nowrap}
@@ -6303,7 +6303,7 @@ function cInboxPool() {
   const fixed = CFG.inboxSources || [];
   const chans = [...fixed, ...[...new Set(D.rows.map((r) => r.channel))].filter((c) => !fixed.includes(c)).sort()].map((c) => [c, channelLabel(c)]);
   const live = C_IP.show === 'new';   // a message set aside keeps its card, without the actions
-  const who = (r) => esc(r.contact_name || r.contact_handle || '') || cTelLink({ phone: r.contact_phone }) || 'Unknown';
+  const who = (r) => esc(r.whoLabel || r.contact_name || r.contact_handle || '') || cTelLink({ phone: r.contact_phone }) || 'Unknown';
   // Q73 (the owner's pick 07.10.2026, "B chip"): one colour per source on the Inbox card; any other source is grey.
   // Email and Phone are the brand's blue and mustard; the rest passed the dataviz check (validate_palette.js, all
   // pairs, light and dark: normal-vision floor >= 15). The word is always on the chip, so colour is never alone.
@@ -7562,20 +7562,20 @@ const C_EDU_OFF = 'edu@ is not connected for sending yet';
 // REPLY ON INSTAGRAM / MESSENGER (HIS PICK 22.12.2026, B: `_pictures/meta_reply_box_2026-12-22/B_reply_button_on_card.jpg`):
 // the Reply button opens this box under the Inbox card. Meta lets us answer for 24 hours after their last message; outside
 // that, or before the Page token is connected, the box says so and Send stays off (the server refuses as well).
-function cMetaReplyBox(r) {
+function cMetaReplyBox(r, pid = null) {   // pid: drawn on the person page, which is drawn again after a send
   const m = r.metaReply, id = Number(r.id);
   const why = !m.connected ? `${m.label} replies are not connected yet.`
     : !m.open ? `${m.label} lets us answer for 24 hours after their last message. Answer from the ${m.label} app, or wait for them to write again.` : '';
   const can = m.connected && m.open;
   return `<div class="c-reply ib-mreply" onclick="event.stopPropagation()"><div class="c-reply-ft"><span>Reply on</span><b>${esc(m.label)}</b><span class="c-reply-to">${m.open ? 'open until' : 'closed since'}</span><b>${esc(fmtDateTime(m.until))}</b></div>
     <textarea id="cMetaText${id}" rows="3" maxlength="1000" ${can ? '' : 'disabled'} placeholder="${esc(why || 'Write a reply...')}" aria-label="Write a reply on ${esc(m.label)}"></textarea>
-    <div class="c-reply-acts"><button class="btn sm" id="cMetaSend${id}" ${can ? '' : 'disabled'} onclick="cMetaSend(${id})">Send on ${esc(m.label)}</button><button type="button" class="ib-aside" onclick="C_IP.reply=null;cInboxPool()">Cancel</button><span id="cMetaErr${id}" class="c-hint"></span></div></div>`;
+    <div class="c-reply-acts"><button class="btn sm" id="cMetaSend${id}" ${can ? '' : 'disabled'} onclick="cMetaSend(${id}, ${esc(JSON.stringify(String(pid ?? '')))})">Send on ${esc(m.label)}</button>${pid ? '' : `<button type="button" class="ib-aside" onclick="C_IP.reply=null;cInboxPool()">Cancel</button>`}<span id="cMetaErr${id}" class="c-hint"></span></div></div>`;
 }
-async function cMetaSend(id) {
+async function cMetaSend(id, pid = null) {
   const t = $('#cMetaText' + id), b = $('#cMetaSend' + id), err = $('#cMetaErr' + id);
   if (!t || !t.value.trim()) { if (err) err.textContent = 'Write a reply first.'; return; }
   b.disabled = true; err.textContent = 'Sending...';
-  try { await post('/api/intake/' + id + '/meta-reply', { text: t.value }); C_IP.reply = null; cInboxPool(); }
+  try { await post('/api/intake/' + id + '/meta-reply', { text: t.value }); if (pid) await viewPersonC(pid); else { C_IP.reply = null; cInboxPool(); } }
   catch (e) { err.textContent = e.message || 'Not sent.'; b.disabled = false; }
 }
 function cReplyBox(p) {
@@ -7803,7 +7803,7 @@ async function viewPersonC(id) {
         <div class="c-sheet c-hist"><h3>History<b>${tl.length}</b><span class="c-h3acts"><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'call')">Log a call</button><button class="btn sm ghost" onclick="openNote(${esc(JSON.stringify(String(p.id ?? '')))},'note')">Add a note</button></span></h3>
           ${p.hiddenCorrections ? `<p class="c-ev" style="margin:10px 16px 0">${p.hiddenCorrections} ${p.hiddenCorrections === 1 ? 'correction made by a colleague is' : 'corrections made by colleagues are'} not shown. Corrections are private to whoever made them; admins see all of them.</p>` : ''}
           ${cHistLatest(C_ONE_NEWEST_FIRST ? tl[0] : tl[tl.length - 1], p)}
-          ${tl.map((x, i) => cHistRow(x, x.m ? cMailBubble(x.m, p) : ev(x.e), i === (C_ONE_NEWEST_FIRST ? 0 : tl.length - 1))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}${cReplyBox(p)}</div>
+          ${tl.map((x, i) => cHistRow(x, x.m ? cMailBubble(x.m, p) : ev(x.e), i === (C_ONE_NEWEST_FIRST ? 0 : tl.length - 1))).join('') || '<div class="c-empty">Nothing has happened yet.</div>'}${cReplyBox(p)}${p.metaReply ? cMetaReplyBox({ id: p.metaReply.inboundId, metaReply: p.metaReply }, p.id) : ''}</div>
       </div>
       <aside class="c-pside">${cPersonFacts(p)}</aside>
     </div>`;

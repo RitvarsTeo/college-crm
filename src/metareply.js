@@ -65,3 +65,56 @@ export async function sendMetaReply(db, { inboundId, text, by = null, env = proc
     receivedAt: now.toISOString(), body: words, ownReply: true, actor: by || null });
   return { ok: true, mid: String(out.message_id), id: card.id, recorded: !r.noCard };
 }
+
+// WHO WROTE (22.12.2026, he asked why Instagram cards show random numbers): Meta sends only the person's numeric id.
+// With the same Page token Intake asks Meta, read-only, for their name: Instagram GET /<id>?fields=name,username,
+// Messenger GET /<id>?fields=first_name,last_name. The name goes to contact_name, @username to contact_handle (which
+// Make a lead falls back to), only while the card has no name yet. No token, or Meta says no: nothing changes and the
+// card reads "Instagram user ...1234" (metaWhoLabel), never the bare long number.
+export async function lookupMetaProfile(channel, id, { env = process.env, fetchImpl = fetch } = {}) {
+  const token = env[META_SEND_TOKEN];
+  if (!token || !id || !/^\d+$/.test(String(id))) return null;
+  const fields = channel === 'instagram' ? 'name,username' : 'first_name,last_name';
+  try {
+    const res = await fetchImpl(`${graph(env)}/${encodeURIComponent(id)}?fields=${fields}`,
+      { method: 'GET', headers: { authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const p = JSON.parse(await res.text());
+    const name = String(p.name || [p.first_name, p.last_name].filter(Boolean).join(' ') || '').trim().slice(0, 120) || null;
+    const username = String(p.username || '').trim().replace(/^@/, '').slice(0, 60) || null;
+    return name || username ? { name, username } : null;
+  } catch { return null; }
+}
+
+/** Names one Meta card that has no name yet. -> { named: true, name, username } or { named: false }. */
+export async function nameMetaCard(db, inboundId, opts = {}) {
+  const card = await db.prepare('SELECT id, channel, thread_key, contact_name FROM inbound WHERE id = ?').get(Number(inboundId));
+  if (!card || card.contact_name || !META_REPLY_CHANNELS.includes(card.channel)) return { named: false };
+  const p = await lookupMetaProfile(card.channel, card.thread_key, opts);
+  if (!p) return { named: false };
+  await db.prepare('UPDATE inbound SET contact_name = ?, contact_handle = COALESCE(?, contact_handle) WHERE id = ? AND contact_name IS NULL')
+    .run(p.name || '@' + p.username, p.username ? '@' + p.username : null, card.id);
+  return { named: true, ...p };
+}
+
+/** Once, after the token is in: every open Instagram/Messenger card without a name. -> { cards, named } */
+export async function backfillMetaNames(db, opts = {}) {
+  const rows = await db.prepare(`SELECT id FROM inbound WHERE channel IN ('instagram','messenger','facebook') AND state = 'new'
+    AND contact_name IS NULL ORDER BY id`).all();
+  let named = 0;
+  for (const r of rows) if ((await nameMetaCard(db, r.id, opts)).named) named += 1;
+  return { cards: rows.length, named };
+}
+
+/** What a card says while it has no name: "Instagram user ...1234", never the bare long number. */
+export const metaWhoLabel = (channel, id) => `${META_REPLY_LABEL[channel] || 'Meta'} user${id ? ' …' + String(id).slice(-4) : ''}`;
+
+/** The same box on the person page (MASTER 22.12.2026, HIS PICK B): the person's newest Instagram or Messenger card. */
+export async function personMetaReply(db, personId, { env = process.env, now = new Date() } = {}) {
+  const card = await db.prepare(`SELECT id, channel FROM inbound WHERE person_id = ? AND channel IN ('instagram','messenger','facebook')
+    AND thread_key IS NOT NULL ORDER BY received_at DESC, id DESC`).get(personId);
+  if (!card) return null;
+  const w = await replyWindow(db, card.id, now);
+  return { inboundId: Number(card.id), label: META_REPLY_LABEL[card.channel], since: w.since, until: w.until, open: w.open,
+    connected: metaReplyConnected(env) };
+}

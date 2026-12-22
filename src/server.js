@@ -31,7 +31,7 @@ import { applicationFunnel } from './applications.js';
 import { sisLiveCheck } from './sischeck.js';
 import { pbxLive } from '../lib/pbx.js';
 import { adapt, adaptAll, toIntake, hasAdapter, adapterIds, whatsappEchoes, metaEchoes } from './adapters.js';
-import { sendMetaReply } from './metareply.js';
+import { sendMetaReply, nameMetaCard, personMetaReply } from './metareply.js';
 import { fixtureFor } from './fixtures.js';
 import { buildPayload, scenariosFor, allScenarios, CHANNEL_LABELS, META_GROUP } from './scenarios.js';
 import { report as buildReport, reportRows, boldRowsOf, periodOf, liveConversion, EXPORT_SECTIONS, DEFAULT_SECTIONS } from './reports.js';
@@ -1055,6 +1055,8 @@ async function personRow(id, viewer) {
   p.conversation = await conversationFor(db, id);   // the Email conversation box (the owner's pick B, 20.11.2026)
   // the reply box under it (HIS PICK 07.12.2026, option A): on only when edu@ is connected with gmail.send; no network
   try { p.eduSend = await eduSend.composeState(db, id); } catch { p.eduSend = { on: false, why: eduSend.OFF }; }
+  // the Instagram / Messenger reply box on the person page too (HIS PICK B 22.12.2026, src/metareply.js): a yes/no on the token only
+  try { p.metaReply = await personMetaReply(db, id); } catch { p.metaReply = null; }
   // F7 (his pick 17.12.2026): a due Follow up after our email, and they have been quiet: a ready follow-up for the reply box
   try { p.followUpDraft = p.eduSend.on ? await followUpDraft(db, p) : null; } catch { p.followUpDraft = null; }
   // Agent phase 0 (15.12.2026, src/waiting.js): who this person waits on now, from what Intake already holds
@@ -3758,6 +3760,8 @@ const handleRequest = async (req, res) => {
           }
           // C2 + C7: a Meta or LinkedIn lead carries ids only; its answers are fetched now, and by
           // the daily retry if that fails. The lead is already stored either way.
+          // who wrote (22.12.2026): an Instagram or Messenger card without a name asks Meta for it, read-only (src/metareply.js)
+          if (metaDm && !r.duplicate && r.id) { try { await nameMetaCard(db, r.id); } catch { /* the card reads "Instagram user ...1234" */ } }
           if (!r.duplicate && r.id) {
             try { await queueLeadAnswers(db, ev); } catch { /* the retry picks it up */ }
           }

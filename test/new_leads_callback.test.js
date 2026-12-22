@@ -19,7 +19,8 @@ const SYNC = fs.readFileSync(path.join(ROOT, 'src', 'sync.js'), 'utf8');
 
 test('an Inbox card with no name shows the number, as a call link', () => {
   // Q62 (06.10.2026): the Inbox is a board of cards; the card's name slot is built in ONE place, who(r)
-  const anchor = "const who = (r) => esc(r.contact_name || r.contact_handle || '')";
+  // 22.12.2026: an Instagram / Messenger card's whoLabel ("Name (@username)" or "Instagram user ...1234") comes first
+  const anchor = "const who = (r) => esc(r.whoLabel || r.contact_name || r.contact_handle || '')";
   assert.equal(APP.split(anchor).length - 1, 1, 'exactly one place falls back to the number');
   const i = APP.indexOf(anchor);
   const row = APP.slice(i, i + 160);
