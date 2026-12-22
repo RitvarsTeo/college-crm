@@ -131,7 +131,7 @@ async function textOf(db, card) {
 }
 
 /** Called when one of OUR replies is read (the sent folder, or the reply joining its thread). */
-export async function afterOurReply(db, { inboundId = null, personId = null, sentAt, at = nowIso() } = {}) {
+export async function afterOurReply(db, { inboundId = null, personId = null, sentAt, at = nowIso(), how = 'We replied by email' } = {}) {
   if (!sentAt) return { done: false };
   let pid = personId || null, processed = null;
   if (inboundId) {
@@ -157,7 +157,7 @@ export async function afterOurReply(db, { inboundId = null, personId = null, sen
   if (!pid) return { done: false, processed };
   // 07.12.2026: our mail from before the card had a person joins them; the question we answered is done
   if (inboundId) await linkThreadMail(db, pid, { inboundId, at });
-  const closed = await closeAnswered(db, pid, { answeredAt: sentAt, how: 'We replied by email', at });
+  const closed = await closeAnswered(db, pid, { answeredAt: sentAt, how, at });
   // F2 (his pick 17.12.2026): they wrote, we replied = a two-way exchange; a Follow up made before their message is done
   const theirs = await lastTheyWroteBefore(db, pid, sentAt);
   if (theirs) await closeSteps(db, pid, { labels: [FOLLOW_UP], before: theirs, doneAt: sentAt, how: 'We wrote back and forth by email', at });

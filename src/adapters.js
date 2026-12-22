@@ -444,12 +444,12 @@ function metaAll(channel, raw) {
     // Its messaging[] events are Messenger conversations; its leadgen changes are Facebook lead forms.
     // Only the real webhook path splits them; adapt() (the Console simulator, the demo) keeps the
     // channel it is asked for.
-    // (22.12.2026) Only a message or a button press FROM the person is a card. Our own replies come back as echoes
-    // (is_echo) and reads, reactions and deliveries carry no message: none of those is an enquiry, and Meta still gets
-    // its 200 (a 400 makes Meta retry and in the end switch the webhook off).
+    // (22.12.2026) A message or a button press. Our own replies come back as echoes (is_echo): they go out as OUR reply
+    // on the person's card (ownReply, src/intake.js), never a card. Reads, reactions and deliveries carry no message: not
+    // an enquiry, and Meta still gets its 200 (a 400 makes Meta retry and in the end switch the webhook off).
     for (const m of entry.messaging || []) {
       seen = true;
-      if (isMetaEcho(m) || !(m.message || m.postback)) continue;
+      if (!(m.message || m.postback)) continue;
       out.push(metaDirect(pageDm(channel), m, raw));
     }
   }
@@ -493,8 +493,9 @@ function metaDirect(channel, m, raw) {
     externalEventId: need(m.message?.mid || m.postback?.mid, channel, 'message id'),
     externalPersonId: str(m.sender?.id),
     // the PERSON is the thread (22.12.2026): it was the recipient, which on a message to us is our own account, so every
-    // person's messages shared one thread key
-    externalContactId: str(m.sender?.id),
+    // person's messages shared one thread key. On our echo the person is the recipient.
+    externalContactId: str(isMetaEcho(m) ? m.recipient?.id : m.sender?.id),
+    ownReply: isMetaEcho(m),
     receivedAt: iso(m.timestamp) || now(),
     source: channel,
     senderName: str(m.sender?.name),

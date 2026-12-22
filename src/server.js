@@ -3751,6 +3751,12 @@ const handleRequest = async (req, res) => {
           // a person's next Messenger or Instagram message joins their card still waiting, one card per person like
           // edu@ (22.12.2026: 33 cards were 3 people); a lead form stays a card of its own
           if (metaDm && ev.extracted?.intent !== 'lead_form') it.joinOpenThread = true;
+          // our own reply from the Meta app or inbox (an echo): it goes on the person's card as our reply (src/intake.js)
+          if (metaDm && ev.ownReply) { const r = await receive(db, { ...it, ownReply: true });
+            recordInbound(channel, ev.externalEventId, r.duplicate ? 'duplicate' : 'our reply', check.how);
+            done.push({ externalEventId: ev.externalEventId, inboundId: r.id ?? null,
+              outcome: r.duplicate ? 'already had it' : r.noCard ? 'our reply, no card for this person' : 'our reply on their card' });
+            continue; }
           const r = await receive(db, { ...it, source: simulated ? 'simulated' : 'provider',
             ...(mc ? { filterWhy: 'Mailchimp audience activity: a newsletter subscriber is not a lead' }
               : { attachTo: await knownPersonOf(it) }) });

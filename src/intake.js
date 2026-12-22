@@ -262,6 +262,30 @@ async function ownReplyJoins(db, item, at) {
   return { joined: true, ownReply: true, id: Number(home.id), seq, firstReply: first };
 }
 
+// OUR OWN REPLY ON INSTAGRAM OR MESSENGER (his question 22.12.2026 "kapec novikontas replies ara?"): sent from the Meta
+// app or inbox, Meta echoes it back. It is never a new card: it joins the person's card as OUR reply, WITH its text (or
+// "Sent a photo"), is written on their History as "Novikontas replied on Instagram", and counts as our answer like an
+// edu@ reply (afterOurReply: the question is answered, the stage follows our reply -> Contacted, waiting moves to them).
+// No card for that person yet (we wrote first): nothing is made.
+const META_LABEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Messenger' };
+async function ownMetaReply(db, item, at) {
+  if (!item.threadKey) return { ownReply: true, noCard: true };
+  const rows = await db.prepare(`SELECT id, state, received_at, person_id, first_reply_at FROM inbound
+    WHERE channel = ? AND thread_key = ? ORDER BY id DESC`).all(item.channel, item.threadKey);
+  const home = rows.find((r) => REPLY_STATES.includes(r.state)) || rows[0];
+  if (!home) return { ownReply: true, noCard: true };
+  const label = META_LABEL[item.channel] || item.channel;
+  const seq = await addLine(db, home.id, { channel: item.channel, externalId: item.externalId, receivedAt: at,
+    kind: 'reply', body: item.body || null });
+  const first = !home.first_reply_at && REPLY_STATES.includes(home.state) && Date.parse(at) > Date.parse(home.received_at);
+  if (first) await recordReplyRead(db, { id: home.id, sentAt: at, checkedAt: nowIso(), personId: home.person_id });
+  if (home.person_id) await logEvent(db, { personId: home.person_id, kind: 'channel', channel: item.channel, direction: 'out',
+    at, origin: AUTOMATIC, actor: 'Novikontas', subject: `Novikontas replied on ${label}`, body: item.body || '' });
+  await automation('our reply', () => afterOurReply(db, { inboundId: home.id, personId: home.person_id, sentAt: at,
+    how: `We replied on ${label}` }));
+  return { joined: true, ownReply: true, id: Number(home.id), seq, firstReply: first };
+}
+
 // ---- the Inbox's own rules of 15.12.2026 (his pick, letter D) ----
 export const CHAT_CHANNELS = ['messenger', 'instagram', 'whatsapp', 'facebook', 'tiktok'];
 export const REACTION_WHY = 'A reaction, not an enquiry';
@@ -300,6 +324,8 @@ export async function receive(db, item) {
       .get(item.channel, item.externalId);
     if (line) return { duplicate: true, id: Number(line.inbound_id) };
   }
+
+  if (item.ownReply) return ownMetaReply(db, item, at);
 
   // OUR OWN EMAIL (19.10.2026, below): never a card of its own, whatever label it carries
   let own = false;
