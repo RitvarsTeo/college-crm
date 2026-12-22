@@ -15,8 +15,11 @@ async function seed() {
   const yr = (company, year, n) => db.prepare(`INSERT INTO tc_company_courses (company_id, year, attendees, recorded_at) VALUES (?,?,?,?)`).run(company, year, n, T);
   await co(1, 'Example Shipping', 'contacted'); await ct(1, '', 'office@example.test'); await ct(1, 'Anna Example', 'anna@example.test'); await yr(1, 2023, 40); await yr(1, 2022, 10);
   await co(2, 'Sample Marine', 'contacted'); await ct(2, 'Peter Sample', 'peter@example.test'); await yr(2, 2025, 5);   // trained last year: not win-back
-  await co(3, 'Demo Offshore', 'not_contacted'); await ct(3, 'Liga Demo', 'liga@example.test');                       // never contacted, never trained: new (his pick 21.12, any status)
-  await co(4, 'Test Crew', 'met'); await ct(4, 'Oskars Test', 'oskars@example.test');                                 // new client
+  await co(3, 'Demo Offshore', 'not_contacted'); await ct(3, 'Liga Demo', 'liga@example.test');                       // never contacted, never trained, an outreach research contact: new
+  await db.prepare("UPDATE tc_company_contacts SET source = 'outreach_research_2026_12' WHERE company_id = 3").run();
+  await co(4, 'Test Crew', 'met'); await ct(4, 'Oskars Test', 'oskars@example.test');                                 // picked into the outreach: new client
+  await db.prepare("INSERT INTO tc_outreach_picks (company_id, why, by_name, at) VALUES (4, 'criteria check', 'test', ?)").run(T);
+  await co(10, 'Pool Example', 'contacted'); await ct(10, 'Pia Pool', 'pia@example.test');                          // never trained, not in the outreach: in no group (his words 22.12)
   await co(5, 'Example Rig', 'contacted'); await ct(5, 'No Mail', '');                                              // no email: in no group
   await co(6, 'Old Example', 'contacted'); await ct(6, 'Marta Old', 'marta@example.test'); await yr(6, 2019, 3);       // too long ago
   await co(7, 'Hidden Example', 'contacted'); await ct(7, 'Hid Den', 'hid@example.test'); await yr(7, 2023, 9);
@@ -34,7 +37,7 @@ async function seed() {
   return db;
 }
 
-test('his rule 19.12: win-back = trained, no seafarer in 12 months (N3); new = never trained, any status (his pick 21.12); existing and look-alikes in neither; email needed', async () => {
+test('his rule 19.12: win-back = trained, no seafarer in 12 months (N3); new = never trained and in the outreach, any status (his words 21.12 / 22.12); existing and look-alikes in neither; email needed', async () => {
   const db = await seed();
   const W = await clientWork(db, { seg: 'winback', today: '2026-12-17' });
   assert.equal(W.cut, '2025-12-17', 'the 12 months roll from today');
@@ -49,8 +52,9 @@ test('his rule 19.12: win-back = trained, no seafarer in 12 months (N3); new = n
   assert.ok(!('email' in W.rows[0]), 'no address goes to the page');
   assert.equal(W.rows[0].person, 'Anna Example', 'a named contact before a nameless office address');
   const N = await clientWork(db, { seg: 'new', today: '2026-12-17' });
-  assert.deepEqual(N.rows.map((r) => r.name), ['Demo Offshore', 'Test Crew'], 'not contacted yet shows too (his pick 21.12)');
-  assert.equal(N.cards[1].rule, 'never trained with us, a contact with email');
+  assert.deepEqual(N.rows.map((r) => r.name), ['Demo Offshore', 'Test Crew'], 'the outreach research contact and the picked company; the rest of the pool does not show (his words 22.12)');
+  assert.ok(!N.rows.some((r) => r.name === 'Pool Example'));
+  assert.equal(N.cards[1].rule, 'in the outreach, never trained with us, a contact with email');
   assert.deepEqual(W.steps, STEPS);
 });
 

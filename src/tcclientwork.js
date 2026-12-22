@@ -9,8 +9,9 @@
 //   existing = a linked N3 company has a seafarer starting since the cut-off (future bookings too): in neither list, counted
 //   held     = a look-alike N3 company that sent someone since the cut-off waits for a person's check: in neither list, listed
 //   winback  = trained with us (N3, or tc_company_courses attendees > 0), nothing since the cut-off, a contact with an email
-//   new      = never trained (so no seafarer in the 12 months either) and a contact with an email, WHATEVER the company's
-//              status, not contacted included (HIS PICK 21.12.2026 "Yes, show": the outreach research contacts must show)
+//   new      = never trained (so no seafarer in the 12 months either), a contact with an email, and IN THE OUTREACH, whatever
+//              the status: the outreach research contacts or a company picked after the criteria check (src/tcoutreach.js; his
+//              words 21.12 "the outreach project is separate", 22.12 "check against our client outreach criteria", pick "16 + the 3")
 // Each company's step comes from what happened, never from a click: a letter of this send-out out (tc_sendout_letters, written
 // by the send when it is wired; nothing sends from this file), then a reply from that company's contact (tc_mail in), then a
 // meeting logged on the company (tc_activities digital_meeting / physical_meeting) after the first letter.
@@ -18,12 +19,13 @@
 // WHAT THIS FILE NEVER DOES: send. The letter is a preview only; the send is wired later and only on the owner's "sūti".
 
 import { lastSentByTcCompany, n3LastSent } from './tcn3.js';
+import { outreachIds } from './tcoutreach.js';
 
 export const STEPS = [['send', 'To send'], ['l1', 'Letter 1 sent'], ['l2', 'Letter 2 sent'], ['replied', 'They replied'], ['meeting', 'Meeting']];
 
 export const SEGMENTS = {
   winback: { label: 'Win-back', rule: (cut) => `trained with us, no seafarer since ${dmy(cut)}, a contact with email` },
-  new: { label: 'New clients', rule: () => 'never trained with us, a contact with email' },
+  new: { label: 'New clients', rule: () => 'in the outreach, never trained with us, a contact with email' },
 };
 const dmy = (d) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
 /** Today minus 12 months, as YYYY-MM-DD (29.02 rolls to 01.03). */
@@ -76,6 +78,7 @@ async function candidates(db, cut) {
     if (!held.has(id)) held.set(id, []);
     held.get(id).push({ n3Id: String(l.n3_company_id), n3Name: l.n3_name || '', last: d });
   }
+  const outreach = await outreachIds(db);
   const out = { winback: [], new: [], existing: 0, held: [], unmatched: 0 };
   for (const r of rows) {
     const id = Number(r.id), n3 = sent.get(id) || null;
@@ -86,7 +89,8 @@ async function candidates(db, cut) {
     const row = { id, name: r.name, country: cleanCountry(r.country), person: r.person || '', position: r.position || '',
       contactId: Number(r.contact_id), email: String(r.email || '').trim().toLowerCase(), last, lastSent: n3, trained: Number(r.trained || 0) };
     if (last != null) out.winback.push(row);
-    else out.new.push(row);   // his pick 21.12: any status
+    else if (outreach.has(id)) out.new.push(row);   // the outreach only, any status (his words 21.12 / 22.12)
+    else continue;
     if (!n3) out.unmatched++;
   }
   out.held.sort((a, b) => a.name.localeCompare(b.name));

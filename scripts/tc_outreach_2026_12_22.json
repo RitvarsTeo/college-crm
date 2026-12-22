@@ -1,0 +1,178 @@
+{
+ "decided": "Ritvars, 22.12.2026, TC lane popups on _tc/outreach_pool_2026-12-22/index.html: \"16 + the 3\" and \"Yes, link them\"",
+ "picks": [
+  {
+   "tcId": 66,
+   "name": "Amasus Shipping"
+  },
+  {
+   "tcId": 280,
+   "name": "Columbia - CSM (all)"
+  },
+  {
+   "tcId": 306,
+   "name": "CSC Crewing B.V"
+  },
+  {
+   "tcId": 545,
+   "name": "Glomar Offshore"
+  },
+  {
+   "tcId": 601,
+   "name": "Heerema marine Contractors Nederland SE"
+  },
+  {
+   "tcId": 666,
+   "name": "JIFMAR BV"
+  },
+  {
+   "tcId": 878,
+   "name": "N-SEA"
+  },
+  {
+   "tcId": 965,
+   "name": "Orsted"
+  },
+  {
+   "tcId": 1075,
+   "name": "Rohde Nielsen"
+  },
+  {
+   "tcId": 1092,
+   "name": "RTS Wind AG"
+  },
+  {
+   "tcId": 1114,
+   "name": "SBM Offshore"
+  },
+  {
+   "tcId": 1131,
+   "name": "SEACONTRACTORS"
+  },
+  {
+   "tcId": 1142,
+   "name": "SEASPAN OFFSHORE"
+  },
+  {
+   "tcId": 1240,
+   "name": "Sogestran Shipping"
+  },
+  {
+   "tcId": 1311,
+   "name": "Thenamaris"
+  },
+  {
+   "tcId": 1485,
+   "name": "WTS Energy"
+  },
+  {
+   "tcId": 1093,
+   "name": "RWE Renewables UK"
+  },
+  {
+   "tcId": 1106,
+   "name": "Saipem"
+  },
+  {
+   "tcId": 745,
+   "name": "LOUIS DREYFUS ARMATEURS SAS"
+  }
+ ],
+ "links": [
+  {
+   "tcId": 327,
+   "name": "DEME",
+   "n3": [
+    "820"
+   ]
+  },
+  {
+   "tcId": 607,
+   "name": "Hilda Knutsen, Knutsen Shuttle Tankers",
+   "n3": [
+    "1018",
+    "1021",
+    "1022",
+    "1032",
+    "1074",
+    "1138",
+    "1399",
+    "1471",
+    "1617",
+    "1647",
+    "1681",
+    "1810",
+    "1836",
+    "1855",
+    "1859",
+    "1879",
+    "2082",
+    "2090",
+    "2092",
+    "2131",
+    "2140",
+    "417",
+    "419",
+    "441",
+    "443",
+    "444",
+    "445",
+    "488",
+    "701",
+    "798",
+    "800",
+    "816",
+    "887",
+    "977",
+    "990"
+   ]
+  },
+  {
+   "tcId": 710,
+   "name": "Laeisz",
+   "n3": [
+    "1038"
+   ]
+  },
+  {
+   "tcId": 1144,
+   "name": "Seaway 7",
+   "n3": [
+    "126"
+   ]
+  },
+  {
+   "tcId": 1312,
+   "name": "THOME SHIPMANAGEMENT PTE LTD",
+   "n3": [
+    "125",
+    "1732",
+    "1807",
+    "1827",
+    "1830",
+    "1831",
+    "1832",
+    "1833",
+    "1835"
+   ]
+  },
+  {
+   "tcId": 1328,
+   "name": "TOS",
+   "n3": [
+    "548",
+    "951"
+   ]
+  },
+  {
+   "tcId": 1393,
+   "name": "V.Ships Poland",
+   "n3": [
+    "1765",
+    "1970",
+    "198",
+    "850"
+   ]
+  }
+ ]
+}

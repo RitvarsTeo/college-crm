@@ -1215,6 +1215,14 @@ CREATE TABLE IF NOT EXISTS tc_company_n3_links (
   PRIMARY KEY (n3_company_id, tc_company_id)
 );
 CREATE INDEX IF NOT EXISTS tc_company_n3_links_tc ON tc_company_n3_links (tc_company_id);
+-- THE OUTREACH PICKS (his pick 22.12.2026 "16 + the 3", src/tcoutreach.js): a never-trained company a person picked into the
+-- outreach after the criteria check. With the outreach research contacts, these are Client work's New clients.
+CREATE TABLE IF NOT EXISTS tc_outreach_picks (
+  company_id INTEGER PRIMARY KEY,
+  why TEXT,
+  by_name TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pbx_extensions (
   extension TEXT PRIMARY KEY,
   person_name TEXT,
