@@ -1558,7 +1558,7 @@ CREATE TABLE IF NOT EXISTS agent_drafts (
 CREATE INDEX IF NOT EXISTS agent_drafts_person ON agent_drafts (person_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS agent_drafts_dedupe ON agent_drafts (dedupe_key);
 
--- DOCUMENT REMINDERS (Agent step 4, 17.12.2026; src/reminders.js): every reminder staff sent from edu@ (which SIS document
+-- NOT USED SINCE 22.12.2026 (HIS RULE: no document reminders from Intake; kept, it held 0 rows). Was: DOCUMENT REMINDERS (Agent step 4, 17.12.2026): every reminder staff sent from edu@ (which SIS document
 -- kinds it named, who, when) and every Not now (until when). The count of 3 is per document kind.
 CREATE TABLE IF NOT EXISTS doc_reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

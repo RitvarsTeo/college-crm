@@ -741,3 +741,20 @@ test('(e) shared numbers (21.12.2026): the daily check reaches admins only; a us
   assert.equal('shared' in (await watch('academy')), false, 'an Academy user is not told');
   assert.equal('shared' in (await watch('admin')), true, 'an admin is');
 });
+
+test('(e) document reminders are gone (HIS RULE 22.12.2026): a signed-in Academy user gets 404 from the old routes, nobody gets 401', async (t) => {
+  const s = await startWithAreas();
+  t.after(() => { s.child.kill(); });
+  const call = async (p, who, post) => {
+    const r = await fetch(s.base + p, { method: post ? 'POST' : 'GET', redirect: 'manual', headers: { origin: s.base, 'content-type': 'application/json',
+      accept: 'application/json', ...(who ? { cookie: s.cookie(who) } : {}) }, ...(post ? { body: '{}' } : {}) });
+    await r.arrayBuffer();
+    return r.status;
+  };
+  const got = {};
+  for (const [p, post] of [['/api/reminders'], ['/api/people/p1/reminder/fill', true], ['/api/people/p1/reminder/snooze', true]]) {
+    for (const who of ['academy', null]) got[`${who || 'nobody'} ${p}`] = await call(p, who, post);
+  }
+  assert.deepEqual(got, { 'academy /api/reminders': 404, 'nobody /api/reminders': 401, 'academy /api/people/p1/reminder/fill': 404,
+    'nobody /api/people/p1/reminder/fill': 401, 'academy /api/people/p1/reminder/snooze': 404, 'nobody /api/people/p1/reminder/snooze': 401 });
+});

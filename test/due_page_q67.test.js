@@ -51,7 +51,7 @@ test('RUN the Due page: its title and its band are "Due"; the sections keep thei
     cPoolFilters: () => '', cPoolSelect: () => '', cTodayBoard: () => '<board>', $: () => ({ innerHTML: '' }), cTodayWire() {}, cPoolWire() {}, cPoolOpened() {} };
   vm.runInNewContext(fn('function cByPerson(') + '\n' + (FOLD + fn('function cTodayPool(')) + '\ncTodayPool();', ctx);
   assert.equal(frames[0].title, 'Due', 'the page title');
-  assert.deepEqual(JSON.parse(JSON.stringify(cards[0])), ['Due', 'Needs you', ['Overdue', 'Due today', 'Coming up', 'Draft in the SIS', 'Reminder ready', 'No next step']], 'the band is named for the page; its groups, Draft in the SIS since 26.10, Reminder ready since 17.12 (his pick, Agent step 4)');
+  assert.deepEqual(JSON.parse(JSON.stringify(cards[0])), ['Due', 'Needs you', ['Overdue', 'Due today', 'Coming up', 'Draft in the SIS', 'No next step']], 'the band is named for the page; its groups, Draft in the SIS since 26.10 (Reminder ready 17.12 removed 22.12: HIS RULE, no document reminders from Intake)');
 });
 
 // 09.11.2026, the owner's pick A2 (Aigars: "when the week changes, the leads disappear"): calendar weeks, Monday to Sunday
