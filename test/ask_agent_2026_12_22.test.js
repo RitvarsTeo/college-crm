@@ -284,3 +284,8 @@ test('the cadet: the phone peek takes the free height nearest the middle, and no
   assert.equal(C.peekSpot(100, 700, 72, (y) => y > 500), 508, 'down first');
   assert.equal(C.peekSpot(100, 700, 72, () => false), null);
 });
+
+test('the chat header is the face and the label only (his ask 22.12: no subtitle line)', () => {
+  const src = fs.readFileSync(new URL('../src/assets/ask-agent.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /changes nothing/);
+});

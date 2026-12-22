@@ -29,7 +29,6 @@
 .cd-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid rgba(41,168,223,.15)}
 .cd-head img{width:56px;height:56px;border-radius:50%;background:linear-gradient(160deg,rgba(41,168,223,.18),rgba(212,169,60,.10))}
 .cd-head b{display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#D4A93C}
-.cd-head small{display:block;font-size:13px;color:#40506a}
 .cd-head .cd-x{margin-left:auto;border:0;background:none;font-size:22px;line-height:1;cursor:pointer;color:#40506a;padding:6px 8px;border-radius:10px}
 .cd-log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
 .cd-q{align-self:flex-end;max-width:80%;background:#29a8df;color:#fff;border-radius:16px 16px 4px 16px;padding:9px 12px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -366,7 +366,7 @@
     const head = el('div', 'cd-head');
     const face = el('img'); face.alt = ''; face.src = `/assets/cadet-peek-${hi() ? 144 : 72}.v1.webp`;
     if (S.mode === 'off') face.removeAttribute('src');
-    const t = el('div'); t.appendChild(el('b', null, 'Ask Intake Agent')); t.appendChild(el('small', null, 'reads Intake, changes nothing'));
+    const t = el('div'); t.appendChild(el('b', null, 'Ask Intake Agent'));
     const x = el('button', 'cd-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.addEventListener('click', closeChat);
     head.appendChild(face); head.appendChild(t); head.appendChild(x);
     const log = el('div', 'cd-log'); log.setAttribute('aria-live', 'polite');
